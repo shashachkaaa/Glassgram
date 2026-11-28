@@ -15,4 +15,13 @@
     <string name="GlassgramProfileGiftGrantLinkRequired">Enter a Telegram gift link</string>
     <string name="GlassgramProfileGiftGranted">glassGram gift saved</string>
     <string name="GlassgramProfileGiftAlreadyGranted">This gift is already on the profile</string>
+    <string name="GlassgramProfileGiftActions">Gift actions</string>
+    <string name="GlassgramProfileGiftHolder">glassGram holder</string>
+    <string name="GlassgramProfileGiftTransfer">Transfer</string>
+    <string name="GlassgramProfileGiftTransferConfirm">Transfer %1$s to %2$s? It will move to their glassGram profile.</string>
+    <string name="GlassgramProfileGiftTransferred">Gift transferred</string>
+    <string name="GlassgramProfileGiftChooseRecipient">Choose another glassGram user</string>
+    <string name="GlassgramProfileGiftRevoke">Revoke gift</string>
+    <string name="GlassgramProfileGiftRevokeConfirm">Remove %1$s from this glassGram profile?</string>
+    <string name="GlassgramProfileGiftRevoked">Gift revoked</string>
 </resources>

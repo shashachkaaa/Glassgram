@@ -15,4 +15,13 @@
     <string name="GlassgramProfileGiftGrantLinkRequired">Введи ссылку на подарок Telegram</string>
     <string name="GlassgramProfileGiftGranted">Подарок glassGram сохранён</string>
     <string name="GlassgramProfileGiftAlreadyGranted">Этот подарок уже есть в профиле</string>
+    <string name="GlassgramProfileGiftActions">Действия с подарком</string>
+    <string name="GlassgramProfileGiftHolder">Владелец в glassGram</string>
+    <string name="GlassgramProfileGiftTransfer">Передать</string>
+    <string name="GlassgramProfileGiftTransferConfirm">Передать «%1$s» пользователю %2$s? Подарок переместится в его профиль glassGram.</string>
+    <string name="GlassgramProfileGiftTransferred">Подарок передан</string>
+    <string name="GlassgramProfileGiftChooseRecipient">Выбери другого пользователя glassGram</string>
+    <string name="GlassgramProfileGiftRevoke">Забрать подарок</string>
+    <string name="GlassgramProfileGiftRevokeConfirm">Убрать «%1$s» из этого профиля glassGram?</string>
+    <string name="GlassgramProfileGiftRevoked">Подарок забран</string>
 </resources>
