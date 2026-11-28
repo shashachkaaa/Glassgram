@@ -261,6 +261,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     public final class Gift {
         private final GlassgramProfileGift profileGift;
+        private final String collectibleUsername;
+        private final Paint usernamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         public final long id;
         public final TLRPC.Document document;
@@ -281,8 +283,29 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             this(gift, null);
         }
 
+        public Gift(TLRPC.TL_username username) {
+            profileGift = null;
+            collectibleUsername = username.username;
+            id = Long.MIN_VALUE | (username.username.hashCode() & 0x7fffffffL);
+            document = null;
+            documentId = 0;
+            color = 0xFF090A0D;
+            edgeColor = 0xFF292D33;
+            patternColor = 0xFF111318;
+            patternDocument = null;
+            patternDocumentId = 0;
+            lightColor = lightColorOf(color);
+            slug = username.username;
+            usernamePaint.setColor(Color.WHITE);
+            usernamePaint.setTextAlign(Paint.Align.CENTER);
+            usernamePaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            usernamePaint.setTextSize(dp(19));
+            initParticles();
+        }
+
         private Gift(TL_stars.TL_starGiftUnique gift, GlassgramProfileGift profileGift) {
             this.profileGift = profileGift;
+            this.collectibleUsername = null;
             id = gift.id;
             document = gift.getDocument();
             documentId = document == null ? 0 : document.id;
@@ -300,6 +323,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         public Gift(TLRPC.TL_emojiStatusCollectible status) {
             profileGift = null;
+            collectibleUsername = null;
             id = status.collectible_id;
             document = null;
             documentId = status.document_id;
@@ -365,8 +389,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         public boolean equals(Gift b) {
-            return b != null && b.id == id && (profileGift == null
-                    || profileGift.equals(b.profileGift) && document == b.document);
+            return b != null && b.id == id && (collectibleUsername != null
+                    ? collectibleUsername.equals(b.collectibleUsername)
+                    : profileGift == null ? b.collectibleUsername == null
+                    : profileGift.equals(b.profileGift) && document == b.document);
         }
 
         public RadialGradient gradient;
@@ -578,6 +604,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         private void drawArtwork(Canvas canvas, float alpha, boolean advanceParticles) {
+            if (collectibleUsername != null) {
+                usernamePaint.setAlpha((int) (0xFF * alpha));
+                canvas.drawText("@", 0, dp(7), usernamePaint);
+                usernamePaint.setAlpha(0xFF);
+                return;
+            }
             if (patternDrawable == null) {
                 // No pattern to show (an old status): the stars of the gift's color instead
                 if (advanceParticles) particles.process();
@@ -789,6 +821,21 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     public int maxCount;
 
     private List<GlassgramProfileGift> profileGifts = java.util.Collections.emptyList();
+    private List<TLRPC.TL_username> collectibleUsernames = java.util.Collections.emptyList();
+
+    public void setCollectibleUsernames(List<TLRPC.TL_username> usernames) {
+        ArrayList<TLRPC.TL_username> pinned = new ArrayList<>();
+        if (usernames != null) {
+            for (TLRPC.TL_username username : usernames) {
+                if (username != null && !username.editable && !TextUtils.isEmpty(username.username)) {
+                    pinned.add(username);
+                }
+            }
+        }
+        collectibleUsernames = pinned;
+        update();
+        invalidate();
+    }
 
     public void update() {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
@@ -825,6 +872,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     }
                 }
             }
+        }
+        for (TLRPC.TL_username username : collectibleUsernames) {
+            Gift display = new Gift(username);
+            if (giftIds.add(display.id)) gifts.add(display);
         }
         for (GlassgramProfileGift gift : profileGifts) {
             if (!gift.pinned) continue;
@@ -2046,6 +2097,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         void onGiftClick(GlassgramProfileGift gift);
     }
 
+    public interface CollectibleUsernameClickListener {
+        void onUsernameClick(String username);
+    }
+
+    private CollectibleUsernameClickListener collectibleUsernameClickListener;
+
+    public void setCollectibleUsernameClickListener(CollectibleUsernameClickListener listener) {
+        collectibleUsernameClickListener = listener;
+    }
+
     private ProfileGiftClickListener clickListener;
 
     public void setProfileGiftClickListener(ProfileGiftClickListener listener) {
@@ -2053,6 +2114,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     public void onGiftClick(Gift gift) {
+        if (gift.collectibleUsername != null) {
+            if (collectibleUsernameClickListener != null) collectibleUsernameClickListener.onUsernameClick(gift.collectibleUsername);
+            return;
+        }
         if (gift.profileGift != null) {
             if (clickListener != null) clickListener.onGiftClick(gift.profileGift);
             return;
