@@ -254,7 +254,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         } else if ((id == NotificationCenter.glassgramProfileGiftLoaded && !profileGifts.isEmpty())
                 || (id == NotificationCenter.updateInterfaces
                 && ((Integer) args[0] & MessagesController.UPDATE_MASK_NAME) != 0
-                && !profileGifts.equals(GlassgramBadges.getProfileGifts(dialogId)))) {
+                && (!profileGifts.equals(GlassgramBadges.getProfileGifts(dialogId)) || dialogId > 0))) {
             update();
         }
     }
@@ -839,6 +839,18 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     public void update() {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
+        if (dialogId > 0) {
+            TLRPC.User profileUser = controller.getUser(dialogId);
+            ArrayList<TLRPC.TL_username> usernames = new ArrayList<>();
+            if (profileUser != null && profileUser.usernames != null) {
+                for (TLRPC.TL_username username : profileUser.usernames) {
+                    if (username != null && !username.editable && username.username != null && !username.username.isEmpty()) {
+                        usernames.add(username);
+                    }
+                }
+            }
+            collectibleUsernames = usernames;
+        }
         final boolean showTelegramGifts = controller.enableGiftsInProfile;
         profileGifts = GlassgramBadges.getProfileGifts(dialogId);
         maxCount = showTelegramGifts ? controller.stargiftsPinnedToTopLimit : 0;
