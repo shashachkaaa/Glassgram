@@ -8,15 +8,21 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -49,8 +55,10 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.ui.Gifts.GiftSheet;
-import org.telegram.ui.Stars.StarsController;
+import org.telegram.ui.Components.EllipsizeSpanAnimator;
+import org.telegram.ui.Components.TableView;
+import org.telegram.ui.Stars.StarGiftSheet;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.ItemOptions;
@@ -763,127 +771,120 @@ public final class GlassgramApiUi {
         if (context == null) return;
         int account = fragment.getCurrentAccount();
         Theme.ResourcesProvider colors = fragment.getResourceProvider();
-        TL_stars.TL_starGiftUnique original = gift.getOriginal(account);
-        String title = gift.getTitle(original);
-        String link = gift.slug.isEmpty() ? null : "https://t.me/nft/" + gift.slug;
         boolean owner = ownerId == UserConfig.getInstance(account).getClientUserId();
         boolean canRevoke = GlassgramApi.can(account, GlassgramApi.RIGHT_BADGES);
-        boolean canPin = owner && !GlassgramBadges.isProfileGiftPinPending(ownerId);
-        int textColor = Theme.getColor(Theme.key_dialogTextBlack, colors);
-        int accent = Theme.getColor(Theme.key_dialogTextBlue2, colors);
+        String link = gift.slug.isEmpty() ? null : "https://t.me/nft/" + gift.slug;
+        String backgroundLabel = getString(gift.background ? R.string.GlassgramProfileGiftClearBackground : R.string.GlassgramProfileGiftApplyBackground);
 
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                int radius = dp(12);
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + radius, radius);
+            }
+        });
+        root.setClipToOutline(true);
+        BottomSheet sheet = new BottomSheet.Builder(context, false, colors)
+                .setApplyTopPadding(false).setApplyBottomPadding(false).setCustomView(root).create();
+        sheet.useBackgroundTopPadding = false;
         ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        root.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f));
         LinearLayout contents = new LinearLayout(context);
         contents.setOrientation(LinearLayout.VERTICAL);
-        contents.setPadding(dp(18), dp(10), dp(18), dp(12));
         scroll.addView(contents);
-        BottomSheet sheet = new BottomSheet.Builder(context, false, colors)
-                .setCustomView(scroll).create();
 
-        FrameLayout hero = new FrameLayout(context);
-        contents.addView(hero, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 224));
-        GiftSheet.GiftCell card = new GiftSheet.GiftCell(context, account, colors);
-        card.bindGlassgramGift(gift, original);
-        card.imageViewLayoutParams.width = card.imageViewLayoutParams.height = dp(148);
-        card.imageView.setLayoutParams(card.imageViewLayoutParams);
-        hero.addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        TextView heading = profileGiftLabel(context, title, 24, textColor);
-        heading.setTypeface(AndroidUtilities.bold());
-        contents.addView(heading, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
-        String backgroundLabel = getString(gift.background ? R.string.GlassgramProfileGiftClearBackground : R.string.GlassgramProfileGiftApplyBackground);
+        Runnable transfer = () -> {
+            sheet.dismiss();
+            pickProfileGiftRecipient(fragment, gift, gift.getTitle(gift.getOriginal(account)));
+        };
         Runnable changeBackground = () -> {
             sheet.dismiss();
             setProfileGiftBackground(fragment, gift);
         };
-        Runnable transfer = () -> {
-            sheet.dismiss();
-            pickProfileGiftRecipient(fragment, gift, title);
+        Runnable share = () -> {
+            Intent intent = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link);
+            context.startActivity(Intent.createChooser(intent, null));
         };
-        TextView more = profileGiftLabel(context, "⋮", 26, textColor);
-        more.setContentDescription(getString(R.string.GlassgramProfileGiftActions));
-        more.setBackground(Theme.createRoundRectDrawable(dp(20), Theme.getColor(Theme.key_dialogBackground, colors)));
-        if (owner || canRevoke || link != null) {
-            hero.addView(more, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.LEFT, 10, 10, 0, 0));
-            more.setOnClickListener(v -> ItemOptions.makeOptions(contents, colors, more)
-                    .setBlur(true)
-                    .addIf(canPin, gift.pinned ? R.drawable.msg_unpin : R.drawable.msg_pin,
+        View.OnClickListener menu = anchor -> {
+            int[] location = new int[2];
+            sheet.getContainer().getLocationInWindow(location);
+            ItemOptions options = ItemOptions.makeOptions(sheet.getContainer(), colors, anchor)
+                    .addIf(owner && !GlassgramBadges.isProfileGiftPinPending(ownerId), gift.pinned ? R.drawable.msg_unpin : R.drawable.msg_pin,
                             getString(gift.pinned ? R.string.GlassgramProfileGiftUnpin : R.string.GlassgramProfileGiftPin), () -> {
                                 sheet.dismiss();
                                 pinProfileGift(fragment, gift);
                             })
-                    .addIf(owner, R.drawable.menu_transfer, getString(R.string.GlassgramProfileGiftTransfer), transfer)
+                    .addIf(link != null, R.drawable.msg_link, getString(R.string.CopyLink), () -> AndroidUtilities.addToClipboard(link))
+                    .addIf(link != null, R.drawable.msg_share, getString(R.string.ShareFile), share)
                     .addIf(owner, R.drawable.menu_profile_colors, backgroundLabel, changeBackground)
-                    .addIf(link != null, R.drawable.msg_link, getString(R.string.CopyLink),
-                            () -> AndroidUtilities.addToClipboard(link))
-                    .addIf(link != null, R.drawable.msg_share, getString(R.string.ShareFile), () -> {
-                        Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link);
-                        context.startActivity(Intent.createChooser(share, null));
-                    })
-                    .addIf(link != null, R.drawable.msg_link, getString(R.string.GlassgramProfileGiftOriginal),
-                            () -> Browser.openUrl(context, link))
+                    .addIf(owner, R.drawable.menu_transfer, getString(R.string.Gift2TransferOption), transfer)
+                    .addIf(link != null, R.drawable.msg_view_file, getString(R.string.GlassgramProfileGiftOriginal), () -> Browser.openUrl(context, link))
                     .addIf(canRevoke, R.drawable.msg_delete, getString(R.string.GlassgramProfileGiftRevoke), true, () -> {
                         sheet.dismiss();
-                        confirmProfileGiftRevocation(fragment, ownerId, gift, title);
-                    }).show());
-        }
-
-        if (owner) {
-            LinearLayout actions = new LinearLayout(context);
-            contents.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 6));
-            TextView transferButton = profileGiftLabel(context, getString(R.string.GlassgramProfileGiftTransfer), 15, accent);
-            TextView backgroundButton = profileGiftLabel(context, backgroundLabel, 15, accent);
-            for (TextView button : new TextView[]{transferButton, backgroundButton}) {
-                button.setMinHeight(dp(48));
-                button.setPadding(dp(8), 0, dp(8), 0);
-                button.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, colors), 2));
-                actions.addView(button, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1));
+                        confirmProfileGiftRevocation(fragment, ownerId, gift, gift.getTitle(gift.getOriginal(account)));
+                    })
+                    .setDrawScrim(false).setOnTopOfScrim().setDimAlpha(0)
+                    .translate(location[0] + sheet.getBackgroundPaddingLeft(), -dp(2));
+            sheet.showSimpleMenu(anchor, options);
+        };
+        StarGiftSheet.TopView header = new StarGiftSheet.TopView(context, colors, sheet::dismiss, menu, null,
+                v -> transfer.run(), v -> changeBackground.run(), v -> share.run(), null, null) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                // TopView also measures Telegram's hidden crafting and upgrade pages.
+                setMeasuredDimension(getMeasuredWidth(), getFinalHeight());
             }
-            transferButton.setOnClickListener(v -> transfer.run());
-            backgroundButton.setOnClickListener(v -> changeBackground.run());
+        };
+        header.optionsView.setContentDescription(getString(R.string.GlassgramProfileGiftActions));
+        contents.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        if (gift.isDuck()) {
+            ImageView duck = new ImageView(context);
+            duck.setImageResource(R.drawable.glassgram_tester_duck);
+            duck.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            header.imageLayout.addView(duck, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
 
-        addProfileGiftDetail(contents, getString(R.string.GlassgramProfileGiftHolder),
-                DialogObject.getName(account, ownerId), textColor, colors);
-        if (original != null) {
-            TL_stars.starGiftAttributeModel model = StarsController.findAttribute(original.attributes, TL_stars.starGiftAttributeModel.class);
-            TL_stars.starGiftAttributePattern pattern = StarsController.findAttribute(original.attributes, TL_stars.starGiftAttributePattern.class);
-            TL_stars.starGiftAttributeBackdrop backdrop = StarsController.findAttribute(original.attributes, TL_stars.starGiftAttributeBackdrop.class);
-            if (model != null) addProfileGiftDetail(contents, getString(R.string.Gift2AttributeModel), model.name, textColor, colors);
-            if (pattern != null) addProfileGiftDetail(contents, getString(R.string.Gift2AttributeSymbol), pattern.name, textColor, colors);
-            if (backdrop != null) addProfileGiftDetail(contents, getString(R.string.Gift2AttributeBackdrop), backdrop.name, textColor, colors);
-        }
-        TextView close = profileGiftLabel(context, getString(R.string.OK), 16, Theme.getColor(Theme.key_featuredStickers_buttonText, colors));
-        close.setBackground(Theme.createRoundRectDrawable(dp(24), Theme.getColor(Theme.key_featuredStickers_addButton, colors)));
-        contents.addView(close, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 16, 0, 0));
+        TableView details = new TableView(context, colors);
+        contents.addView(details, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 14, 16, 14, 16));
+        details.addRowUserWithEmojiStatus(getString(R.string.Gift2Owner), account, ownerId, sheet::dismiss);
+        Runnable bindAppearance = () -> {
+            TL_stars.TL_starGiftUnique original = gift.getOriginal(account);
+            header.setGift(gift.appearance(original), owner, false, false, link != null, false);
+            SpannableStringBuilder title = new SpannableStringBuilder(gift.getTitle(original));
+            if (original != null && original.num > 0) {
+                int start = title.length();
+                title.append(" #").append(LocaleController.formatNumber(original.num, ','));
+                title.setSpan(new RelativeSizeSpan(.85f), start, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                title.setSpan(new EllipsizeSpanAnimator.TextAlphaSpan(0xBE), start, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            header.setText(StarGiftSheet.PAGE_INFO, title, null, "glassGram", null);
+            header.optionsView.setVisibility(owner || canRevoke || link != null ? View.VISIBLE : View.GONE);
+            header.buttons[1].set(R.drawable.filled_card_color, backgroundLabel, false);
+            header.buttons[2].set(R.drawable.filled_share, getString(R.string.Gift2ActionShare), false);
+            header.buttons[2].setVisibility(link == null ? View.GONE : View.VISIBLE);
+            header.buttons[2].setOnClickListener(v -> share.run());
+            ((LinearLayout.LayoutParams) header.buttons[1].getLayoutParams()).rightMargin = link == null ? 0 : dp(11);
+            if (details.getChildCount() > 1) details.removeViews(1, details.getChildCount() - 1);
+            if (original != null) {
+                for (TL_stars.StarGiftAttribute attribute : original.attributes) {
+                    StarGiftSheet.addAttributeRow(details, attribute);
+                }
+            }
+        };
+        NotificationCenter.getInstance(account).listen(header, NotificationCenter.glassgramProfileGiftLoaded, args -> {
+            if (gift.id.equals(args[0])) bindAppearance.run();
+        });
+        bindAppearance.run();
+
+        ButtonWithCounterView close = new ButtonWithCounterView(context, colors).setRound();
+        close.setText(getString(R.string.OK), false);
+        root.addView(close, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 14, 12, 14, 12));
         close.setOnClickListener(v -> sheet.dismiss());
         fragment.showDialog(sheet);
-    }
-
-    private static TextView profileGiftLabel(Context context, CharSequence text, float size, int color) {
-        TextView label = new TextView(context);
-        label.setText(text);
-        label.setTextSize(size);
-        label.setTextColor(color);
-        label.setGravity(Gravity.CENTER);
-        return label;
-    }
-
-    private static void addProfileGiftDetail(LinearLayout contents, CharSequence name, CharSequence value, int textColor,
-                                             Theme.ResourcesProvider colors) {
-        if (TextUtils.isEmpty(value)) return;
-        Context context = contents.getContext();
-        LinearLayout row = new LinearLayout(context);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray, colors));
-        TextView label = profileGiftLabel(context, name, 14, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, colors));
-        label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        row.addView(label, LayoutHelper.createLinear(105, LayoutHelper.WRAP_CONTENT));
-        TextView detail = profileGiftLabel(context, value, 15, textColor);
-        detail.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        row.addView(detail, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1));
-        contents.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
     }
 
     private static void confirmProfileGiftRevocation(BaseFragment fragment, long ownerId, GlassgramProfileGift gift, String title) {
