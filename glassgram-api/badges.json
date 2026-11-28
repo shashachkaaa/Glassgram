@@ -208,7 +208,7 @@
     "8037199101": [
       {
         "id": "tester_duck",
-        "pinned": false
+        "pinned": true
       }
     ]
   }
