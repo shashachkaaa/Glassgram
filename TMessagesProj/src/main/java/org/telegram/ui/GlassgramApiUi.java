@@ -923,7 +923,7 @@ public final class GlassgramApiUi {
             long recipient = dids.get(0).dialogId;
             if (recipient <= 0 || recipient == ownerId) {
                 BulletinFactory.of(selected).createErrorBulletin(getString(R.string.GlassgramProfileGiftChooseRecipient)).show();
-                return true;
+                return false;
             }
             selected.showDialog(new AlertDialog.Builder(selected.getParentActivity())
                     .setTitle(getString(R.string.GlassgramProfileGiftTransfer))
@@ -944,7 +944,7 @@ public final class GlassgramApiUi {
                                     }
                                 });
                     }).create());
-            return true;
+            return false;
         });
         fragment.presentFragment(picker);
     }
