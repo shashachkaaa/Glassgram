@@ -8,4 +8,11 @@
     <string name="GlassgramProfileGiftUnpin">Открепить</string>
     <string name="GlassgramProfileGiftApplyBackground">Применить фон к профилю</string>
     <string name="GlassgramProfileGiftClearBackground">Убрать фон профиля</string>
+    <string name="GlassgramProfileGiftMenu">Подарки glassGram</string>
+    <string name="GlassgramProfileGiftGrantTitle">Подарок для %1$s</string>
+    <string name="GlassgramProfileGiftGrantHint">https://t.me/nft/Gift-123\nНазвание по желанию\nЦвета по желанию: #RRGGBB #RRGGBB</string>
+    <string name="GlassgramProfileGiftGrant">Выдать</string>
+    <string name="GlassgramProfileGiftGrantLinkRequired">Введи ссылку на подарок Telegram</string>
+    <string name="GlassgramProfileGiftGranted">Подарок glassGram сохранён</string>
+    <string name="GlassgramProfileGiftAlreadyGranted">Этот подарок уже есть в профиле</string>
 </resources>

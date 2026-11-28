@@ -624,6 +624,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int glassgram_reports = 951;
     private final static int glassgram_ban = 952;
     private final static int glassgram_perks = 954;
+    private final static int glassgram_profile_gifts = 955;
 
     private Rect rect = new Rect();
 
@@ -2875,6 +2876,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             DialogObject.getName(getDialogId()));
                 } else if (id == glassgram_perks) {
                     GlassgramApiUi.editPerks(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
+                } else if (id == glassgram_profile_gifts) {
+                    GlassgramApiUi.grantProfileGift(this, userId, DialogObject.getName(getDialogId()));
                 } else if (id == glassgram_reports) {
                     GlassgramApiUi.showReports(ProfileActivity.this, userId);
                 } else if (id == glassgram_ban) {
@@ -13523,6 +13526,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (userId > 0 && org.telegram.messenger.GlassgramApi.can(currentAccount, org.telegram.messenger.GlassgramApi.RIGHT_BADGES)) {
             otherItem.addSubItem(glassgram_perks, R.drawable.msg_gift_premium, LocaleController.getString(R.string.GlassgramApiPerksMenu));
+            otherItem.addSubItem(glassgram_profile_gifts, R.drawable.msg_gift_premium, getString(R.string.GlassgramProfileGiftMenu));
         }
         if (userId != 0 && org.telegram.messenger.GlassgramApi.can(currentAccount, org.telegram.messenger.GlassgramApi.RIGHT_SUPPORT)) {
             otherItem.addSubItem(glassgram_reports, R.drawable.msg_log, LocaleController.getString(R.string.GlassgramApiReportsMenu));

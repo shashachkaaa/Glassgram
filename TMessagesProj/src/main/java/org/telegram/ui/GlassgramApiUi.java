@@ -700,6 +700,58 @@ public final class GlassgramApiUi {
                 .show();
     }
 
+    public static void grantProfileGift(BaseFragment fragment, long userId, CharSequence name) {
+        Activity context = fragment.getParentActivity();
+        int account = fragment.getCurrentAccount();
+        if (context == null || userId <= 0 || !GlassgramApi.can(account, GlassgramApi.RIGHT_BADGES)) return;
+        EditTextBoldCursor source = field(context, getString(R.string.GlassgramProfileGiftGrantHint), false, true);
+        source.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(formatString(R.string.GlassgramProfileGiftGrantTitle, name))
+                .setView(wrap(context, source))
+                .setPositiveButton(getString(R.string.GlassgramProfileGiftGrant), null)
+                .setNeutralButton(getString(R.string.GlassgramTesterDuck), null)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .show();
+        View grant = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        View duck = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
+        grant.setOnClickListener(view -> {
+            String value = source.getText().toString().trim();
+            if (value.isEmpty() || GlassgramProfileGift.DUCK.equals(value)) {
+                source.setError(getString(R.string.GlassgramProfileGiftGrantLinkRequired));
+                return;
+            }
+            submitProfileGift(fragment, userId, value, dialog, grant, duck);
+        });
+        duck.setOnClickListener(view -> submitProfileGift(fragment, userId, GlassgramProfileGift.DUCK, dialog, grant, duck));
+    }
+
+    private static void submitProfileGift(BaseFragment fragment, long userId, String source, AlertDialog dialog,
+                                          View grant, View duck) {
+        grant.setEnabled(false);
+        duck.setEnabled(false);
+        GlassgramApi.call(fragment.getCurrentAccount(), "POST", "/profile-gifts/" + userId,
+                GlassgramApi.json("source", source), response -> {
+                    if (response.ok()) {
+                        dialog.dismiss();
+                        GlassgramBadges.refresh(true);
+                        showDone(fragment, getString(response.json.optBoolean("changed")
+                                ? R.string.GlassgramProfileGiftGranted : R.string.GlassgramProfileGiftAlreadyGranted));
+                    } else {
+                        grant.setEnabled(true);
+                        duck.setEnabled(true);
+                        // Keep the submitted text so the administrator can correct it or retry.
+                        if (dialog.isShowing() && fragment.getParentActivity() != null) {
+                            new AlertDialog.Builder(fragment.getParentActivity())
+                                    .setTitle(getString(R.string.GlassgramProfileGiftMenu))
+                                    .setMessage(response.message())
+                                    .setPositiveButton(getString(R.string.OK), null)
+                                    .show();
+                        }
+                    }
+                });
+    }
+
     public static void showProfileGift(BaseFragment fragment, long ownerId, GlassgramProfileGift gift) {
         if (fragment == null || fragment.getParentActivity() == null) return;
         int account = fragment.getCurrentAccount();
