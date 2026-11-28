@@ -774,7 +774,7 @@ public final class GlassgramApiUi {
             dialog.setPositiveButton(getString(R.string.GlassgramProfileGiftOriginal),
                     (d, which) -> Browser.openUrl(fragment.getParentActivity(), "https://t.me/nft/" + gift.slug));
         }
-        if (owner) {
+        if (owner && !GlassgramBadges.isProfileGiftPinPending(ownerId)) {
             dialog.setNeutralButton(getString(gift.pinned ? R.string.GlassgramProfileGiftUnpin : R.string.GlassgramProfileGiftPin),
                     (d, which) -> pinProfileGift(fragment, gift));
         }
@@ -820,12 +820,11 @@ public final class GlassgramApiUi {
             return;
         }
         long userId = UserConfig.getInstance(account).getClientUserId();
-        GlassgramApi.call(account, "PUT", "/profile-gifts/pin", GlassgramApi.json("id", gift.id, "pinned", !gift.pinned), response -> {
-            if (response.ok()) {
-                GlassgramBadges.applyProfileGiftResponse(userId, response.json);
-            } else {
-                showError(fragment, response);
-            }
+        boolean pinned = !gift.pinned;
+        if (!GlassgramBadges.beginProfileGiftPin(userId, gift.id, pinned)) return;
+        GlassgramApi.call(account, "PUT", "/profile-gifts/pin", GlassgramApi.json("id", gift.id, "pinned", pinned), response -> {
+            GlassgramBadges.finishProfileGiftPin(userId, response.ok() ? response.json : null);
+            if (!response.ok()) showError(fragment, response);
         });
     }
 

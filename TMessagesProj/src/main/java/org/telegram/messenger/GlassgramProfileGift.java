@@ -69,6 +69,10 @@ public final class GlassgramProfileGift {
         return value.matches("#[0-9a-fA-F]{6}") ? 0xFF000000 | Integer.parseInt(value.substring(1), 16) : 0;
     }
 
+    GlassgramProfileGift withPinned(boolean pinned) {
+        return new GlassgramProfileGift(id, slug, title, pinned, background, center, edge);
+    }
+
     public boolean isDuck() {
         return DUCK.equals(id);
     }
