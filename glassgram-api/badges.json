@@ -172,5 +172,15 @@
     "8037199101": [
       "tester_duck"
     ]
+  },
+  "profile_gifts": {
+    "5592534323": [
+      {
+        "id": "astralshard-773",
+        "slug": "AstralShard-773",
+        "title": "",
+        "pinned": false
+      }
+    ]
   }
 }
