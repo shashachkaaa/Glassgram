@@ -5738,6 +5738,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         org.telegram.messenger.GlassgramBadges.refresh(false);
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, topView);
         giftsView.setProfileGiftClickListener(gift -> GlassgramApiUi.showProfileGift(this, getDialogId(), gift));
+        TLRPC.User orbitProfileUser = userId != 0 ? getMessagesController().getUser(userId) : null;
+        giftsView.setCollectibleUsernames(orbitProfileUser == null ? null : orbitProfileUser.usernames);
+        giftsView.setCollectibleUsernameClickListener(username -> {
+            TL_fragment.TL_getCollectibleInfo req = new TL_fragment.TL_getCollectibleInfo();
+            TL_fragment.TL_inputCollectibleUsername input = new TL_fragment.TL_inputCollectibleUsername();
+            input.username = username;
+            req.collectible = input;
+            int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (res instanceof TL_fragment.TL_collectibleInfo) {
+                    FragmentUsernameBottomSheet.open(getContext(), FragmentUsernameBottomSheet.TYPE_USERNAME, username,
+                            getMessagesController().getUser(userId), (TL_fragment.TL_collectibleInfo) res, getResourceProvider());
+                } else {
+                    BulletinFactory.showError(err);
+                }
+            }));
+            getConnectionsManager().bindRequestToGuid(reqId, getClassGuid());
+        });
         giftsView.setLitShapes(this::collectGiftLitShapes);
         giftsView.setPageBehind(listView);
         avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
