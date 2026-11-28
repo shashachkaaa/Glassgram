@@ -2877,7 +2877,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } else if (id == glassgram_perks) {
                     GlassgramApiUi.editPerks(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
                 } else if (id == glassgram_profile_gifts) {
-                    GlassgramApiUi.grantProfileGift(this, userId, DialogObject.getName(getDialogId()));
+                    GlassgramApiUi.grantProfileGift(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
                 } else if (id == glassgram_reports) {
                     GlassgramApiUi.showReports(ProfileActivity.this, userId);
                 } else if (id == glassgram_ban) {
