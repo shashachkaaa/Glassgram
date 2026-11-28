@@ -173,5 +173,14 @@
       "tester_duck"
     ]
   },
-  "profile_gifts": {}
+  "profile_gifts": {
+    "7262597406": [
+      {
+        "id": "astralshard-773",
+        "slug": "AstralShard-773",
+        "title": "",
+        "pinned": false
+      }
+    ]
+  }
 }
