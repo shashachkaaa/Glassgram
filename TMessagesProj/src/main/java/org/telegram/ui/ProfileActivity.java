@@ -9912,10 +9912,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             checkCanSendStoryForPosting();
         } else if (id == NotificationCenter.updateInterfaces) {
             int mask = (Integer) args[0];
-            if (userId != 0 && fullyVisible && (mask & MessagesController.UPDATE_MASK_NAME) != 0) {
-                // the winter decorations came with the badges (GlassgramBadges)
-                checkWinterProfile();
-                if (sharedMediaLayout != null) sharedMediaLayout.updateTabs(true);
+            if (userId != 0 && (mask & MessagesController.UPDATE_MASK_NAME) != 0) {
+                if (fullyVisible) checkWinterProfile();
+                if (sharedMediaLayout != null) sharedMediaLayout.updateTabs(fullyVisible);
             }
             boolean infoChanged = (mask & MessagesController.UPDATE_MASK_AVATAR) != 0 || (mask & MessagesController.UPDATE_MASK_NAME) != 0 || (mask & MessagesController.UPDATE_MASK_STATUS) != 0 || (mask & MessagesController.UPDATE_MASK_EMOJI_STATUS) != 0;
             if (userId != 0) {

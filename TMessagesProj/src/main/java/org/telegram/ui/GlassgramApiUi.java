@@ -734,7 +734,7 @@ public final class GlassgramApiUi {
                 GlassgramApi.json("source", source), response -> {
                     if (response.ok()) {
                         dialog.dismiss();
-                        GlassgramBadges.refresh(true);
+                        GlassgramBadges.applyProfileGiftResponse(userId, response.json);
                         showDone(fragment, getString(response.json.optBoolean("changed")
                                 ? R.string.GlassgramProfileGiftGranted : R.string.GlassgramProfileGiftAlreadyGranted));
                     } else {
@@ -802,10 +802,11 @@ public final class GlassgramApiUi {
             signIn(fragment, () -> setProfileGiftBackground(fragment, gift));
             return;
         }
+        long userId = UserConfig.getInstance(account).getClientUserId();
         GlassgramApi.call(account, "PUT", "/profile-gifts/background",
                 GlassgramApi.json("id", gift.id, "enabled", !gift.background), response -> {
                     if (response.ok()) {
-                        GlassgramBadges.refresh(true);
+                        GlassgramBadges.applyProfileGiftResponse(userId, response.json);
                     } else {
                         showError(fragment, response);
                     }
@@ -818,9 +819,10 @@ public final class GlassgramApiUi {
             signIn(fragment, () -> pinProfileGift(fragment, gift));
             return;
         }
+        long userId = UserConfig.getInstance(account).getClientUserId();
         GlassgramApi.call(account, "PUT", "/profile-gifts/pin", GlassgramApi.json("id", gift.id, "pinned", !gift.pinned), response -> {
             if (response.ok()) {
-                GlassgramBadges.refresh(true);
+                GlassgramBadges.applyProfileGiftResponse(userId, response.json);
             } else {
                 showError(fragment, response);
             }

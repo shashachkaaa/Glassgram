@@ -1,5 +1,6 @@
 package org.telegram.messenger;
 
+import android.os.SystemClock;
 import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -157,6 +158,38 @@ public final class GlassgramBadges {
     private static volatile HashMap<Long, Integer> perks = new HashMap<>();
     private static volatile HashMap<Long, List<GlassgramProfileGift>> profileGifts = new HashMap<>();
 
+    // API writes can arrive before the public badges file or its CDN cache catches up.
+    // These deadlines and all writes to profileGifts are owned by globalQueue.
+    private static final HashMap<Long, Long> freshGiftSnapshots = new HashMap<>();
+
+    public static void applyProfileGiftResponse(long userId, JSONObject response) {
+        org.json.JSONArray gifts = response.optJSONArray("gifts");
+        if (userId <= 0) return;
+        if (gifts == null) {
+            refresh(true);
+            return;
+        }
+        final List<GlassgramProfileGift> snapshot = GlassgramProfileGift.parse(gifts);
+        Utilities.globalQueue.postRunnable(() -> {
+            freshGiftSnapshots.put(userId, SystemClock.elapsedRealtime() + FALLBACK_MAX_AGE);
+            if (snapshot.equals(getProfileGifts(userId))) return;
+            HashMap<Long, List<GlassgramProfileGift>> updated = new HashMap<>(profileGifts);
+            putProfileGifts(updated, userId, snapshot);
+            profileGifts = updated;
+            notifyInterfaces();
+        });
+    }
+
+    private static void putProfileGifts(HashMap<Long, List<GlassgramProfileGift>> map, long userId,
+                                        List<GlassgramProfileGift> gifts) {
+        if (gifts.isEmpty()) {
+            map.remove(userId);
+        } else {
+            map.put(userId, gifts);
+        }
+    }
+
+
     public static List<GlassgramProfileGift> getProfileGifts(long userId) {
         List<GlassgramProfileGift> gifts = profileGifts.get(userId);
         return gifts == null ? Collections.emptyList() : gifts;
@@ -239,7 +272,7 @@ public final class GlassgramBadges {
     }
 
     private static boolean apply(String json, boolean notify) {
-        if (json.equals(appliedJson)) {
+        if (json.equals(appliedJson) && freshGiftSnapshots.isEmpty()) {
             return false;
         }
         try {
@@ -337,23 +370,38 @@ public final class GlassgramBadges {
             byPeer = peers;
             byUsername = usernames;
             perks = perksByUser;
+            final long now = SystemClock.elapsedRealtime();
+            Iterator<Map.Entry<Long, Long>> snapshots = freshGiftSnapshots.entrySet().iterator();
+            while (snapshots.hasNext()) {
+                Map.Entry<Long, Long> snapshot = snapshots.next();
+                long userId = snapshot.getKey();
+                List<GlassgramProfileGift> current = getProfileGifts(userId);
+                if (snapshot.getValue() <= now || current.equals(giftsByUser.getOrDefault(userId, Collections.emptyList()))) {
+                    snapshots.remove();
+                } else {
+                    putProfileGifts(giftsByUser, userId, current);
+                }
+            }
             profileGifts = giftsByUser;
             shopBot = bot;
             appliedJson = json;
-            if (notify) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                        if (UserConfig.getInstance(a).isClientActivated()) {
-                            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_CHAT_NAME);
-                        }
-                    }
-                });
-            }
+            if (notify) notifyInterfaces();
             return true;
         } catch (Exception e) {
             FileLog.e(e);
             return false;
         }
+    }
+
+    private static void notifyInterfaces() {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (UserConfig.getInstance(a).isClientActivated()) {
+                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces,
+                            MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_CHAT_NAME);
+                }
+            }
+        });
     }
 
     /** Texts per language from {"en": "...", "ru": "..."} or a plain string. */
