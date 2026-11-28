@@ -169,9 +169,6 @@
       "garland",
       "winter_profile"
     ],
-    "8037199101": [
-      "tester_duck"
-    ],
     "6188761199": [
       "garland",
       "winter_profile"
@@ -204,6 +201,13 @@
         "id": "astralshard-773",
         "slug": "AstralShard-773",
         "title": "",
+        "pinned": true,
+        "background": true
+      }
+    ],
+    "8037199101": [
+      {
+        "id": "tester_duck",
         "pinned": true,
         "background": true
       }
