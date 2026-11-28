@@ -827,7 +827,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         ArrayList<TLRPC.TL_username> pinned = new ArrayList<>();
         if (usernames != null) {
             for (TLRPC.TL_username username : usernames) {
-                if (username != null && !username.editable && !TextUtils.isEmpty(username.username)) {
+                if (username != null && !username.editable && username.username != null && !username.username.isEmpty()) {
                     pinned.add(username);
                 }
             }
