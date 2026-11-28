@@ -166,12 +166,20 @@ public final class GlassgramBadges {
         return profileGifts.containsKey(userId);
     }
 
+    public static GlassgramProfileGift getProfileBackground(long userId) {
+        for (GlassgramProfileGift gift : getProfileGifts(userId)) {
+            if (gift.background) return gift;
+        }
+        return null;
+    }
+
     // The bot that sells them and takes donations (a supporter badge's donate_bot)
     private static volatile String shopBot;
     public static final String DEFAULT_SHOP_BOT = "glassGramBot";
     private static boolean loadedCache;
     private static long lastFetch;
     private static boolean fetching;
+    private static boolean refreshPending;
     private static String appliedJson;
 
     private GlassgramBadges() {
@@ -194,7 +202,11 @@ public final class GlassgramBadges {
     public static void refresh(boolean force) {
         Utilities.globalQueue.postRunnable(() -> {
             long now = System.currentTimeMillis();
-            if (fetching || !force && now - lastFetch < REFRESH_INTERVAL) {
+            if (fetching) {
+                refreshPending |= force;
+                return;
+            }
+            if (!force && now - lastFetch < REFRESH_INTERVAL) {
                 return;
             }
             fetching = true;
@@ -212,6 +224,10 @@ public final class GlassgramBadges {
                     fetching = false;
                     if (result != null && apply(result, true)) {
                         writeFile(cacheFile(), result);
+                    }
+                    if (refreshPending) {
+                        refreshPending = false;
+                        refresh(true);
                     }
                 });
             });

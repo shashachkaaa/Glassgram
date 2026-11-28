@@ -6,4 +6,6 @@
     <string name="GlassgramProfileGiftOriginal">Оригинал в Telegram</string>
     <string name="GlassgramProfileGiftPin">Закрепить</string>
     <string name="GlassgramProfileGiftUnpin">Открепить</string>
+    <string name="GlassgramProfileGiftApplyBackground">Применить фон к профилю</string>
+    <string name="GlassgramProfileGiftClearBackground">Убрать фон профиля</string>
 </resources>

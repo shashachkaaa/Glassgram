@@ -680,26 +680,28 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 return;
             final int totalCount = list.totalCount + glassgramGifts.size();
             final int spanCount = Math.max(1, totalCount == 0 ? 3 : Math.min(3, totalCount));
-            if (list != null) {
-                int spanCountLeft = 3;
-                for (TL_stars.SavedStarGift userGift : list.gifts) {
-                    items.add(
-                        GiftSheet.GiftCell.Factory.asStarGift(0, userGift, true, false, isCollection)
-                            .setReordering(reordering && (list == parent.list ? userGift.pinned_to_top : true))
-                    );
-                    spanCountLeft--;
-                    if (spanCountLeft == 0) {
-                        spanCountLeft = 3;
-                    }
+            final int giftStart = items.size();
+            for (TL_stars.SavedStarGift userGift : list.gifts) {
+                items.add(GiftSheet.GiftCell.Factory.asStarGift(0, userGift, true, false, isCollection)
+                        .setReordering(reordering && (list == parent.list ? userGift.pinned_to_top : true)));
+            }
+
+            int afterPinned = giftStart;
+            for (int i = 0; i < list.gifts.size(); i++) {
+                if (list.gifts.get(i).pinned_to_top) afterPinned = giftStart + i + 1;
+            }
+            for (GlassgramProfileGift gift : glassgramGifts) {
+                UItem card = GiftSheet.GiftCell.Factory.asGlassgramGift(gift, gift.getOriginal(currentAccount));
+                if (gift.pinned) {
+                    items.add(afterPinned++, card);
+                } else {
+                    items.add(card);
                 }
-                for (GlassgramProfileGift gift : glassgramGifts) {
-                    items.add(GiftSheet.GiftCell.Factory.asGlassgramGift(gift, gift.getOriginal(currentAccount)));
-                    spanCountLeft = spanCountLeft == 1 ? 3 : spanCountLeft - 1;
-                }
-                if (list.loading || !list.endReached) {
-                    for (int i = 0; i < (spanCountLeft <= 0 ? 3 : spanCountLeft); ++i) {
-                        items.add(UItem.asFlicker(1 + i, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
-                    }
+            }
+            if (list.loading || !list.endReached) {
+                int spanCountLeft = 3 - (items.size() - giftStart) % 3;
+                for (int i = 0; i < spanCountLeft; i++) {
+                    items.add(UItem.asFlicker(1 + i, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
                 }
             }
             if (parent.list == list) {

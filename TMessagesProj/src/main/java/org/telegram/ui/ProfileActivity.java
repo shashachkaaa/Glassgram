@@ -134,6 +134,8 @@ import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import org.telegram.messenger.GlassgramBadges;
+import org.telegram.messenger.GlassgramProfileGift;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -1342,6 +1344,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             invalidate();
         }
 
+        public void setBackgroundEmoji(TLRPC.Document document, boolean animated) {
+            emoji.set(document, animated);
+            emoji.setColor(emojiColor);
+            emojiIsCollectible = true;
+            hasEmoji = true;
+            if (!animated) emojiFullT.force(true);
+            invalidate();
+        }
+
         private boolean emojiLoaded;
 
         private boolean isEmojiLoaded() {
@@ -2309,6 +2320,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         sharedMediaPreloader.addDelegate(this);
 
         getNotificationCenter().addWeakObserver(this, NotificationCenter.updateInterfaces);
+        getNotificationCenter().addWeakObserver(this, NotificationCenter.glassgramProfileGiftLoaded);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.didReceiveNewMessages);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeChats);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.closeProfileActivity);
@@ -2459,6 +2471,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
+        getNotificationCenter().removeObserver(this, NotificationCenter.glassgramProfileGiftLoaded);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeChats);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeProfileActivity);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceiveNewMessages);
@@ -9881,7 +9894,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.musicListLoaded) {
+        if (id == NotificationCenter.glassgramProfileGiftLoaded) {
+            GlassgramProfileGift background = GlassgramBadges.getProfileBackground(userId);
+            if (background != null && background.id.equals(args[0])) {
+                TLRPC.User user = getMessagesController().getUser(userId);
+                if (user != null) updateUserProfileBackground(user);
+            }
+        } else if (id == NotificationCenter.musicListLoaded) {
             if (musicMenu != null && args[0] == savedMusicList) musicMenu.onListChanged();
         } else if (id == NotificationCenter.messagePlayingProgressDidChanged || id == NotificationCenter.messagePlayingDidStart || id == NotificationCenter.messagePlayingPlayStateChanged
                 || id == NotificationCenter.messagePlayingDidReset) {
@@ -12494,22 +12513,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             avatarDrawable.setInfo(currentAccount, user);
 
-            final MessagesController.PeerColor wasPeerColor = peerColor;
-            peerColor = MessagesController.PeerColor.fromCollectible(user.emoji_status);
-            if (peerColor == null) {
-                final int colorId = UserObject.getProfileColorId(user);
-                final MessagesController.PeerColors peerColors = MessagesController.getInstance(currentAccount).profilePeerColors;
-                peerColor = peerColors == null ? null : peerColors.getColor(colorId);
-            }
-            if (wasPeerColor != peerColor) {
-                updatedPeerColor();
-            }
-            if (topView != null) {
-                topView.setBackgroundEmojiId(UserObject.getProfileEmojiId(user), user != null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible, true);
-            }
-            if (ratingView != null) {
-                ratingView.updateColors(peerColor);
-            }
+            updateUserProfileBackground(user);
             setCollectibleGiftStatus(user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible ? (TLRPC.TL_emojiStatusCollectible) user.emoji_status : null);
 
 
@@ -13014,6 +13018,50 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     public void clearViews() {
         peerColor = null;
         super.clearViews();
+    }
+
+    private GlassgramProfileGift appliedGiftBackground;
+    private TL_stars.TL_starGiftUnique appliedGiftOriginal;
+    private TLRPC.Document giftBackgroundPattern;
+
+    private void updateUserProfileBackground(TLRPC.User user) {
+        GlassgramProfileGift gift = GlassgramBadges.getProfileBackground(user.id);
+        TL_stars.TL_starGiftUnique original = gift == null ? null : gift.getOriginal(currentAccount);
+        if (gift != null && !gift.isDuck() && original == null) gift = null;
+        MessagesController.PeerColor previous = peerColor;
+        if (gift != null) {
+            if (!gift.equals(appliedGiftBackground) || original != appliedGiftOriginal) {
+                TL_stars.TL_starGiftUnique appearance = gift.appearance(original);
+                TL_stars.starGiftAttributeBackdrop backdrop = StarsController.findAttribute(appearance.attributes, TL_stars.starGiftAttributeBackdrop.class);
+                TL_stars.starGiftAttributePattern pattern = StarsController.findAttribute(appearance.attributes, TL_stars.starGiftAttributePattern.class);
+                TLRPC.TL_emojiStatusCollectible colors = new TLRPC.TL_emojiStatusCollectible();
+                colors.center_color = backdrop.center_color;
+                colors.edge_color = backdrop.edge_color;
+                colors.pattern_color = backdrop.pattern_color;
+                colors.text_color = backdrop.text_color;
+                peerColor = MessagesController.PeerColor.fromCollectible(colors);
+                giftBackgroundPattern = pattern == null ? null : pattern.document;
+            }
+        } else {
+            giftBackgroundPattern = null;
+            peerColor = MessagesController.PeerColor.fromCollectible(user.emoji_status);
+            if (peerColor == null) {
+                MessagesController.PeerColors peerColors = getMessagesController().profilePeerColors;
+                peerColor = peerColors == null ? null : peerColors.getColor(UserObject.getProfileColorId(user));
+            }
+        }
+        appliedGiftBackground = gift;
+        appliedGiftOriginal = original;
+        if (previous != peerColor) updatedPeerColor();
+        if (topView != null) {
+            if (giftBackgroundPattern != null) {
+                topView.setBackgroundEmoji(giftBackgroundPattern, true);
+            } else {
+                topView.setBackgroundEmojiId(gift != null ? 0 : UserObject.getProfileEmojiId(user),
+                        gift == null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible, true);
+            }
+        }
+        if (ratingView != null) ratingView.updateColors(peerColor);
     }
 
     private void updatedPeerColor() {

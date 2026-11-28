@@ -17,7 +17,7 @@ import java.util.Objects;
 
 public final class GlassgramProfileGift {
     public static final String DUCK = "tester_duck";
-    static final GlassgramProfileGift LEGACY_DUCK = new GlassgramProfileGift(DUCK, "", "", true, 0, 0);
+    static final GlassgramProfileGift LEGACY_DUCK = new GlassgramProfileGift(DUCK, "", "", true, false, 0, 0);
     private static final long RETRY_AFTER = 60_000;
     // Accessed on the UI thread. The key includes the account that resolved the gift.
     private static final LinkedHashMap<String, Resolution> models = new LinkedHashMap<>(32, .75f, true);
@@ -32,15 +32,17 @@ public final class GlassgramProfileGift {
     public final String id;
     public final String slug;
     public final boolean pinned;
+    public final boolean background;
     private final String title;
     private final int center;
     private final int edge;
 
-    private GlassgramProfileGift(String id, String slug, String title, boolean pinned, int center, int edge) {
+    private GlassgramProfileGift(String id, String slug, String title, boolean pinned, boolean background, int center, int edge) {
         this.id = id;
         this.slug = slug;
         this.title = title;
         this.pinned = pinned;
+        this.background = background;
         this.center = center;
         this.edge = edge;
     }
@@ -57,7 +59,7 @@ public final class GlassgramProfileGift {
             if (!(DUCK.equals(id) && slug.isEmpty()) && (!slug.matches("[A-Za-z][A-Za-z0-9]{0,99}-[0-9]{1,12}")
                     || !id.equals(slug.toLowerCase(Locale.ROOT)))) continue;
             if (!seen.add(id)) continue;
-            result.add(new GlassgramProfileGift(id, slug, item.optString("title"), item.optBoolean("pinned"),
+            result.add(new GlassgramProfileGift(id, slug, item.optString("title"), item.optBoolean("pinned"), item.optBoolean("background"),
                     color(item.optString("center")), color(item.optString("edge"))));
         }
         return Collections.unmodifiableList(result);
@@ -103,7 +105,7 @@ public final class GlassgramProfileGift {
                         if (response instanceof TL_stars.TL_payments_uniqueStarGift
                                 && ((TL_stars.TL_payments_uniqueStarGift) response).gift instanceof TL_stars.TL_starGiftUnique) {
                             entry.gift = (TL_stars.TL_starGiftUnique) ((TL_stars.TL_payments_uniqueStarGift) response).gift;
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.glassgramProfileGiftLoaded);
+                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.glassgramProfileGiftLoaded, id);
                         }
                         while (models.size() > CACHE_LIMIT) {
                             String oldest = models.keySet().iterator().next();
@@ -149,11 +151,11 @@ public final class GlassgramProfileGift {
         if (!(other instanceof GlassgramProfileGift)) return false;
         GlassgramProfileGift gift = (GlassgramProfileGift) other;
         return id.equals(gift.id) && slug.equals(gift.slug) && title.equals(gift.title)
-                && pinned == gift.pinned && center == gift.center && edge == gift.edge;
+                && pinned == gift.pinned && background == gift.background && center == gift.center && edge == gift.edge;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, slug, title, pinned, center, edge);
+        return Objects.hash(id, slug, title, pinned, background, center, edge);
     }
 }

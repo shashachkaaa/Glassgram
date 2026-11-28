@@ -15,6 +15,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -708,8 +709,12 @@ public final class GlassgramApiUi {
         GiftSheet.GiftCell card = new GiftSheet.GiftCell(context, account, fragment.getResourceProvider());
         card.bindGlassgramGift(gift, original);
         preview.addView(card, LayoutHelper.createFrame(132, 132, Gravity.CENTER));
+        LinearLayout contents = new LinearLayout(context);
+        contents.setOrientation(LinearLayout.VERTICAL);
+        contents.addView(preview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 144));
+        boolean owner = ownerId == UserConfig.getInstance(account).getClientUserId();
         AlertDialog.Builder dialog = new AlertDialog.Builder(context)
-                .setView(preview, 150)
+                .setView(contents)
                 .setTitle(gift.getTitle(original))
                 .setMessage(getString(gift.isDuck() ? R.string.GlassgramTesterDuckDescription : R.string.GlassgramProfileGiftDescription))
                 .setNegativeButton(getString(R.string.Close), null);
@@ -717,11 +722,42 @@ public final class GlassgramApiUi {
             dialog.setPositiveButton(getString(R.string.GlassgramProfileGiftOriginal),
                     (d, which) -> Browser.openUrl(fragment.getParentActivity(), "https://t.me/nft/" + gift.slug));
         }
-        if (ownerId == UserConfig.getInstance(account).getClientUserId()) {
+        if (owner) {
             dialog.setNeutralButton(getString(gift.pinned ? R.string.GlassgramProfileGiftUnpin : R.string.GlassgramProfileGiftPin),
                     (d, which) -> pinProfileGift(fragment, gift));
         }
-        dialog.show();
+        if (!owner) {
+            dialog.show();
+            return;
+        }
+        TextView background = new TextView(context);
+        background.setText(getString(gift.background ? R.string.GlassgramProfileGiftClearBackground : R.string.GlassgramProfileGiftApplyBackground));
+        background.setTextSize(15);
+        background.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2, fragment.getResourceProvider()));
+        background.setGravity(Gravity.CENTER);
+        background.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, fragment.getResourceProvider()), 2));
+        contents.addView(background, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        AlertDialog shown = dialog.show();
+        background.setOnClickListener(view -> {
+            shown.dismiss();
+            setProfileGiftBackground(fragment, gift);
+        });
+    }
+
+    private static void setProfileGiftBackground(BaseFragment fragment, GlassgramProfileGift gift) {
+        int account = fragment.getCurrentAccount();
+        if (GlassgramApi.getSession(account) == null) {
+            signIn(fragment, () -> setProfileGiftBackground(fragment, gift));
+            return;
+        }
+        GlassgramApi.call(account, "PUT", "/profile-gifts/background",
+                GlassgramApi.json("id", gift.id, "enabled", !gift.background), response -> {
+                    if (response.ok()) {
+                        GlassgramBadges.refresh(true);
+                    } else {
+                        showError(fragment, response);
+                    }
+                });
     }
 
     private static void pinProfileGift(BaseFragment fragment, GlassgramProfileGift gift) {
