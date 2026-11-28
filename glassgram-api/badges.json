@@ -208,7 +208,8 @@
     "8037199101": [
       {
         "id": "tester_duck",
-        "pinned": true
+        "pinned": true,
+        "background": true
       }
     ]
   }
