@@ -213,12 +213,6 @@
         "pinned": false
       },
       {
-        "id": "algorithmcup-41",
-        "slug": "AlgorithmCup-41",
-        "title": "",
-        "pinned": false
-      },
-      {
         "id": "khabibspapakha-7332",
         "slug": "KhabibsPapakha-7332",
         "title": "",
@@ -239,6 +233,12 @@
       {
         "id": "lightsword-48781",
         "slug": "LightSword-48781",
+        "title": "",
+        "pinned": true
+      },
+      {
+        "id": "algorithmcup-41",
+        "slug": "AlgorithmCup-41",
         "title": "",
         "pinned": true
       }
