@@ -230,36 +230,36 @@
         "position": 1
       },
       {
+        "id": "algorithmcup-41",
+        "slug": "AlgorithmCup-41",
+        "title": "",
+        "pinned": true,
+        "position": 2
+      },
+      {
         "id": "mythmask-24835",
         "slug": "MythMask-24835",
         "title": "",
         "pinned": false,
-        "position": 2
+        "position": 3
       },
       {
         "id": "lightsword-48781",
         "slug": "LightSword-48781",
         "title": "",
         "pinned": false,
-        "position": 3
+        "position": 4
       },
       {
         "id": "khabibspapakha-7332",
         "slug": "KhabibsPapakha-7332",
         "title": "",
         "pinned": false,
-        "position": 4
+        "position": 5
       },
       {
         "id": "mythmask-152379",
         "slug": "MythMask-152379",
-        "title": "",
-        "pinned": false,
-        "position": 5
-      },
-      {
-        "id": "algorithmcup-41",
-        "slug": "AlgorithmCup-41",
         "title": "",
         "pinned": false,
         "position": 6
