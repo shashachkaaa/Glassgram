@@ -348,7 +348,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             // thin in the middle and thick in a wide band along the rim, where the film is seen
             // edge on: three quarters of what is behind it there is the film's color (a lilac,
             // an amber, a milky white one), easing off just at the edge, which has no white line.
-            final int tint = collectibleUsername != null ? 0xFFB8C0CC : filmColorOf(ColorUtils.blendARGB(color, edgeColor, .5f));
+            final int tint = filmColorOf(ColorUtils.blendARGB(color, edgeColor, .5f));
             filmPaint.setShader(new RadialGradient(0, 0, 1f,
                     new int[]{
                             Theme.multAlpha(tint, .04f),
