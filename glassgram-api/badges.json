@@ -218,43 +218,51 @@
     "8037199101": [
       {
         "id": "tester_duck",
-        "pinned": true
-      },
-      {
-        "id": "iongem-3794",
-        "slug": "IonGem-3794",
-        "title": "",
-        "pinned": false
-      },
-      {
-        "id": "mythmask-24835",
-        "slug": "MythMask-24835",
-        "title": "",
-        "pinned": false
-      },
-      {
-        "id": "mythmask-152379",
-        "slug": "MythMask-152379",
-        "title": "",
-        "pinned": false
+        "pinned": true,
+        "position": 0
       },
       {
         "id": "lightsword-48781",
         "slug": "LightSword-48781",
         "title": "",
-        "pinned": true
-      },
-      {
-        "id": "algorithmcup-41",
-        "slug": "AlgorithmCup-41",
-        "title": "",
-        "pinned": false
+        "pinned": true,
+        "position": 1
       },
       {
         "id": "khabibspapakha-7332",
         "slug": "KhabibsPapakha-7332",
         "title": "",
-        "pinned": true
+        "pinned": true,
+        "position": 2
+      },
+      {
+        "id": "iongem-3794",
+        "slug": "IonGem-3794",
+        "title": "",
+        "pinned": false,
+        "background": true,
+        "position": 3
+      },
+      {
+        "id": "mythmask-24835",
+        "slug": "MythMask-24835",
+        "title": "",
+        "pinned": false,
+        "position": 4
+      },
+      {
+        "id": "mythmask-152379",
+        "slug": "MythMask-152379",
+        "title": "",
+        "pinned": false,
+        "position": 5
+      },
+      {
+        "id": "algorithmcup-41",
+        "slug": "AlgorithmCup-41",
+        "title": "",
+        "pinned": false,
+        "position": 6
       }
     ]
   }
