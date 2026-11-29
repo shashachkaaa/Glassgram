@@ -51,6 +51,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_fragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -74,6 +75,7 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.WeakHashMap;
 
 /**
  * glassGram: the dialogs of glassGram's own API (GlassgramApi): signing in, a badge from a profile,
@@ -81,6 +83,7 @@ import java.util.Locale;
  */
 public final class GlassgramApiUi {
     private static final int OWNER_LEVEL = 4;
+    private static final WeakHashMap<BaseFragment, String> openingUsernameBubbles = new WeakHashMap<>();
 
     private GlassgramApiUi() {
     }
@@ -761,22 +764,34 @@ public final class GlassgramApiUi {
     }
 
     public static void showUsernameBubble(BaseFragment fragment, long userId, String username) {
-        final Activity context = fragment.getParentActivity();
-        if (context == null || !GlassgramBadges.getUsernameBubbles(userId).enabled) return;
-        final boolean mine = userId == UserConfig.getInstance(fragment.getCurrentAccount()).getClientUserId();
-        final String name = "@" + username;
-        final String open = getString(R.string.GlassgramUsernameBubbleOpen);
-        final String copy = getString(R.string.Copy);
-        new AlertDialog.Builder(context, fragment.getResourceProvider())
-                .setTitle(name)
-                .setItems(mine ? new CharSequence[]{open, copy, getString(R.string.GlassgramUsernameBubbleColor)}
-                                : new CharSequence[]{open, copy}, (dialog, which) -> {
-                            if (which == 0) Browser.openUrl(context, "https://t.me/" + username);
-                            else if (which == 1) AndroidUtilities.addToClipboard(name);
-                            else if (which == 2 && mine) showUsernameBubbleColor(fragment, userId, username);
-                        })
-                .setNegativeButton(getString(R.string.Close), null)
-                .show();
+        final int account = fragment.getCurrentAccount();
+        final MessagesController messages = MessagesController.getInstance(account);
+        if (fragment.getParentActivity() == null || !GlassgramBadges.getUsernameBubbles(userId).enabled
+                || !GlassgramUsernameBubbles.activeNames(messages.getUser(userId)).contains(username)) return;
+        if (username.equals(openingUsernameBubbles.put(fragment, username))) return;
+
+        final TL_fragment.TL_getCollectibleInfo request = new TL_fragment.TL_getCollectibleInfo();
+        final TL_fragment.TL_inputCollectibleUsername input = new TL_fragment.TL_inputCollectibleUsername();
+        input.username = username;
+        request.collectible = input;
+        final ConnectionsManager connections = ConnectionsManager.getInstance(account);
+        final int requestId = connections.sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!username.equals(openingUsernameBubbles.get(fragment))) return;
+            openingUsernameBubbles.remove(fragment);
+            final Activity context = fragment.getParentActivity();
+            final TLRPC.User owner = messages.getUser(userId);
+            if (context == null || !GlassgramBadges.getUsernameBubbles(userId).enabled
+                    || !GlassgramUsernameBubbles.activeNames(owner).contains(username)) return;
+            if (response instanceof TL_fragment.TL_collectibleInfo) {
+                final boolean mine = userId == UserConfig.getInstance(account).getClientUserId();
+                FragmentUsernameBottomSheet.open(context, FragmentUsernameBottomSheet.TYPE_USERNAME, username, owner,
+                        (TL_fragment.TL_collectibleInfo) response, fragment.getResourceProvider(),
+                        mine ? () -> showUsernameBubbleColor(fragment, userId, username) : null);
+            } else {
+                BulletinFactory.showError(error);
+            }
+        }));
+        connections.bindRequestToGuid(requestId, fragment.getClassGuid());
     }
 
     private static void showUsernameBubbleColor(BaseFragment fragment, long userId, String username) {

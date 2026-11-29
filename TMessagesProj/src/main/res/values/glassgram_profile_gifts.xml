@@ -28,7 +28,6 @@
     <string name="GlassgramUsernameBubblesTitle">Username bubbles</string>
     <string name="GlassgramUsernameBubblesShow">Show username bubbles</string>
     <string name="GlassgramUsernameBubblesInfo">Active Fragment usernames appear next to the avatar for Glassgram users.</string>
-    <string name="GlassgramUsernameBubbleOpen">Open username</string>
     <string name="GlassgramUsernameBubbleColor">Bubble color</string>
     <string name="GlassgramUsernameBubbleReset">Reset color</string>
 </resources>
