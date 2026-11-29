@@ -211,13 +211,6 @@
         "title": "",
         "pinned": false,
         "position": 4
-      },
-      {
-        "id": "plushpepe-1692",
-        "slug": "PlushPepe-1692",
-        "title": "",
-        "pinned": false,
-        "position": 5
       }
     ],
     "6188761199": [
@@ -226,7 +219,15 @@
         "slug": "AstralShard-773",
         "title": "",
         "pinned": false,
-        "background": true
+        "background": true,
+        "position": 0
+      },
+      {
+        "id": "plushpepe-1692",
+        "slug": "PlushPepe-1692",
+        "title": "",
+        "pinned": false,
+        "position": 1
       }
     ],
     "8037199101": [
