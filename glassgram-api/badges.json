@@ -135,6 +135,14 @@
     "8447502527": {
       "badge": "glassgram",
       "text": "далбаеб"
+    },
+    "6784974513": {
+      "badge": "family",
+      "text": "Орхидейка"
+    },
+    "5895515451": {
+      "badge": "critic",
+      "text": "Бля... Почему бы и нет ?"
     }
   },
   "usernames": {
@@ -169,32 +177,127 @@
       "garland",
       "winter_profile"
     ],
-    "8037199101": [
-      "tester_duck"
+    "6188761199": [
+      "garland",
+      "winter_profile"
     ]
   },
   "profile_gifts": {
-    "5592534323": [
-      {
-        "id": "astralshard-773",
-        "slug": "AstralShard-773",
-        "title": "",
-        "pinned": false
-      }
-    ],
     "7262597406": [
       {
+        "id": "scaredcat-14249",
+        "slug": "ScaredCat-14249",
+        "title": "",
+        "pinned": true,
+        "position": 0
+      },
+      {
         "id": "astralshard-773",
         "slug": "AstralShard-773",
         "title": "",
-        "pinned": true
+        "pinned": true,
+        "background": true,
+        "position": 1
       },
       {
-        "id": "plushpepe-2707",
-        "slug": "PlushPepe-2707",
+        "id": "lightsword-105233",
+        "slug": "LightSword-105233",
         "title": "",
-        "pinned": true
+        "pinned": true,
+        "position": 2
+      },
+      {
+        "id": "durovscap-3478",
+        "slug": "DurovsCap-3478",
+        "title": "",
+        "pinned": false,
+        "position": 3
+      },
+      {
+        "id": "diamondring-28344",
+        "slug": "DiamondRing-28344",
+        "title": "",
+        "pinned": false,
+        "position": 4
+      }
+    ],
+    "6188761199": [
+      {
+        "id": "astralshard-773",
+        "slug": "AstralShard-773",
+        "title": "",
+        "pinned": false,
+        "position": 0,
+        "background": true
+      },
+      {
+        "id": "plushpepe-1692",
+        "slug": "PlushPepe-1692",
+        "title": "",
+        "pinned": false,
+        "position": 1
+      }
+    ],
+    "8037199101": [
+      {
+        "id": "tester_duck",
+        "pinned": true,
+        "position": 0
+      },
+      {
+        "id": "algorithmcup-41",
+        "slug": "AlgorithmCup-41",
+        "title": "",
+        "pinned": true,
+        "position": 1
+      },
+      {
+        "id": "lightsword-48781",
+        "slug": "LightSword-48781",
+        "title": "",
+        "pinned": true,
+        "position": 2
+      },
+      {
+        "id": "iongem-3794",
+        "slug": "IonGem-3794",
+        "title": "",
+        "pinned": false,
+        "position": 3
+      },
+      {
+        "id": "mythmask-24835",
+        "slug": "MythMask-24835",
+        "title": "",
+        "pinned": false,
+        "position": 4
+      },
+      {
+        "id": "khabibspapakha-7332",
+        "slug": "KhabibsPapakha-7332",
+        "title": "",
+        "pinned": false,
+        "position": 5,
+        "background": true
+      },
+      {
+        "id": "mythmask-152379",
+        "slug": "MythMask-152379",
+        "title": "",
+        "pinned": false,
+        "position": 6
       }
     ]
+  },
+  "username_bubbles": {
+    "6188761199": {
+      "enabled": true,
+      "colors": {
+        "f55d9f7a0f13fd60": "#02FFA2",
+        "47d590229b6815d2": "#70229A",
+        "cb8c1178b6111724": "#00E2B6"
+      },
+      "revision": 5
+    }
   }
 }

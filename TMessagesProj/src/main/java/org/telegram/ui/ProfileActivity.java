@@ -624,6 +624,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int glassgram_reports = 951;
     private final static int glassgram_ban = 952;
     private final static int glassgram_perks = 954;
+    private final static int glassgram_profile_gifts = 955;
+    private final static int glassgram_username_bubbles = 956;
 
     private Rect rect = new Rect();
 
@@ -2875,6 +2877,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             DialogObject.getName(getDialogId()));
                 } else if (id == glassgram_perks) {
                     GlassgramApiUi.editPerks(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
+                } else if (id == glassgram_profile_gifts) {
+                    GlassgramApiUi.grantProfileGift(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
+                } else if (id == glassgram_username_bubbles) {
+                    GlassgramApiUi.showUsernameBubbleSettings(ProfileActivity.this, userId);
                 } else if (id == glassgram_reports) {
                     GlassgramApiUi.showReports(ProfileActivity.this, userId);
                 } else if (id == glassgram_ban) {
@@ -5738,23 +5744,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         org.telegram.messenger.GlassgramBadges.refresh(false);
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, topView);
         giftsView.setProfileGiftClickListener(gift -> GlassgramApiUi.showProfileGift(this, getDialogId(), gift));
-        TLRPC.User orbitProfileUser = userId != 0 ? getMessagesController().getUser(userId) : null;
-        giftsView.setCollectibleUsernames(orbitProfileUser == null ? null : orbitProfileUser.usernames);
-        giftsView.setCollectibleUsernameClickListener(username -> {
-            TL_fragment.TL_getCollectibleInfo req = new TL_fragment.TL_getCollectibleInfo();
-            TL_fragment.TL_inputCollectibleUsername input = new TL_fragment.TL_inputCollectibleUsername();
-            input.username = username;
-            req.collectible = input;
-            int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TL_fragment.TL_collectibleInfo) {
-                    FragmentUsernameBottomSheet.open(getContext(), FragmentUsernameBottomSheet.TYPE_USERNAME, username,
-                            getMessagesController().getUser(userId), (TL_fragment.TL_collectibleInfo) res, getResourceProvider());
-                } else {
-                    BulletinFactory.showError(err);
-                }
-            }));
-            getConnectionsManager().bindRequestToGuid(reqId, getClassGuid());
-        });
+        giftsView.setUsernameBubbleClickListener(username -> GlassgramApiUi.showUsernameBubble(this, getDialogId(), username));
         giftsView.setLitShapes(this::collectGiftLitShapes);
         giftsView.setPageBehind(listView);
         avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -9926,10 +9916,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             checkCanSendStoryForPosting();
         } else if (id == NotificationCenter.updateInterfaces) {
             int mask = (Integer) args[0];
-            if (userId != 0 && fullyVisible && (mask & MessagesController.UPDATE_MASK_NAME) != 0) {
-                // the winter decorations came with the badges (GlassgramBadges)
-                checkWinterProfile();
-                if (sharedMediaLayout != null) sharedMediaLayout.updateTabs(true);
+            if (userId != 0 && (mask & MessagesController.UPDATE_MASK_NAME) != 0) {
+                if (fullyVisible) checkWinterProfile();
+                if (sharedMediaLayout != null) sharedMediaLayout.updateTabs(fullyVisible);
             }
             boolean infoChanged = (mask & MessagesController.UPDATE_MASK_AVATAR) != 0 || (mask & MessagesController.UPDATE_MASK_NAME) != 0 || (mask & MessagesController.UPDATE_MASK_STATUS) != 0 || (mask & MessagesController.UPDATE_MASK_EMOJI_STATUS) != 0;
             if (userId != 0) {
@@ -13540,6 +13529,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (userId > 0 && org.telegram.messenger.GlassgramApi.can(currentAccount, org.telegram.messenger.GlassgramApi.RIGHT_BADGES)) {
             otherItem.addSubItem(glassgram_perks, R.drawable.msg_gift_premium, LocaleController.getString(R.string.GlassgramApiPerksMenu));
+            otherItem.addSubItem(glassgram_profile_gifts, R.drawable.msg_gift_premium, getString(R.string.GlassgramProfileGiftMenu));
+        }
+        if (userId > 0 && GlassgramApiUi.canManageUsernameBubbles(currentAccount)) {
+            otherItem.addSubItem(glassgram_username_bubbles, R.drawable.msg_mention, getString(R.string.GlassgramUsernameBubblesTitle));
         }
         if (userId != 0 && org.telegram.messenger.GlassgramApi.can(currentAccount, org.telegram.messenger.GlassgramApi.RIGHT_SUPPORT)) {
             otherItem.addSubItem(glassgram_reports, R.drawable.msg_log, LocaleController.getString(R.string.GlassgramApiReportsMenu));

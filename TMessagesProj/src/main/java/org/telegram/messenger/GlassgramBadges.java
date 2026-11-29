@@ -1,5 +1,6 @@
 package org.telegram.messenger;
 
+import android.os.SystemClock;
 import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -156,10 +157,150 @@ public final class GlassgramBadges {
     public static final int PERK_GARLAND = 1, PERK_WINTER_PROFILE = 2, PERK_TESTER_DUCK = 4;
     private static volatile HashMap<Long, Integer> perks = new HashMap<>();
     private static volatile HashMap<Long, List<GlassgramProfileGift>> profileGifts = new HashMap<>();
+    private static volatile HashMap<Long, GlassgramUsernameBubbles> usernameBubbles = new HashMap<>();
 
-    public static List<GlassgramProfileGift> getProfileGifts(long userId) {
+    // API writes can arrive before the public badges file or its CDN cache catches up.
+    // These deadlines and all writes to profileGifts are owned by globalQueue.
+    private static final HashMap<Long, Long> freshGiftSnapshots = new HashMap<>();
+    private static final HashMap<Long, Long> freshUsernameBubbleSnapshots = new HashMap<>();
+
+    public static GlassgramUsernameBubbles getUsernameBubbles(long userId) {
+        return usernameBubbles.getOrDefault(userId, GlassgramUsernameBubbles.DEFAULT);
+    }
+
+    public static void applyUsernameBubbleResponse(long userId, JSONObject response) {
+        final JSONObject settings = response.optJSONObject("settings");
+        if (userId <= 0 || settings == null) return;
+        final GlassgramUsernameBubbles updated = GlassgramUsernameBubbles.parse(settings);
+        Utilities.globalQueue.postRunnable(() -> {
+            final GlassgramUsernameBubbles current = getUsernameBubbles(userId);
+            if (updated.revision < current.revision || updated.equals(current)) return;
+            final HashMap<Long, GlassgramUsernameBubbles> snapshot = new HashMap<>(usernameBubbles);
+            snapshot.put(userId, updated);
+            usernameBubbles = snapshot;
+            freshUsernameBubbleSnapshots.put(userId, SystemClock.elapsedRealtime() + FALLBACK_MAX_AGE);
+            notifyInterfaces();
+        });
+    }
+
+    public enum GiftSetting { PIN, BACKGROUND }
+
+    public static final class PendingGiftEdit {
+        private final long userId;
+        private final Utilities.Callback<ArrayList<GlassgramProfileGift>> change;
+
+        private PendingGiftEdit(long userId, Utilities.Callback<ArrayList<GlassgramProfileGift>> change) {
+            this.userId = userId;
+            this.change = change;
+        }
+    }
+
+    private static void applyGiftSetting(ArrayList<GlassgramProfileGift> gifts, String giftId, GiftSetting setting, boolean enabled) {
+        for (int i = 0; i < gifts.size(); i++) {
+            GlassgramProfileGift gift = gifts.get(i);
+            if (!gift.id.equals(giftId)) continue;
+            if (setting == GiftSetting.PIN) {
+                if (gift.pinned == enabled) return;
+                gifts.remove(i);
+                gifts.add(GlassgramProfileGift.countPinned(gifts), gift.withPinned(enabled));
+                GlassgramProfileGift.updateTailSlot(gifts, false);
+            } else {
+                gifts.set(i, gift.withBackground(enabled));
+                if (enabled) {
+                    for (int j = 0; j < gifts.size(); j++) {
+                        GlassgramProfileGift other = gifts.get(j);
+                        if (j != i && other.background) gifts.set(j, other.withBackground(false));
+                    }
+                }
+            }
+            return;
+        }
+    }
+
+    // Edits are submitted to the gift HTTP queue in tap order. Keep newer taps visible
+    // when an older request completes or fails.
+    private static final HashMap<Long, List<PendingGiftEdit>> pendingGiftEdits = new HashMap<>();
+
+    public static PendingGiftEdit beginProfileGiftEdit(long userId, String giftId, GiftSetting setting, boolean enabled) {
+        return beginProfileGiftEdit(userId, gifts -> applyGiftSetting(gifts, giftId, setting, enabled));
+    }
+
+    public static PendingGiftEdit beginProfileGiftReorder(long userId, List<String> order, String moveToEnd) {
+        return beginProfileGiftEdit(userId, gifts -> GlassgramProfileGift.applyOrder(gifts, order, moveToEnd));
+    }
+
+    private static PendingGiftEdit beginProfileGiftEdit(long userId, Utilities.Callback<ArrayList<GlassgramProfileGift>> change) {
+        PendingGiftEdit edit = new PendingGiftEdit(userId, change);
+        synchronized (pendingGiftEdits) {
+            pendingGiftEdits.computeIfAbsent(userId, ignored -> new ArrayList<>()).add(edit);
+        }
+        notifyInterfaces();
+        return edit;
+    }
+
+    public static void finishProfileGiftEdit(PendingGiftEdit edit, JSONObject response) {
+        Utilities.globalQueue.postRunnable(() -> {
+            org.json.JSONArray gifts = response == null ? null : response.optJSONArray("gifts");
+            boolean changed;
+            synchronized (pendingGiftEdits) {
+                List<GlassgramProfileGift> before = getProfileGifts(edit.userId);
+                if (gifts != null) storeProfileGiftSnapshot(edit.userId, GlassgramProfileGift.parse(gifts));
+                List<PendingGiftEdit> pending = pendingGiftEdits.get(edit.userId);
+                pending.remove(edit);
+                if (pending.isEmpty()) pendingGiftEdits.remove(edit.userId);
+                changed = !before.equals(getProfileGifts(edit.userId));
+            }
+            if (changed) notifyInterfaces();
+            if (gifts == null) refresh(true);
+        });
+    }
+
+    public static void applyProfileGiftResponse(long userId, JSONObject response) {
+        org.json.JSONArray gifts = response.optJSONArray("gifts");
+        if (userId <= 0) return;
+        if (gifts == null) {
+            refresh(true);
+            return;
+        }
+        final List<GlassgramProfileGift> snapshot = GlassgramProfileGift.parse(gifts);
+        Utilities.globalQueue.postRunnable(() -> {
+            if (storeProfileGiftSnapshot(userId, snapshot)) notifyInterfaces();
+        });
+    }
+
+    private static boolean storeProfileGiftSnapshot(long userId, List<GlassgramProfileGift> snapshot) {
+        freshGiftSnapshots.put(userId, SystemClock.elapsedRealtime() + FALLBACK_MAX_AGE);
+        if (snapshot.equals(getConfirmedProfileGifts(userId))) return false;
+        HashMap<Long, List<GlassgramProfileGift>> updated = new HashMap<>(profileGifts);
+        putProfileGifts(updated, userId, snapshot);
+        profileGifts = updated;
+        return true;
+    }
+
+    private static void putProfileGifts(HashMap<Long, List<GlassgramProfileGift>> map, long userId,
+                                        List<GlassgramProfileGift> gifts) {
+        if (gifts.isEmpty()) {
+            map.remove(userId);
+        } else {
+            map.put(userId, gifts);
+        }
+    }
+
+
+    private static List<GlassgramProfileGift> getConfirmedProfileGifts(long userId) {
         List<GlassgramProfileGift> gifts = profileGifts.get(userId);
         return gifts == null ? Collections.emptyList() : gifts;
+    }
+
+    public static List<GlassgramProfileGift> getProfileGifts(long userId) {
+        synchronized (pendingGiftEdits) {
+            List<GlassgramProfileGift> gifts = getConfirmedProfileGifts(userId);
+            List<PendingGiftEdit> pending = pendingGiftEdits.get(userId);
+            if (pending == null) return gifts;
+            ArrayList<GlassgramProfileGift> visible = new ArrayList<>(gifts);
+            for (PendingGiftEdit edit : pending) edit.change.run(visible);
+            return Collections.unmodifiableList(visible);
+        }
     }
 
     public static boolean hasProfileGifts(long userId) {
@@ -239,7 +380,7 @@ public final class GlassgramBadges {
     }
 
     private static boolean apply(String json, boolean notify) {
-        if (json.equals(appliedJson)) {
+        if (json.equals(appliedJson) && freshGiftSnapshots.isEmpty() && freshUsernameBubbleSnapshots.isEmpty()) {
             return false;
         }
         try {
@@ -323,7 +464,7 @@ public final class GlassgramBadges {
                     giftsByUser.put(userId, Collections.singletonList(GlassgramProfileGift.LEGACY_DUCK));
                 } else if (gifts.stream().noneMatch(GlassgramProfileGift::isDuck)) {
                     ArrayList<GlassgramProfileGift> merged = new ArrayList<>(gifts);
-                    merged.add(GlassgramProfileGift.LEGACY_DUCK);
+                    merged.add(GlassgramProfileGift.countPinned(merged), GlassgramProfileGift.LEGACY_DUCK);
                     giftsByUser.put(userId, Collections.unmodifiableList(merged));
                 }
             }
@@ -337,23 +478,63 @@ public final class GlassgramBadges {
             byPeer = peers;
             byUsername = usernames;
             perks = perksByUser;
+            final long now = SystemClock.elapsedRealtime();
+            Iterator<Map.Entry<Long, Long>> snapshots = freshGiftSnapshots.entrySet().iterator();
+            while (snapshots.hasNext()) {
+                Map.Entry<Long, Long> snapshot = snapshots.next();
+                long userId = snapshot.getKey();
+                List<GlassgramProfileGift> current = getConfirmedProfileGifts(userId);
+                if (snapshot.getValue() <= now || current.equals(giftsByUser.getOrDefault(userId, Collections.emptyList()))) {
+                    snapshots.remove();
+                } else {
+                    putProfileGifts(giftsByUser, userId, current);
+                }
+            }
             profileGifts = giftsByUser;
+            final HashMap<Long, GlassgramUsernameBubbles> bubblesByUser = new HashMap<>();
+            final JSONObject bubblesJson = root.optJSONObject("username_bubbles");
+            if (bubblesJson != null) {
+                for (Iterator<String> keys = bubblesJson.keys(); keys.hasNext();) {
+                    final String key = keys.next();
+                    final Long userId = parseDialogId(key);
+                    final JSONObject settings = bubblesJson.optJSONObject(key);
+                    if (userId != null && userId > 0 && settings != null) {
+                        bubblesByUser.put(userId, GlassgramUsernameBubbles.parse(settings));
+                    }
+                }
+            }
+            final Iterator<Map.Entry<Long, Long>> pendingBubbles = freshUsernameBubbleSnapshots.entrySet().iterator();
+            while (pendingBubbles.hasNext()) {
+                final Map.Entry<Long, Long> snapshot = pendingBubbles.next();
+                final long userId = snapshot.getKey();
+                final GlassgramUsernameBubbles current = getUsernameBubbles(userId);
+                final GlassgramUsernameBubbles remote = bubblesByUser.getOrDefault(userId, GlassgramUsernameBubbles.DEFAULT);
+                if (snapshot.getValue() <= now || remote.revision >= current.revision) {
+                    pendingBubbles.remove();
+                } else {
+                    bubblesByUser.put(userId, current);
+                }
+            }
+            usernameBubbles = bubblesByUser;
             shopBot = bot;
             appliedJson = json;
-            if (notify) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                        if (UserConfig.getInstance(a).isClientActivated()) {
-                            NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_CHAT_NAME);
-                        }
-                    }
-                });
-            }
+            if (notify) notifyInterfaces();
             return true;
         } catch (Exception e) {
             FileLog.e(e);
             return false;
         }
+    }
+
+    private static void notifyInterfaces() {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (UserConfig.getInstance(a).isClientActivated()) {
+                    NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.updateInterfaces,
+                            MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_CHAT_NAME);
+                }
+            }
+        });
     }
 
     /** Texts per language from {"en": "...", "ru": "..."} or a plain string. */

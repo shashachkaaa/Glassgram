@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -53,6 +54,7 @@ fun LiquidButton(
         modifier
             .drawBackdrop(
                 backdrop = backdrop,
+                shadow = glassOuterShadow(),
                 shape = {
                     val radius = cornerRadius()
                     if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)

@@ -22,6 +22,7 @@ import android.graphics.RecordingCanvas;
 import android.graphics.RectF;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.SystemClock;
@@ -40,6 +41,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.GlassgramBadges;
 import org.telegram.messenger.GlassgramConfig;
 import org.telegram.messenger.GlassgramProfileGift;
+import org.telegram.messenger.GlassgramUsernameBubbles;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -59,6 +61,7 @@ import org.telegram.ui.Components.ViewBehindBackdrop;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 
 public class ProfileGiftsView extends View implements NotificationCenter.NotificationCenterDelegate {
 
@@ -75,22 +78,38 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private final ProfileHeaderGlass frontGlass;
     private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint usernameArtworkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint usernamePatternPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path bubbleOutline = new Path();
     private final RectF lensBounds = new RectF();
     private boolean active = true;
     /** The profile is off the screen (covered, its tab away, the app in the background): nothing moves, nothing is drawn anew. */
     private boolean paused;
+    private final Runnable refreshUsernameBubbles = () -> {
+        GlassgramBadges.refresh(false);
+        scheduleUsernameBubbleRefresh();
+    };
+
+    private void scheduleUsernameBubbleRefresh() {
+        removeCallbacks(refreshUsernameBubbles);
+        if (isAttachedToWindow() && active && !paused && !usernameNames.isEmpty()) {
+            postDelayed(refreshUsernameBubbles, 60_000);
+        }
+    }
 
     public void setPaused(boolean paused) {
         if (this.paused == paused) return;
         this.paused = paused;
         // back on the screen, the gifts go on from where they were, they do not jump the time away
         lastPhysicsFrame = 0;
+        scheduleUsernameBubbleRefresh();
         if (!paused) invalidate();
     }
 
     public void setActive(boolean f) {
+        final boolean changed = active != f;
         this.active = f;
+        if (changed) scheduleUsernameBubbleRefresh();
         if (!f) {
             resetDrag();
             orbitHeld = orbitCandidate = false;
@@ -102,6 +121,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         this.currentAccount = currentAccount;
         this.dialogId = dialogId;
         this.avatarContainer = avatarContainer;
+        usernameArtworkPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        usernameArtworkPaint.setTextAlign(Paint.Align.CENTER);
+        usernameArtworkPaint.setTextSize(dpf2(ARTWORK_SIZE));
+        usernameArtworkPaint.setShadowLayer(dpf2(1.5f), 0, dpf2(.5f), 0x60000000);
+        usernamePatternPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        usernamePatternPaint.setTextAlign(Paint.Align.CENTER);
         frontLayer = new FrontLayer(context);
         frontGlass = new ProfileHeaderGlass(frontLayer);
         rearGlass.setHeader(header);
@@ -234,6 +259,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         rearGlass.watch(false);
+        removeCallbacks(refreshUsernameBubbles);
         lastPhysicsFrame = 0;
         resetDrag();
         orbitHeld = orbitCandidate = false;
@@ -255,15 +281,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         } else if ((id == NotificationCenter.glassgramProfileGiftLoaded && !profileGifts.isEmpty())
                 || (id == NotificationCenter.updateInterfaces
                 && ((Integer) args[0] & MessagesController.UPDATE_MASK_NAME) != 0
-                && (!profileGifts.equals(GlassgramBadges.getProfileGifts(dialogId)) || dialogId > 0))) {
+                && (!profileGifts.equals(GlassgramBadges.getProfileGifts(dialogId))
+                    || !usernameBubbles.equals(GlassgramBadges.getUsernameBubbles(dialogId))
+                    || !usernameNames.equals(getUsernameNames())))) {
             update();
         }
     }
 
     public final class Gift {
         private final GlassgramProfileGift profileGift;
-        private final String collectibleUsername;
-        private final Paint usernamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String username;
+        private final String usernamePattern;
 
         public final long id;
         public final TLRPC.Document document;
@@ -284,29 +312,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             this(gift, null);
         }
 
-        public Gift(TLRPC.TL_username username) {
-            profileGift = null;
-            collectibleUsername = username.username;
-            id = Long.MIN_VALUE | (username.username.hashCode() & 0x7fffffffL);
-            document = null;
-            documentId = 0;
-            color = GlassgramConfig.getInt("nftBubbleColor_" + username.username, DEFAULT_BUBBLE_COLOR) | 0xFF000000;
-            edgeColor = ColorUtils.blendARGB(color, Color.BLACK, .38f);
-            patternColor = ColorUtils.blendARGB(color, Color.WHITE, .16f);
-            patternDocument = null;
-            patternDocumentId = 0;
-            lightColor = lightColorOf(color);
-            slug = username.username;
-            usernamePaint.setColor(Color.WHITE);
-            usernamePaint.setTextAlign(Paint.Align.CENTER);
-            usernamePaint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            usernamePaint.setTextSize(dp(19));
-            initParticles();
-        }
-
         private Gift(TL_stars.TL_starGiftUnique gift, GlassgramProfileGift profileGift) {
             this.profileGift = profileGift;
-            this.collectibleUsername = null;
+            username = usernamePattern = null;
             id = gift.id;
             document = gift.getDocument();
             documentId = document == null ? 0 : document.id;
@@ -324,7 +332,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         public Gift(TLRPC.TL_emojiStatusCollectible status) {
             profileGift = null;
-            collectibleUsername = null;
+            username = usernamePattern = null;
             id = status.collectible_id;
             document = null;
             documentId = status.document_id;
@@ -335,6 +343,23 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             patternDocumentId = status.pattern_document_id;
             lightColor = lightColorOf(color);
             slug = status.slug;
+            initParticles();
+        }
+
+        private Gift(String username, int color) {
+            this.username = username;
+            String letters = username.replaceAll("[^A-Za-z]", "");
+            if (letters.isEmpty()) letters = username;
+            usernamePattern = letters.substring(0, Math.min(6, letters.length())).toUpperCase(Locale.ROOT);
+            profileGift = null;
+            id = GlassgramUsernameBubbles.visualId(username);
+            document = patternDocument = null;
+            documentId = patternDocumentId = 0;
+            this.color = color;
+            edgeColor = ColorUtils.blendARGB(color, Color.BLACK, .15f);
+            patternColor = Color.WHITE;
+            lightColor = lightColorOf(color);
+            slug = null;
             initParticles();
         }
 
@@ -390,10 +415,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         public boolean equals(Gift b) {
-            return b != null && b.id == id && (collectibleUsername != null
-                    ? collectibleUsername.equals(b.collectibleUsername)
-                    : profileGift == null ? b.collectibleUsername == null
-                    : profileGift.equals(b.profileGift) && document == b.document);
+            if (b == null || b.id != id) return false;
+            if (username != null) return username.equals(b.username) && color == b.color;
+            return b.username == null && (profileGift == null
+                    || profileGift.equals(b.profileGift) && document == b.document);
         }
 
         public RadialGradient gradient;
@@ -432,17 +457,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         public void copy(Gift b) {
             orbit = b.orbit;
-            // Keep cached gradient only while the bubble's configured color is unchanged.
-            if (color == b.color) {
-                gradient = b.gradient;
-                gradientPaint = b.gradientPaint;
-            } else {
-                gradient = null;
-                gradientPaint = null;
-            }
+            gradient = b.gradient;
             emojiDrawable = b.emojiDrawable;
             patternDrawable = b.patternDrawable;
             sparkles = b.sparkles;
+            gradientPaint = b.gradientPaint;
             animatedFloat = b.animatedFloat;
             particles = b.particles;
             position = b.position;
@@ -564,9 +583,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.drawPath(bubbleOutline, flashPaint);
                 flashPaint.setShader(null);
             }
-            if (patternDrawable != null) {
+            if (usernamePattern != null) {
+                sparkles.draw(canvas, null, usernamePattern, usernamePatternPaint, Color.WHITE, cx, cy, r, alpha * .48f, musicPulse);
+            } else if (patternDrawable != null) {
                 // the gift's pattern as sparkles afloat in the bubble, nearly white
-                sparkles.draw(canvas, patternDrawable, ColorUtils.blendARGB(patternColor, Color.WHITE, .85f), cx, cy, r, alpha, musicPulse);
+                sparkles.draw(canvas, patternDrawable, null, null, ColorUtils.blendARGB(patternColor, Color.WHITE, .85f), cx, cy, r, alpha, musicPulse);
             }
             drawSheen(canvas, cx, cy, r, alpha);
             canvas.restore();
@@ -611,10 +632,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         private void drawArtwork(Canvas canvas, float alpha, boolean advanceParticles) {
-            if (collectibleUsername != null) {
-                usernamePaint.setAlpha((int) (0xFF * alpha));
-                canvas.drawText("@", 0, dp(7), usernamePaint);
-                usernamePaint.setAlpha(0xFF);
+            if (username != null) {
+                usernameArtworkPaint.setColor(Theme.multAlpha(Color.WHITE, alpha));
+                canvas.drawText("@", 0f, -(usernameArtworkPaint.ascent() + usernameArtworkPaint.descent()) * .5f, usernameArtworkPaint);
                 return;
             }
             if (patternDrawable == null) {
@@ -785,9 +805,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         /** pulse: the music's beat, 0..1; the sparkles are thrown out a little and flare with it. */
-        void draw(Canvas canvas, AnimatedEmojiDrawable drawable, int color, float cx, float cy, float r, float alpha, float pulse) {
+        void draw(Canvas canvas, AnimatedEmojiDrawable drawable, String letters, Paint letterPaint,
+                  int color, float cx, float cy, float r, float alpha, float pulse) {
             final double time = LiteMode.isEnabled(LiteMode.FLAG_PARTICLES) ? SystemClock.uptimeMillis() * .001 : 0;
-            if (filter == null || filterColor != color) {
+            if (drawable != null && (filter == null || filterColor != color)) {
                 filterColor = color;
                 filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
             }
@@ -795,8 +816,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
             final int sz = dp(12);
             final float spread = r * .8f * (1f + .12f * pulse);
-            drawable.setBounds(-sz / 2, -sz / 2, sz / 2, sz / 2);
-            drawable.setColorFilter(filter);
+            if (drawable != null) {
+                drawable.setBounds(-sz / 2, -sz / 2, sz / 2, sz / 2);
+                drawable.setColorFilter(filter);
+            } else {
+                letterPaint.setTextSize(sz * 1.35f);
+                letterPaint.setColor(color);
+            }
             for (int i = 0; i < COUNT; i++) {
                 // turned around the ball's axis, the axis tilted towards the eye
                 final float tx = x[i] * cos + z[i] * sin, tz = z[i] * cos - x[i] * sin;
@@ -809,12 +835,20 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.rotate(rotation[i]);
                 final float scale = size[i] * (.75f + .5f * near) * r / sz * (1f + .3f * pulse);
                 canvas.scale(scale, scale);
-                drawable.setAlpha(a);
-                drawable.draw(canvas);
+                if (drawable != null) {
+                    drawable.setAlpha(a);
+                    drawable.draw(canvas);
+                } else {
+                    final int letter = i % letters.length();
+                    letterPaint.setAlpha(a);
+                    canvas.drawText(letters, letter, letter + 1, 0f, sz * .42f, letterPaint);
+                }
                 canvas.restore();
             }
-            drawable.setColorFilter(null);
-            drawable.setAlpha(0xFF);
+            if (drawable != null) {
+                drawable.setColorFilter(null);
+                drawable.setAlpha(0xFF);
+            }
         }
     }
 
@@ -828,39 +862,21 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     public int maxCount;
 
     private List<GlassgramProfileGift> profileGifts = java.util.Collections.emptyList();
-    private List<TLRPC.TL_username> collectibleUsernames = java.util.Collections.emptyList();
+    private GlassgramUsernameBubbles usernameBubbles = GlassgramUsernameBubbles.DEFAULT;
+    private List<String> usernameNames = java.util.Collections.emptyList();
 
-    public void setCollectibleUsernames(List<TLRPC.TL_username> usernames) {
-        ArrayList<TLRPC.TL_username> pinned = new ArrayList<>();
-        if (GlassgramConfig.showCollectibleUsernameBubbles && usernames != null) {
-            for (TLRPC.TL_username username : usernames) {
-                if (username != null && username.active && !username.editable && username.username != null && !username.username.isEmpty()) {
-                    pinned.add(username);
-                }
-            }
-        }
-        collectibleUsernames = pinned;
-        update();
-        invalidate();
+    private List<String> getUsernameNames() {
+        return dialogId <= 0 ? java.util.Collections.emptyList()
+                : GlassgramUsernameBubbles.activeNames(MessagesController.getInstance(currentAccount).getUser(dialogId));
     }
 
     public void update() {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
-        if (dialogId > 0) {
-            TLRPC.User profileUser = controller.getUser(dialogId);
-            ArrayList<TLRPC.TL_username> usernames = new ArrayList<>();
-            if (GlassgramConfig.showCollectibleUsernameBubbles && profileUser != null && profileUser.usernames != null) {
-                for (TLRPC.TL_username username : profileUser.usernames) {
-                    // Inactive collectible usernames are hidden; never create a bubble for them.
-                    if (username != null && username.active && !username.editable && username.username != null && !username.username.isEmpty()) {
-                        usernames.add(username);
-                    }
-                }
-            }
-            collectibleUsernames = usernames;
-        }
         final boolean showTelegramGifts = controller.enableGiftsInProfile;
         profileGifts = GlassgramBadges.getProfileGifts(dialogId);
+        usernameBubbles = GlassgramBadges.getUsernameBubbles(dialogId);
+        usernameNames = getUsernameNames();
+        scheduleUsernameBubbleRefresh();
         maxCount = showTelegramGifts ? controller.stargiftsPinnedToTopLimit : 0;
         oldGifts.clear();
         oldGifts.addAll(gifts);
@@ -893,10 +909,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 }
             }
         }
-        for (TLRPC.TL_username username : collectibleUsernames) {
-            Gift display = new Gift(username);
-            if (giftIds.add(display.id)) gifts.add(display);
-        }
         for (GlassgramProfileGift gift : profileGifts) {
             if (!gift.pinned) continue;
             TL_stars.TL_starGiftUnique original = gift.getOriginal(currentAccount);
@@ -907,12 +919,21 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 maxCount++;
             }
         }
+        if (usernameBubbles.enabled && GlassgramConfig.showCollectibleUsernameBubbles) {
+            for (String username : usernameNames) {
+                final Gift bubble = new Gift(username, GlassgramConfig.getInt("nftBubbleColor_" + username, usernameBubbles.colorFor(username)) | 0xFF000000);
+                if (giftIds.add(bubble.id)) {
+                    gifts.add(bubble);
+                    maxCount++;
+                }
+            }
+        }
 
         boolean changed = false;
         if (gifts.size() != oldGifts.size()) {
             changed = true;
         } else for (int i = 0; i < gifts.size(); i++) {
-            if (!gifts.get(i).equals(oldGifts.get(i)) || gifts.get(i).color != oldGifts.get(i).color) {
+            if (!gifts.get(i).equals(oldGifts.get(i))) {
                 changed = true;
                 break;
             }
@@ -930,12 +951,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
             if (oldGift != null) {
                 g.copy(oldGift);
-                // A color change invalidates the old radial shader but keeps the gift's orbit.
-                if (g.gradient == null) {
-                    g.gradient = new RadialGradient(0, 0, dp(22.5f), new int[]{g.color, Theme.multAlpha(g.color, 0.0f)}, new float[]{0, 1}, Shader.TileMode.CLAMP);
-                    g.gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    g.gradientPaint.setShader(g.gradient);
-                }
             } else {
                 g.gradient = new RadialGradient(0, 0, dp(22.5f), new int[]{g.color, Theme.multAlpha(g.color, 0.0f)}, new float[]{0, 1}, Shader.TileMode.CLAMP);
                 g.gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -946,7 +961,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     }
                 } else if (g.document != null) {
                     g.emojiDrawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, g.document);
-                } else {
+                } else if (g.username == null) {
                     g.emojiDrawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, g.documentId);
                 }
                 if (g.patternDocument != null) {
@@ -1011,8 +1026,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         for (int i = 0; i < gifts.size(); i++) {
             final Gift gift = gifts.get(i);
             if (gift.orbit == null) {
-                // Collectible usernames on bot profiles stay in place; ordinary profiles keep the orbit animation.
-                gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime, gift.collectibleUsername != null && botProfile);
+                gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime, gift.username != null && botProfile);
             }
             drawOrder.add(gift);
         }
@@ -2126,25 +2140,20 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         void onGiftClick(GlassgramProfileGift gift);
     }
 
-    public interface CollectibleUsernameClickListener {
-        void onUsernameClick(String username);
-    }
-
-    private CollectibleUsernameClickListener collectibleUsernameClickListener;
-
-    public void setCollectibleUsernameClickListener(CollectibleUsernameClickListener listener) {
-        collectibleUsernameClickListener = listener;
-    }
-
     private ProfileGiftClickListener clickListener;
+    private Utilities.Callback<String> usernameBubbleClickListener;
 
     public void setProfileGiftClickListener(ProfileGiftClickListener listener) {
         clickListener = listener;
     }
 
+    public void setUsernameBubbleClickListener(Utilities.Callback<String> listener) {
+        usernameBubbleClickListener = listener;
+    }
+
     public void onGiftClick(Gift gift) {
-        if (gift.collectibleUsername != null) {
-            if (collectibleUsernameClickListener != null) collectibleUsernameClickListener.onUsernameClick(gift.collectibleUsername);
+        if (gift.username != null) {
+            if (usernameBubbleClickListener != null) usernameBubbleClickListener.run(gift.username);
             return;
         }
         if (gift.profileGift != null) {

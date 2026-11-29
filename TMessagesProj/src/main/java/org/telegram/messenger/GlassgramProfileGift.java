@@ -9,15 +9,17 @@ import org.telegram.tgnet.tl.TL_stars;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
 public final class GlassgramProfileGift {
     public static final String DUCK = "tester_duck";
-    static final GlassgramProfileGift LEGACY_DUCK = new GlassgramProfileGift(DUCK, "", "", true, false, 0, 0);
+    static final GlassgramProfileGift LEGACY_DUCK = new GlassgramProfileGift(DUCK, "", "", true, false, 0, 0, false);
+    private static final int MAX_GIFTS = 20;
     private static final long RETRY_AFTER = 60_000;
     // Accessed on the UI thread. The key includes the account that resolved the gift.
     private static final LinkedHashMap<String, Resolution> models = new LinkedHashMap<>(32, .75f, true);
@@ -36,8 +38,10 @@ public final class GlassgramProfileGift {
     private final String title;
     private final int center;
     private final int edge;
+    private final boolean tailSlot;
 
-    private GlassgramProfileGift(String id, String slug, String title, boolean pinned, boolean background, int center, int edge) {
+    private GlassgramProfileGift(String id, String slug, String title, boolean pinned, boolean background, int center, int edge,
+                                 boolean tailSlot) {
         this.id = id;
         this.slug = slug;
         this.title = title;
@@ -45,28 +49,102 @@ public final class GlassgramProfileGift {
         this.background = background;
         this.center = center;
         this.edge = edge;
+        this.tailSlot = tailSlot;
     }
 
     static List<GlassgramProfileGift> parse(JSONArray items) {
         if (items == null) return Collections.emptyList();
         ArrayList<GlassgramProfileGift> result = new ArrayList<>();
-        HashSet<String> seen = new HashSet<>();
-        for (int i = 0; i < items.length() && result.size() < 20; i++) {
+        HashMap<String, Integer> positions = new HashMap<>();
+        for (int i = 0; i < items.length() && result.size() < MAX_GIFTS; i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             String id = item.optString("id");
             String slug = item.optString("slug");
             if (!(DUCK.equals(id) && slug.isEmpty()) && (!slug.matches("[A-Za-z][A-Za-z0-9]{0,99}-[0-9]{1,12}")
                     || !id.equals(slug.toLowerCase(Locale.ROOT)))) continue;
-            if (!seen.add(id)) continue;
-            result.add(new GlassgramProfileGift(id, slug, item.optString("title"), item.optBoolean("pinned"), item.optBoolean("background"),
-                    color(item.optString("center")), color(item.optString("edge"))));
+            if (positions.containsKey(id)) continue;
+            final boolean pinned = item.optBoolean("pinned");
+            // Older profiles have no positions and display pinned gifts first.
+            final int position = item.optInt("position", -1);
+            final int legacyPosition = MAX_GIFTS + (pinned ? 0 : 1);
+            positions.put(id, position >= 0 && position < MAX_GIFTS ? position : legacyPosition);
+            result.add(new GlassgramProfileGift(id, slug, item.optString("title"), pinned, item.optBoolean("background"),
+                    color(item.optString("center")), color(item.optString("edge")), item.optBoolean("tail_slot")));
         }
+        Collections.sort(result, Comparator.comparingInt(gift -> positions.get(gift.id)));
         return Collections.unmodifiableList(result);
     }
 
     private static int color(String value) {
         return value.matches("#[0-9a-fA-F]{6}") ? 0xFF000000 | Integer.parseInt(value.substring(1), 16) : 0;
+    }
+
+    GlassgramProfileGift withPinned(boolean pinned) {
+        return new GlassgramProfileGift(id, slug, title, pinned, background, center, edge, tailSlot);
+    }
+
+    GlassgramProfileGift withBackground(boolean enabled) {
+        return new GlassgramProfileGift(id, slug, title, pinned, enabled, center, edge, tailSlot);
+    }
+
+    public static List<GlassgramProfileGift> inOrder(List<GlassgramProfileGift> gifts, List<String> order, String moveToEnd) {
+        ArrayList<GlassgramProfileGift> result = new ArrayList<>(gifts);
+        applyOrder(result, order, moveToEnd);
+        return result;
+    }
+
+    public static int countPinned(List<GlassgramProfileGift> gifts) {
+        int pinned = 0;
+        for (GlassgramProfileGift gift : gifts) {
+            if (gift.pinned) pinned++;
+        }
+        return pinned;
+    }
+
+    public static int countTopSlots(List<GlassgramProfileGift> gifts) {
+        int pinned = countPinned(gifts);
+        // An explicit move to the end can put a gift below Telegram gifts even when every gift is pinned.
+        return pinned == gifts.size() && gifts.stream().anyMatch(gift -> gift.tailSlot) ? pinned - 1 : pinned;
+    }
+
+    static void updateTailSlot(ArrayList<GlassgramProfileGift> gifts, boolean requested) {
+        boolean keepTailSlot = (requested || gifts.stream().anyMatch(gift -> gift.tailSlot))
+                && countPinned(gifts) == gifts.size();
+        for (int i = 0; i < gifts.size(); i++) {
+            GlassgramProfileGift gift = gifts.get(i);
+            boolean tailSlot = keepTailSlot && i == gifts.size() - 1;
+            if (gift.tailSlot != tailSlot) {
+                gifts.set(i, new GlassgramProfileGift(gift.id, gift.slug, gift.title, gift.pinned, gift.background,
+                        gift.center, gift.edge, tailSlot));
+            }
+        }
+    }
+
+    static void applyOrder(ArrayList<GlassgramProfileGift> gifts, List<String> order, String moveToEnd) {
+        HashMap<String, GlassgramProfileGift> byId = new HashMap<>();
+        for (GlassgramProfileGift gift : gifts) byId.put(gift.id, gift);
+        ArrayList<GlassgramProfileGift> ordered = new ArrayList<>();
+        for (String id : order) {
+            GlassgramProfileGift gift = byId.remove(id);
+            if (gift != null) ordered.add(gift);
+        }
+        int position = 0;
+        for (int i = 0; i < gifts.size(); i++) {
+            if (!byId.containsKey(gifts.get(i).id)) {
+                gifts.set(i, ordered.get(position++));
+            }
+        }
+        if (moveToEnd != null) {
+            for (int i = 0; i < gifts.size(); i++) {
+                if (moveToEnd.equals(gifts.get(i).id)) {
+                    gifts.add(gifts.remove(i));
+                    updateTailSlot(gifts, true);
+                    return;
+                }
+            }
+        }
+        updateTailSlot(gifts, false);
     }
 
     public boolean isDuck() {
@@ -151,11 +229,12 @@ public final class GlassgramProfileGift {
         if (!(other instanceof GlassgramProfileGift)) return false;
         GlassgramProfileGift gift = (GlassgramProfileGift) other;
         return id.equals(gift.id) && slug.equals(gift.slug) && title.equals(gift.title)
-                && pinned == gift.pinned && background == gift.background && center == gift.center && edge == gift.edge;
+                && pinned == gift.pinned && background == gift.background && center == gift.center && edge == gift.edge
+                && tailSlot == gift.tailSlot;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, slug, title, pinned, background, center, edge);
+        return Objects.hash(id, slug, title, pinned, background, center, edge, tailSlot);
     }
 }

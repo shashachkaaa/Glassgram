@@ -55,6 +55,18 @@ public class FragmentUsernameBottomSheet {
         TL_fragment.TL_collectibleInfo info,
         Theme.ResourcesProvider resourcesProvider
     ) {
+        open(context, type, name, owner, info, resourcesProvider, null);
+    }
+
+    public static void open(
+        Context context,
+        int type,
+        String name,
+        TLObject owner,
+        TL_fragment.TL_collectibleInfo info,
+        Theme.ResourcesProvider resourcesProvider,
+        Runnable editBubbleColor
+    ) {
         BottomSheet sheet = new BottomSheet(context, false, resourcesProvider);
         sheet.fixNavigationBarKey(Theme.key_dialogBackground);
 
@@ -175,6 +187,16 @@ public class FragmentUsernameBottomSheet {
                 sheet.dismiss();
             });
             layout.addView(button2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 6, 6, 6, 0));
+        }
+
+        if (editBubbleColor != null) {
+            ButtonWithCounterView colorButton = new ButtonWithCounterView(context, resourcesProvider).setRound().setNeutral();
+            colorButton.setText(getString(R.string.GlassgramUsernameBubbleColor), false);
+            colorButton.setOnClickListener(v -> {
+                sheet.setOnDismissListener(dialog -> editBubbleColor.run());
+                sheet.dismiss();
+            });
+            layout.addView(colorButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 6, 6, 6, 0));
         }
 
         sheet.setCustomView(layout);
