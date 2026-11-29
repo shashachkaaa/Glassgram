@@ -91,6 +91,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_SOURCE_CODE = 8;
     private static final int ID_CHANNEL = 9;
     private static final int ID_PLUGINS = 90;
+    private static final int ID_UNIVERSE = 200;
 
     private static final int ID_GHOST_MODE = 40;
     private static final int ID_GHOST_READ = 41;
@@ -633,6 +634,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                 items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramCategories)));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_GENERAL, R.drawable.msg_settings, IconBackgroundColors.BLUE_DEEP, getString(R.string.GlassgramGeneral)));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_APPEARANCE, R.drawable.msg_palette, IconBackgroundColors.PURPLE, getString(R.string.GlassgramAppearance)));
+                items.add(GlassgramSettingsCells.Navigation.of(ID_UNIVERSE, R.drawable.msg_palette, IconBackgroundColors.CYAN, "glassGram Universe", "10 новых инструментов"));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_CHATS, R.drawable.settings_chat, IconBackgroundColors.ORANGE, getString(R.string.GlassgramChats)));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_CONVERSATION_STATS, R.drawable.mini_stats, IconBackgroundColors.CYAN, getString(R.string.GlassgramConversationStats)));
                 // The RuStore edition has no ghost mode and no spy, nor their look of deleted messages
@@ -823,6 +825,9 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             return;
         }
         switch (item.id) {
+            case ID_UNIVERSE:
+                presentFragment(new GlassgramUniverseActivity());
+                return;
             case ID_GENERAL:
                 presentFragment(new GlassgramSettingsActivity(PAGE_GENERAL));
                 return;
