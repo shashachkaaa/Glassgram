@@ -292,8 +292,10 @@
   "username_bubbles": {
     "6188761199": {
       "enabled": true,
-      "colors": {},
-      "revision": 1
+      "colors": {
+        "f55d9f7a0f13fd60": "#000000"
+      },
+      "revision": 2
     }
   }
 }
