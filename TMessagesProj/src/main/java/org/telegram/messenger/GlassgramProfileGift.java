@@ -77,6 +77,30 @@ public final class GlassgramProfileGift {
         return new GlassgramProfileGift(id, slug, title, pinned, enabled, center, edge);
     }
 
+    public static List<GlassgramProfileGift> inOrder(List<GlassgramProfileGift> gifts, List<String> order) {
+        ArrayList<GlassgramProfileGift> result = new ArrayList<>(gifts);
+        applyOrder(result, order);
+        return result;
+    }
+
+    static void applyOrder(ArrayList<GlassgramProfileGift> gifts, List<String> order) {
+        LinkedHashMap<String, GlassgramProfileGift> byId = new LinkedHashMap<>();
+        for (GlassgramProfileGift gift : gifts) byId.put(gift.id, gift);
+        ArrayList<GlassgramProfileGift> pinned = new ArrayList<>();
+        ArrayList<GlassgramProfileGift> unpinned = new ArrayList<>();
+        for (String id : order) {
+            GlassgramProfileGift gift = byId.get(id);
+            if (gift != null) (gift.pinned ? pinned : unpinned).add(gift);
+        }
+        int pinnedIndex = 0, unpinnedIndex = 0;
+        for (int i = 0; i < gifts.size(); i++) {
+            GlassgramProfileGift gift = gifts.get(i);
+            if (order.contains(gift.id)) {
+                gifts.set(i, gift.pinned ? pinned.get(pinnedIndex++) : unpinned.get(unpinnedIndex++));
+            }
+        }
+    }
+
     public boolean isDuck() {
         return DUCK.equals(id);
     }

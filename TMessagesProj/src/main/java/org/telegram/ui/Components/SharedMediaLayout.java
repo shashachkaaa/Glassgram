@@ -13077,7 +13077,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             gap = true;
         }
         if (giftsContainer.collections.isMine()) {
-            if (!list.getPinned().isEmpty() || page.isCollection) {
+            if (!list.getPinned().isEmpty() || page.isCollection || page.canReorderGlassgramGifts()) {
                 o.add(R.drawable.tabs_reorder, getString(R.string.Gift2Reorder), false, true, () -> giftsContainer.setReordering(true));
             }
             gap = true;

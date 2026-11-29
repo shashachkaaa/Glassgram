@@ -69,6 +69,7 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.List;
 
 /**
  * glassGram: the dialogs of glassGram's own API (GlassgramApi): signing in, a badge from a profile,
@@ -960,6 +961,20 @@ public final class GlassgramApiUi {
         GlassgramApi.call(account, "PUT", "/profile-gifts/background", GlassgramApi.json("id", gift.id, "enabled", enabled), response -> {
             GlassgramBadges.finishProfileGiftEdit(edit, response.ok() ? response.json : null);
             if (!response.ok()) showError(fragment, response);
+        });
+    }
+
+    public static void reorderProfileGifts(BaseFragment fragment, long ownerId, List<String> order) {
+        final int account = fragment.getCurrentAccount();
+        if (ownerId != UserConfig.getInstance(account).getClientUserId()) return;
+        withSession(fragment, () -> {
+            if (ownerId != UserConfig.getInstance(account).getClientUserId()) return;
+            GlassgramBadges.PendingGiftEdit edit = GlassgramBadges.beginProfileGiftReorder(ownerId, order);
+            GlassgramApi.call(account, "PUT", "/profile-gifts/reorder",
+                    GlassgramApi.json("order", new JSONArray(order)), response -> {
+                        GlassgramBadges.finishProfileGiftEdit(edit, response.ok() ? response.json : null);
+                        if (!response.ok()) showError(fragment, response);
+                    });
         });
     }
 

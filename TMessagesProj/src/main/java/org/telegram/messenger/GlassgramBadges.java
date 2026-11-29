@@ -166,40 +166,36 @@ public final class GlassgramBadges {
 
     public static final class PendingGiftEdit {
         private final long userId;
-        private final String giftId;
-        private final GiftSetting setting;
-        private final boolean enabled;
+        private final Utilities.Callback<ArrayList<GlassgramProfileGift>> change;
 
-        private PendingGiftEdit(long userId, String giftId, GiftSetting setting, boolean enabled) {
+        private PendingGiftEdit(long userId, Utilities.Callback<ArrayList<GlassgramProfileGift>> change) {
             this.userId = userId;
-            this.giftId = giftId;
-            this.setting = setting;
-            this.enabled = enabled;
+            this.change = change;
         }
+    }
 
-        void apply(ArrayList<GlassgramProfileGift> gifts) {
-            for (int i = 0; i < gifts.size(); i++) {
-                GlassgramProfileGift gift = gifts.get(i);
-                if (!gift.id.equals(giftId)) continue;
-                if (setting == GiftSetting.PIN) {
-                    if (gift.pinned == enabled) return;
-                    if (enabled) {
-                        gifts.remove(i);
-                        gifts.add(gift.withPinned(true));
-                    } else {
-                        gifts.set(i, gift.withPinned(false));
-                    }
+    private static void applyGiftSetting(ArrayList<GlassgramProfileGift> gifts, String giftId, GiftSetting setting, boolean enabled) {
+        for (int i = 0; i < gifts.size(); i++) {
+            GlassgramProfileGift gift = gifts.get(i);
+            if (!gift.id.equals(giftId)) continue;
+            if (setting == GiftSetting.PIN) {
+                if (gift.pinned == enabled) return;
+                if (enabled) {
+                    gifts.remove(i);
+                    gifts.add(gift.withPinned(true));
                 } else {
-                    gifts.set(i, gift.withBackground(enabled));
-                    if (enabled) {
-                        for (int j = 0; j < gifts.size(); j++) {
-                            GlassgramProfileGift other = gifts.get(j);
-                            if (j != i && other.background) gifts.set(j, other.withBackground(false));
-                        }
+                    gifts.set(i, gift.withPinned(false));
+                }
+            } else {
+                gifts.set(i, gift.withBackground(enabled));
+                if (enabled) {
+                    for (int j = 0; j < gifts.size(); j++) {
+                        GlassgramProfileGift other = gifts.get(j);
+                        if (j != i && other.background) gifts.set(j, other.withBackground(false));
                     }
                 }
-                return;
             }
+            return;
         }
     }
 
@@ -208,7 +204,15 @@ public final class GlassgramBadges {
     private static final HashMap<Long, List<PendingGiftEdit>> pendingGiftEdits = new HashMap<>();
 
     public static PendingGiftEdit beginProfileGiftEdit(long userId, String giftId, GiftSetting setting, boolean enabled) {
-        PendingGiftEdit edit = new PendingGiftEdit(userId, giftId, setting, enabled);
+        return beginProfileGiftEdit(userId, gifts -> applyGiftSetting(gifts, giftId, setting, enabled));
+    }
+
+    public static PendingGiftEdit beginProfileGiftReorder(long userId, List<String> order) {
+        return beginProfileGiftEdit(userId, gifts -> GlassgramProfileGift.applyOrder(gifts, order));
+    }
+
+    private static PendingGiftEdit beginProfileGiftEdit(long userId, Utilities.Callback<ArrayList<GlassgramProfileGift>> change) {
+        PendingGiftEdit edit = new PendingGiftEdit(userId, change);
         synchronized (pendingGiftEdits) {
             pendingGiftEdits.computeIfAbsent(userId, ignored -> new ArrayList<>()).add(edit);
         }
@@ -276,7 +280,7 @@ public final class GlassgramBadges {
             List<PendingGiftEdit> pending = pendingGiftEdits.get(userId);
             if (pending == null) return gifts;
             ArrayList<GlassgramProfileGift> visible = new ArrayList<>(gifts);
-            for (PendingGiftEdit edit : pending) edit.apply(visible);
+            for (PendingGiftEdit edit : pending) edit.change.run(visible);
             return Collections.unmodifiableList(visible);
         }
     }
