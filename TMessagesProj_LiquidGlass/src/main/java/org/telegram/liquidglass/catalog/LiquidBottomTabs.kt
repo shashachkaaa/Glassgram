@@ -43,6 +43,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -199,6 +200,7 @@ fun LiquidBottomTabs(
                 }
                 .drawBackdrop(
                     backdrop = backdrop,
+                    shadow = glassOuterShadow(),
                     shape = { Capsule() },
                     effects = {
                         if (blurs) {
@@ -244,6 +246,7 @@ fun LiquidBottomTabs(
                     }
                     .drawBackdrop(
                         backdrop = backdrop,
+                        shadow = glassOuterShadow(),
                         shape = { Capsule() },
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
@@ -306,7 +309,7 @@ fun LiquidBottomTabs(
                         val progress = dampedDragAnimation.pressProgress
                         Highlight.Default.copy(alpha = progress)
                     },
-                    shadow = {
+                    shadow = glassOuterShadow {
                         val progress = dampedDragAnimation.pressProgress
                         Shadow(alpha = progress)
                     },

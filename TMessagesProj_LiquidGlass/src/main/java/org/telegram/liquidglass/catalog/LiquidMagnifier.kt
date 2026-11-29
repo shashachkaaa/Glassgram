@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.shadow.InnerShadow
@@ -27,6 +28,7 @@ fun LiquidMagnifier(
     Box(
         modifier.drawBackdrop(
             backdrop = backdrop,
+            shadow = glassOuterShadow(),
             shape = { Capsule() },
             effects = {
                 lens(

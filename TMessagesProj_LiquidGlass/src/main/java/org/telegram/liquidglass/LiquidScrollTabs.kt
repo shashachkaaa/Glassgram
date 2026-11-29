@@ -238,6 +238,7 @@ internal fun LiquidScrollTabs(
                 }
                 .drawBackdrop(
                     backdrop = backdrop,
+                    shadow = glassOuterShadow(),
                     shape = { Capsule() },
                     effects = {
                         if (blurs) {
@@ -278,6 +279,7 @@ internal fun LiquidScrollTabs(
                     }
                     .drawBackdrop(
                         backdrop = backdrop,
+                        shadow = glassOuterShadow(),
                         shape = { Capsule() },
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
@@ -349,7 +351,7 @@ internal fun LiquidScrollTabs(
                             val progress = dampedDragAnimation.pressProgress
                             Highlight.Default.copy(alpha = progress)
                         },
-                        shadow = {
+                        shadow = glassOuterShadow {
                             val progress = dampedDragAnimation.pressProgress
                             Shadow(alpha = progress)
                         },

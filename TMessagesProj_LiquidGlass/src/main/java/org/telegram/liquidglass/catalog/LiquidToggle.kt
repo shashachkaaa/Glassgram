@@ -34,6 +34,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -182,7 +183,7 @@ fun LiquidToggle(
                             alpha = progress
                         )
                     },
-                    shadow = {
+                    shadow = glassOuterShadow {
                         Shadow(
                             radius = 4f.dp,
                             color = Color.Black.copy(alpha = 0.05f)
