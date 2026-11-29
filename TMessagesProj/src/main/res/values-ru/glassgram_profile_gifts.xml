@@ -6,7 +6,7 @@
     <string name="GlassgramProfileGiftOriginal">Оригинал в Telegram</string>
     <string name="GlassgramProfileGiftPin">Закрепить</string>
     <string name="GlassgramProfileGiftUnpin">Открепить</string>
-    <string name="GlassgramProfileGiftDropAtEnd">Перетащите сюда, чтобы поставить в конец</string>
+    <string name="GlassgramProfileGiftDropAtEnd">Перетащите сюда, чтобы поставить после последнего NFT</string>
     <string name="GlassgramProfileGiftApplyBackground">Применить фон к профилю</string>
     <string name="GlassgramProfileGiftClearBackground">Убрать фон профиля</string>
     <string name="GlassgramProfileGiftMenu">Подарки glassGram</string>
