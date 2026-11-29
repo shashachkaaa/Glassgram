@@ -207,12 +207,6 @@
         "pinned": true
       },
       {
-        "id": "lightsword-48781",
-        "slug": "LightSword-48781",
-        "title": "",
-        "pinned": false
-      },
-      {
         "id": "iongem-3794",
         "slug": "IonGem-3794",
         "title": "",
@@ -241,6 +235,12 @@
         "slug": "MythMask-152379",
         "title": "",
         "pinned": false
+      },
+      {
+        "id": "lightsword-48781",
+        "slug": "LightSword-48781",
+        "title": "",
+        "pinned": true
       }
     ]
   }
