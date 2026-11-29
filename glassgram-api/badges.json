@@ -223,17 +223,17 @@
         "background": true
       },
       {
-        "id": "lightsword-48781",
-        "slug": "LightSword-48781",
+        "id": "mythmask-24835",
+        "slug": "MythMask-24835",
         "title": "",
         "pinned": true,
         "position": 1
       },
       {
-        "id": "mythmask-24835",
-        "slug": "MythMask-24835",
+        "id": "lightsword-48781",
+        "slug": "LightSword-48781",
         "title": "",
-        "pinned": true,
+        "pinned": false,
         "position": 2
       },
       {
