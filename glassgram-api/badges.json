@@ -293,9 +293,10 @@
     "6188761199": {
       "enabled": true,
       "colors": {
-        "f55d9f7a0f13fd60": "#02FFA2"
+        "f55d9f7a0f13fd60": "#02FFA2",
+        "47d590229b6815d2": "#70229A"
       },
-      "revision": 3
+      "revision": 4
     }
   }
 }
