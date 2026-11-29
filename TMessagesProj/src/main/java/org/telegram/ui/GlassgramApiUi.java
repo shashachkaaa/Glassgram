@@ -818,9 +818,6 @@ public final class GlassgramApiUi {
                                 pinProfileGift(fragment, gift);
                             })
                     .addIf(link != null, R.drawable.msg_link, getString(R.string.CopyLink), () -> AndroidUtilities.addToClipboard(link))
-                    .addIf(link != null, R.drawable.msg_share, getString(R.string.ShareFile), share)
-                    .addIf(owner, R.drawable.menu_profile_colors, backgroundLabel, changeBackground)
-                    .addIf(owner, R.drawable.menu_transfer, getString(R.string.Gift2TransferOption), transfer)
                     .addIf(link != null, R.drawable.msg_view_file, getString(R.string.GlassgramProfileGiftOriginal), () -> Browser.openUrl(context, link))
                     .addIf(canRevoke, R.drawable.msg_delete, getString(R.string.GlassgramProfileGiftRevoke), true, () -> {
                         sheet.dismiss();
