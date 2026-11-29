@@ -73,6 +73,10 @@ public final class GlassgramProfileGift {
         return new GlassgramProfileGift(id, slug, title, pinned, background, center, edge);
     }
 
+    GlassgramProfileGift withBackground(boolean enabled) {
+        return new GlassgramProfileGift(id, slug, title, pinned, enabled, center, edge);
+    }
+
     public boolean isDuck() {
         return DUCK.equals(id);
     }

@@ -34,7 +34,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Glassgram badges: custom marks next to the names of channels, chats, users and bots that the
@@ -163,40 +162,74 @@ public final class GlassgramBadges {
     // These deadlines and all writes to profileGifts are owned by globalQueue.
     private static final HashMap<Long, Long> freshGiftSnapshots = new HashMap<>();
 
-    private static final class PendingGiftPin {
-        final String giftId;
-        final boolean pinned;
+    public enum GiftSetting { PIN, BACKGROUND }
 
-        PendingGiftPin(String giftId, boolean pinned) {
+    public static final class PendingGiftEdit {
+        private final long userId;
+        private final String giftId;
+        private final GiftSetting setting;
+        private final boolean enabled;
+
+        private PendingGiftEdit(long userId, String giftId, GiftSetting setting, boolean enabled) {
+            this.userId = userId;
             this.giftId = giftId;
-            this.pinned = pinned;
+            this.setting = setting;
+            this.enabled = enabled;
+        }
+
+        void apply(ArrayList<GlassgramProfileGift> gifts) {
+            for (int i = 0; i < gifts.size(); i++) {
+                GlassgramProfileGift gift = gifts.get(i);
+                if (!gift.id.equals(giftId)) continue;
+                if (setting == GiftSetting.PIN) {
+                    if (gift.pinned == enabled) return;
+                    if (enabled) {
+                        gifts.remove(i);
+                        gifts.add(gift.withPinned(true));
+                    } else {
+                        gifts.set(i, gift.withPinned(false));
+                    }
+                } else {
+                    gifts.set(i, gift.withBackground(enabled));
+                    if (enabled) {
+                        for (int j = 0; j < gifts.size(); j++) {
+                            GlassgramProfileGift other = gifts.get(j);
+                            if (j != i && other.background) gifts.set(j, other.withBackground(false));
+                        }
+                    }
+                }
+                return;
+            }
         }
     }
 
-    private static final ConcurrentHashMap<Long, PendingGiftPin> pendingGiftPins = new ConcurrentHashMap<>();
+    // Edits are submitted to the gift HTTP queue in tap order. Keep newer taps visible
+    // when an older request completes or fails.
+    private static final HashMap<Long, List<PendingGiftEdit>> pendingGiftEdits = new HashMap<>();
 
-    public static boolean isProfileGiftPinPending(long userId) {
-        return pendingGiftPins.containsKey(userId);
-    }
-
-    public static boolean beginProfileGiftPin(long userId, String giftId, boolean pinned) {
-        if (userId <= 0 || pendingGiftPins.putIfAbsent(userId, new PendingGiftPin(giftId, pinned)) != null) {
-            return false;
+    public static PendingGiftEdit beginProfileGiftEdit(long userId, String giftId, GiftSetting setting, boolean enabled) {
+        PendingGiftEdit edit = new PendingGiftEdit(userId, giftId, setting, enabled);
+        synchronized (pendingGiftEdits) {
+            pendingGiftEdits.computeIfAbsent(userId, ignored -> new ArrayList<>()).add(edit);
         }
         notifyInterfaces();
-        return true;
+        return edit;
     }
 
-    public static void finishProfileGiftPin(long userId, JSONObject response) {
+    public static void finishProfileGiftEdit(PendingGiftEdit edit, JSONObject response) {
         Utilities.globalQueue.postRunnable(() -> {
             org.json.JSONArray gifts = response == null ? null : response.optJSONArray("gifts");
-            if (gifts != null) {
-                storeProfileGiftSnapshot(userId, GlassgramProfileGift.parse(gifts));
-            } else if (response != null) {
-                refresh(true);
+            boolean changed;
+            synchronized (pendingGiftEdits) {
+                List<GlassgramProfileGift> before = getProfileGifts(edit.userId);
+                if (gifts != null) storeProfileGiftSnapshot(edit.userId, GlassgramProfileGift.parse(gifts));
+                List<PendingGiftEdit> pending = pendingGiftEdits.get(edit.userId);
+                pending.remove(edit);
+                if (pending.isEmpty()) pendingGiftEdits.remove(edit.userId);
+                changed = !before.equals(getProfileGifts(edit.userId));
             }
-            pendingGiftPins.remove(userId);
-            notifyInterfaces();
+            if (changed) notifyInterfaces();
+            if (gifts == null) refresh(true);
         });
     }
 
@@ -238,24 +271,14 @@ public final class GlassgramBadges {
     }
 
     public static List<GlassgramProfileGift> getProfileGifts(long userId) {
-        PendingGiftPin pending = pendingGiftPins.get(userId);
-        List<GlassgramProfileGift> gifts = getConfirmedProfileGifts(userId);
-        if (pending == null) return gifts;
-        for (int i = 0; i < gifts.size(); i++) {
-            GlassgramProfileGift gift = gifts.get(i);
-            if (gift.id.equals(pending.giftId) && gift.pinned != pending.pinned) {
-                ArrayList<GlassgramProfileGift> updated = new ArrayList<>(gifts);
-                if (pending.pinned) {
-                    // The server appends a new pin after the other glassGram pins.
-                    updated.remove(i);
-                    updated.add(gift.withPinned(true));
-                } else {
-                    updated.set(i, gift.withPinned(false));
-                }
-                return Collections.unmodifiableList(updated);
-            }
+        synchronized (pendingGiftEdits) {
+            List<GlassgramProfileGift> gifts = getConfirmedProfileGifts(userId);
+            List<PendingGiftEdit> pending = pendingGiftEdits.get(userId);
+            if (pending == null) return gifts;
+            ArrayList<GlassgramProfileGift> visible = new ArrayList<>(gifts);
+            for (PendingGiftEdit edit : pending) edit.apply(visible);
+            return Collections.unmodifiableList(visible);
         }
-        return gifts;
     }
 
     public static boolean hasProfileGifts(long userId) {

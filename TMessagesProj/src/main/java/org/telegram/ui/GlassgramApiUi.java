@@ -812,7 +812,7 @@ public final class GlassgramApiUi {
             int[] location = new int[2];
             sheet.getContainer().getLocationInWindow(location);
             ItemOptions options = ItemOptions.makeOptions(sheet.getContainer(), colors, anchor)
-                    .addIf(owner && !GlassgramBadges.isProfileGiftPinPending(ownerId), gift.pinned ? R.drawable.msg_unpin : R.drawable.msg_pin,
+                    .addIf(owner, gift.pinned ? R.drawable.msg_unpin : R.drawable.msg_pin,
                             getString(gift.pinned ? R.string.GlassgramProfileGiftUnpin : R.string.GlassgramProfileGiftPin), () -> {
                                 sheet.dismiss();
                                 pinProfileGift(fragment, gift);
@@ -954,14 +954,13 @@ public final class GlassgramApiUi {
             return;
         }
         long userId = UserConfig.getInstance(account).getClientUserId();
-        GlassgramApi.call(account, "PUT", "/profile-gifts/background",
-                GlassgramApi.json("id", gift.id, "enabled", !gift.background), response -> {
-                    if (response.ok()) {
-                        GlassgramBadges.applyProfileGiftResponse(userId, response.json);
-                    } else {
-                        showError(fragment, response);
-                    }
-                });
+        boolean enabled = !gift.background;
+        GlassgramBadges.PendingGiftEdit edit = GlassgramBadges.beginProfileGiftEdit(userId, gift.id,
+                GlassgramBadges.GiftSetting.BACKGROUND, enabled);
+        GlassgramApi.call(account, "PUT", "/profile-gifts/background", GlassgramApi.json("id", gift.id, "enabled", enabled), response -> {
+            GlassgramBadges.finishProfileGiftEdit(edit, response.ok() ? response.json : null);
+            if (!response.ok()) showError(fragment, response);
+        });
     }
 
     private static void pinProfileGift(BaseFragment fragment, GlassgramProfileGift gift) {
@@ -972,9 +971,10 @@ public final class GlassgramApiUi {
         }
         long userId = UserConfig.getInstance(account).getClientUserId();
         boolean pinned = !gift.pinned;
-        if (!GlassgramBadges.beginProfileGiftPin(userId, gift.id, pinned)) return;
+        GlassgramBadges.PendingGiftEdit edit = GlassgramBadges.beginProfileGiftEdit(userId, gift.id,
+                GlassgramBadges.GiftSetting.PIN, pinned);
         GlassgramApi.call(account, "PUT", "/profile-gifts/pin", GlassgramApi.json("id", gift.id, "pinned", pinned), response -> {
-            GlassgramBadges.finishProfileGiftPin(userId, response.ok() ? response.json : null);
+            GlassgramBadges.finishProfileGiftEdit(edit, response.ok() ? response.json : null);
             if (!response.ok()) showError(fragment, response);
         });
     }

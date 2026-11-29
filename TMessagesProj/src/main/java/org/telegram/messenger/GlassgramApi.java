@@ -51,6 +51,11 @@ public final class GlassgramApi {
     private static final String PREFS = "glassgram_api";
     private static final DispatchQueue queue = new DispatchQueue("glassgramApi");
 
+    // Keep gift writes ordered without waiting for unrelated background HTTP requests.
+    private static class GiftRequests {
+        static final DispatchQueue queue = new DispatchQueue("glassgramGifts");
+    }
+
     private GlassgramApi() {
     }
 
@@ -91,7 +96,8 @@ public final class GlassgramApi {
 
     /** A request off the main thread; the callback runs on the main thread. The token may be null. */
     public static void request(String method, String path, JSONObject body, String token, Callback callback) {
-        queue.postRunnable(() -> {
+        DispatchQueue target = path.startsWith("/profile-gifts/") ? GiftRequests.queue : queue;
+        target.postRunnable(() -> {
             final Response response = execute(method, path, body, token);
             if (callback != null) {
                 AndroidUtilities.runOnUIThread(() -> callback.onResponse(response));
