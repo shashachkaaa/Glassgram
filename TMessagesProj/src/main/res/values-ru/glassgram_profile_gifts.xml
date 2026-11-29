@@ -25,4 +25,10 @@
     <string name="GlassgramProfileGiftRevoke">Забрать подарок</string>
     <string name="GlassgramProfileGiftRevokeConfirm">Убрать «%1$s» из этого профиля glassGram?</string>
     <string name="GlassgramProfileGiftRevoked">Подарок забран</string>
+    <string name="GlassgramUsernameBubblesTitle">Шары с юзернеймами</string>
+    <string name="GlassgramUsernameBubblesShow">Показывать шары с юзернеймами</string>
+    <string name="GlassgramUsernameBubblesInfo">Активные юзернеймы Fragment будут видны рядом с аватаркой всем пользователям Glassgram.</string>
+    <string name="GlassgramUsernameBubbleOpen">Открыть юзернейм</string>
+    <string name="GlassgramUsernameBubbleColor">Цвет шара</string>
+    <string name="GlassgramUsernameBubbleReset">Сбросить цвет</string>
 </resources>

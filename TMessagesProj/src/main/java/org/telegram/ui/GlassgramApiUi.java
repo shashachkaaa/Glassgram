@@ -31,6 +31,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.GlassgramProfileGift;
+import org.telegram.messenger.GlassgramUsernameBubbles;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.AndroidUtilities;
@@ -54,12 +55,14 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.Components.EllipsizeSpanAnimator;
 import org.telegram.ui.Components.TableView;
 import org.telegram.ui.Stars.StarGiftSheet;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ColorPicker;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
@@ -70,12 +73,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * glassGram: the dialogs of glassGram's own API (GlassgramApi): signing in, a badge from a profile,
  * support reports, crashes and admins. The developer's screen is GlassgramDeveloperActivity.
  */
 public final class GlassgramApiUi {
+    private static final int OWNER_LEVEL = 4;
 
     private GlassgramApiUi() {
     }
@@ -713,6 +718,107 @@ public final class GlassgramApiUi {
                 })
                 .setNegativeButton(getString(R.string.Close), null)
                 .show();
+    }
+
+    public static boolean canManageUsernameBubbles(int account) {
+        final GlassgramApi.Session session = GlassgramApi.getSession(account);
+        return session != null && session.level == OWNER_LEVEL && session.can(GlassgramApi.RIGHT_BADGES);
+    }
+
+    public static void showUsernameBubbleSettings(BaseFragment fragment, long userId) {
+        final int account = fragment.getCurrentAccount();
+        if (fragment.getParentActivity() == null || userId <= 0 || !canManageUsernameBubbles(account)) return;
+        final String path = "/username-bubbles/" + userId;
+        final AlertDialog loading = progress(fragment);
+        GlassgramApi.call(account, "GET", path, null, response -> {
+            loading.dismiss();
+            if (!response.ok()) {
+                showError(fragment, response);
+                return;
+            }
+            final Activity context = fragment.getParentActivity();
+            final JSONObject settings = response.json.optJSONObject("settings");
+            if (context == null || settings == null) return;
+            GlassgramBadges.applyUsernameBubbleResponse(userId, response.json);
+            final boolean enabled = settings.optBoolean("enabled");
+            final Theme.ResourcesProvider colors = fragment.getResourceProvider();
+            final TextCheckCell toggle = new TextCheckCell(context, 24, true, colors);
+            toggle.setTextAndCheck(getString(R.string.GlassgramUsernameBubblesShow), enabled, false);
+            toggle.setBackground(Theme.getSelectorDrawable(false));
+            toggle.setOnClickListener(view -> toggle.setChecked(!toggle.isChecked()));
+            new AlertDialog.Builder(context, colors)
+                    .setTitle(getString(R.string.GlassgramUsernameBubblesTitle))
+                    .setMessage(getString(R.string.GlassgramUsernameBubblesInfo))
+                    .setView(toggle)
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .setPositiveButton(getString(R.string.Save), (dialog, which) -> {
+                        if (toggle.isChecked() != enabled) {
+                            saveUsernameBubbleSettings(fragment, account, userId, path,
+                                    GlassgramApi.json("enabled", toggle.isChecked()));
+                        }
+                    }).show();
+        });
+    }
+
+    public static void showUsernameBubble(BaseFragment fragment, long userId, String username) {
+        final Activity context = fragment.getParentActivity();
+        if (context == null || !GlassgramBadges.getUsernameBubbles(userId).enabled) return;
+        final boolean mine = userId == UserConfig.getInstance(fragment.getCurrentAccount()).getClientUserId();
+        final String name = "@" + username;
+        final String open = getString(R.string.GlassgramUsernameBubbleOpen);
+        final String copy = getString(R.string.Copy);
+        new AlertDialog.Builder(context, fragment.getResourceProvider())
+                .setTitle(name)
+                .setItems(mine ? new CharSequence[]{open, copy, getString(R.string.GlassgramUsernameBubbleColor)}
+                                : new CharSequence[]{open, copy}, (dialog, which) -> {
+                            if (which == 0) Browser.openUrl(context, "https://t.me/" + username);
+                            else if (which == 1) AndroidUtilities.addToClipboard(name);
+                            else if (which == 2 && mine) showUsernameBubbleColor(fragment, userId, username);
+                        })
+                .setNegativeButton(getString(R.string.Close), null)
+                .show();
+    }
+
+    private static void showUsernameBubbleColor(BaseFragment fragment, long userId, String username) {
+        final Activity context = fragment.getParentActivity();
+        final GlassgramUsernameBubbles settings = GlassgramBadges.getUsernameBubbles(userId);
+        if (context == null || !settings.enabled) return;
+        final Theme.ResourcesProvider colors = fragment.getResourceProvider();
+        final ColorPicker picker = new ColorPicker(context, false, (color, index, apply) -> {});
+        picker.setResourcesProvider(colors);
+        picker.setType(0, false, 1, 1, false, 0, false);
+        picker.setColor(settings.colorFor(username), 0);
+        new AlertDialog.Builder(context, colors)
+                .setTitle(getString(R.string.GlassgramUsernameBubbleColor))
+                .setView(picker, 276)
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setNeutralButton(getString(R.string.GlassgramUsernameBubbleReset), (dialog, which) ->
+                        saveUsernameBubbleColor(fragment, userId, username, null))
+                .setPositiveButton(getString(R.string.Save), (dialog, which) ->
+                        saveUsernameBubbleColor(fragment, userId, username, String.format(Locale.ROOT, "#%06X", picker.getColor() & 0xFFFFFF)))
+                .show();
+    }
+
+    private static void saveUsernameBubbleColor(BaseFragment fragment, long userId, String username, String color) {
+        final int account = fragment.getCurrentAccount();
+        withSession(fragment, () -> {
+            if (userId != UserConfig.getInstance(account).getClientUserId()) return;
+            saveUsernameBubbleSettings(fragment, account, userId, "/username-bubbles/color",
+                    GlassgramApi.json("key", GlassgramUsernameBubbles.colorKey(username), "color", color));
+        });
+    }
+
+    private static void saveUsernameBubbleSettings(BaseFragment fragment, int account, long userId, String path, JSONObject body) {
+        final AlertDialog saving = progress(fragment);
+        GlassgramApi.call(account, "PUT", path, body, response -> {
+            saving.dismiss();
+            if (response.ok()) {
+                GlassgramBadges.applyUsernameBubbleResponse(userId, response.json);
+                showDone(fragment, getString(R.string.GlassgramApiSaved));
+            } else {
+                showError(fragment, response);
+            }
+        });
     }
 
     public static void grantProfileGift(BaseFragment fragment, long userId, CharSequence name) {

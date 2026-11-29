@@ -625,6 +625,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int glassgram_ban = 952;
     private final static int glassgram_perks = 954;
     private final static int glassgram_profile_gifts = 955;
+    private final static int glassgram_username_bubbles = 956;
 
     private Rect rect = new Rect();
 
@@ -2878,6 +2879,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     GlassgramApiUi.editPerks(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
                 } else if (id == glassgram_profile_gifts) {
                     GlassgramApiUi.grantProfileGift(ProfileActivity.this, userId, DialogObject.getName(getDialogId()));
+                } else if (id == glassgram_username_bubbles) {
+                    GlassgramApiUi.showUsernameBubbleSettings(ProfileActivity.this, userId);
                 } else if (id == glassgram_reports) {
                     GlassgramApiUi.showReports(ProfileActivity.this, userId);
                 } else if (id == glassgram_ban) {
@@ -5741,6 +5744,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         org.telegram.messenger.GlassgramBadges.refresh(false);
         giftsView = new ProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, topView);
         giftsView.setProfileGiftClickListener(gift -> GlassgramApiUi.showProfileGift(this, getDialogId(), gift));
+        giftsView.setUsernameBubbleClickListener(username -> GlassgramApiUi.showUsernameBubble(this, getDialogId(), username));
         giftsView.setLitShapes(this::collectGiftLitShapes);
         giftsView.setPageBehind(listView);
         avatarContainer2.addView(giftsView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -13526,6 +13530,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userId > 0 && org.telegram.messenger.GlassgramApi.can(currentAccount, org.telegram.messenger.GlassgramApi.RIGHT_BADGES)) {
             otherItem.addSubItem(glassgram_perks, R.drawable.msg_gift_premium, LocaleController.getString(R.string.GlassgramApiPerksMenu));
             otherItem.addSubItem(glassgram_profile_gifts, R.drawable.msg_gift_premium, getString(R.string.GlassgramProfileGiftMenu));
+        }
+        if (userId > 0 && GlassgramApiUi.canManageUsernameBubbles(currentAccount)) {
+            otherItem.addSubItem(glassgram_username_bubbles, R.drawable.msg_mention, getString(R.string.GlassgramUsernameBubblesTitle));
         }
         if (userId != 0 && org.telegram.messenger.GlassgramApi.can(currentAccount, org.telegram.messenger.GlassgramApi.RIGHT_SUPPORT)) {
             otherItem.addSubItem(glassgram_reports, R.drawable.msg_log, LocaleController.getString(R.string.GlassgramApiReportsMenu));

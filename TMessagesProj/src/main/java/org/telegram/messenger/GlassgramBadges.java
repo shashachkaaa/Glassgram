@@ -157,10 +157,31 @@ public final class GlassgramBadges {
     public static final int PERK_GARLAND = 1, PERK_WINTER_PROFILE = 2, PERK_TESTER_DUCK = 4;
     private static volatile HashMap<Long, Integer> perks = new HashMap<>();
     private static volatile HashMap<Long, List<GlassgramProfileGift>> profileGifts = new HashMap<>();
+    private static volatile HashMap<Long, GlassgramUsernameBubbles> usernameBubbles = new HashMap<>();
 
     // API writes can arrive before the public badges file or its CDN cache catches up.
     // These deadlines and all writes to profileGifts are owned by globalQueue.
     private static final HashMap<Long, Long> freshGiftSnapshots = new HashMap<>();
+    private static final HashMap<Long, Long> freshUsernameBubbleSnapshots = new HashMap<>();
+
+    public static GlassgramUsernameBubbles getUsernameBubbles(long userId) {
+        return usernameBubbles.getOrDefault(userId, GlassgramUsernameBubbles.DEFAULT);
+    }
+
+    public static void applyUsernameBubbleResponse(long userId, JSONObject response) {
+        final JSONObject settings = response.optJSONObject("settings");
+        if (userId <= 0 || settings == null) return;
+        final GlassgramUsernameBubbles updated = GlassgramUsernameBubbles.parse(settings);
+        Utilities.globalQueue.postRunnable(() -> {
+            final GlassgramUsernameBubbles current = getUsernameBubbles(userId);
+            if (updated.revision < current.revision || updated.equals(current)) return;
+            final HashMap<Long, GlassgramUsernameBubbles> snapshot = new HashMap<>(usernameBubbles);
+            snapshot.put(userId, updated);
+            usernameBubbles = snapshot;
+            freshUsernameBubbleSnapshots.put(userId, SystemClock.elapsedRealtime() + FALLBACK_MAX_AGE);
+            notifyInterfaces();
+        });
+    }
 
     public enum GiftSetting { PIN, BACKGROUND }
 
@@ -359,7 +380,7 @@ public final class GlassgramBadges {
     }
 
     private static boolean apply(String json, boolean notify) {
-        if (json.equals(appliedJson) && freshGiftSnapshots.isEmpty()) {
+        if (json.equals(appliedJson) && freshGiftSnapshots.isEmpty() && freshUsernameBubbleSnapshots.isEmpty()) {
             return false;
         }
         try {
@@ -470,6 +491,31 @@ public final class GlassgramBadges {
                 }
             }
             profileGifts = giftsByUser;
+            final HashMap<Long, GlassgramUsernameBubbles> bubblesByUser = new HashMap<>();
+            final JSONObject bubblesJson = root.optJSONObject("username_bubbles");
+            if (bubblesJson != null) {
+                for (Iterator<String> keys = bubblesJson.keys(); keys.hasNext();) {
+                    final String key = keys.next();
+                    final Long userId = parseDialogId(key);
+                    final JSONObject settings = bubblesJson.optJSONObject(key);
+                    if (userId != null && userId > 0 && settings != null) {
+                        bubblesByUser.put(userId, GlassgramUsernameBubbles.parse(settings));
+                    }
+                }
+            }
+            final Iterator<Map.Entry<Long, Long>> pendingBubbles = freshUsernameBubbleSnapshots.entrySet().iterator();
+            while (pendingBubbles.hasNext()) {
+                final Map.Entry<Long, Long> snapshot = pendingBubbles.next();
+                final long userId = snapshot.getKey();
+                final GlassgramUsernameBubbles current = getUsernameBubbles(userId);
+                final GlassgramUsernameBubbles remote = bubblesByUser.getOrDefault(userId, GlassgramUsernameBubbles.DEFAULT);
+                if (snapshot.getValue() <= now || remote.revision >= current.revision) {
+                    pendingBubbles.remove();
+                } else {
+                    bubblesByUser.put(userId, current);
+                }
+            }
+            usernameBubbles = bubblesByUser;
             shopBot = bot;
             appliedJson = json;
             if (notify) notifyInterfaces();
