@@ -971,7 +971,7 @@ public final class GlassgramApiUi {
             if (ownerId != UserConfig.getInstance(account).getClientUserId()) return;
             GlassgramBadges.PendingGiftEdit edit = GlassgramBadges.beginProfileGiftReorder(ownerId, order);
             GlassgramApi.call(account, "PUT", "/profile-gifts/reorder",
-                    GlassgramApi.json("order", new JSONArray(order)), response -> {
+                    GlassgramApi.json("order", new JSONArray(order), "allow_mixed", true), response -> {
                         GlassgramBadges.finishProfileGiftEdit(edit, response.ok() ? response.json : null);
                         if (!response.ok()) showError(fragment, response);
                     });

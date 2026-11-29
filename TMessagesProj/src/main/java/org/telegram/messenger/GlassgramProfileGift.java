@@ -9,8 +9,9 @@ import org.telegram.tgnet.tl.TL_stars;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -18,6 +19,7 @@ import java.util.Objects;
 public final class GlassgramProfileGift {
     public static final String DUCK = "tester_duck";
     static final GlassgramProfileGift LEGACY_DUCK = new GlassgramProfileGift(DUCK, "", "", true, false, 0, 0);
+    private static final int MAX_GIFTS = 20;
     private static final long RETRY_AFTER = 60_000;
     // Accessed on the UI thread. The key includes the account that resolved the gift.
     private static final LinkedHashMap<String, Resolution> models = new LinkedHashMap<>(32, .75f, true);
@@ -50,18 +52,24 @@ public final class GlassgramProfileGift {
     static List<GlassgramProfileGift> parse(JSONArray items) {
         if (items == null) return Collections.emptyList();
         ArrayList<GlassgramProfileGift> result = new ArrayList<>();
-        HashSet<String> seen = new HashSet<>();
-        for (int i = 0; i < items.length() && result.size() < 20; i++) {
+        HashMap<String, Integer> positions = new HashMap<>();
+        for (int i = 0; i < items.length() && result.size() < MAX_GIFTS; i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             String id = item.optString("id");
             String slug = item.optString("slug");
             if (!(DUCK.equals(id) && slug.isEmpty()) && (!slug.matches("[A-Za-z][A-Za-z0-9]{0,99}-[0-9]{1,12}")
                     || !id.equals(slug.toLowerCase(Locale.ROOT)))) continue;
-            if (!seen.add(id)) continue;
-            result.add(new GlassgramProfileGift(id, slug, item.optString("title"), item.optBoolean("pinned"), item.optBoolean("background"),
+            if (positions.containsKey(id)) continue;
+            final boolean pinned = item.optBoolean("pinned");
+            // Older profiles have no positions and display pinned gifts first.
+            final int position = item.optInt("position", -1);
+            final int legacyPosition = MAX_GIFTS + (pinned ? 0 : 1);
+            positions.put(id, position >= 0 && position < MAX_GIFTS ? position : legacyPosition);
+            result.add(new GlassgramProfileGift(id, slug, item.optString("title"), pinned, item.optBoolean("background"),
                     color(item.optString("center")), color(item.optString("edge"))));
         }
+        Collections.sort(result, Comparator.comparingInt(gift -> positions.get(gift.id)));
         return Collections.unmodifiableList(result);
     }
 
@@ -83,20 +91,26 @@ public final class GlassgramProfileGift {
         return result;
     }
 
-    static void applyOrder(ArrayList<GlassgramProfileGift> gifts, List<String> order) {
-        LinkedHashMap<String, GlassgramProfileGift> byId = new LinkedHashMap<>();
-        for (GlassgramProfileGift gift : gifts) byId.put(gift.id, gift);
-        ArrayList<GlassgramProfileGift> pinned = new ArrayList<>();
-        ArrayList<GlassgramProfileGift> unpinned = new ArrayList<>();
-        for (String id : order) {
-            GlassgramProfileGift gift = byId.get(id);
-            if (gift != null) (gift.pinned ? pinned : unpinned).add(gift);
+    public static int countPinned(List<GlassgramProfileGift> gifts) {
+        int pinned = 0;
+        for (GlassgramProfileGift gift : gifts) {
+            if (gift.pinned) pinned++;
         }
-        int pinnedIndex = 0, unpinnedIndex = 0;
+        return pinned;
+    }
+
+    static void applyOrder(ArrayList<GlassgramProfileGift> gifts, List<String> order) {
+        HashMap<String, GlassgramProfileGift> byId = new HashMap<>();
+        for (GlassgramProfileGift gift : gifts) byId.put(gift.id, gift);
+        ArrayList<GlassgramProfileGift> ordered = new ArrayList<>();
+        for (String id : order) {
+            GlassgramProfileGift gift = byId.remove(id);
+            if (gift != null) ordered.add(gift);
+        }
+        int position = 0;
         for (int i = 0; i < gifts.size(); i++) {
-            GlassgramProfileGift gift = gifts.get(i);
-            if (order.contains(gift.id)) {
-                gifts.set(i, gift.pinned ? pinned.get(pinnedIndex++) : unpinned.get(unpinnedIndex++));
+            if (!byId.containsKey(gifts.get(i).id)) {
+                gifts.set(i, ordered.get(position++));
             }
         }
     }

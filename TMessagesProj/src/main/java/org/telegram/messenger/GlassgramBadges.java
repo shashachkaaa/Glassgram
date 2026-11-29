@@ -180,12 +180,8 @@ public final class GlassgramBadges {
             if (!gift.id.equals(giftId)) continue;
             if (setting == GiftSetting.PIN) {
                 if (gift.pinned == enabled) return;
-                if (enabled) {
-                    gifts.remove(i);
-                    gifts.add(gift.withPinned(true));
-                } else {
-                    gifts.set(i, gift.withPinned(false));
-                }
+                gifts.remove(i);
+                gifts.add(GlassgramProfileGift.countPinned(gifts), gift.withPinned(enabled));
             } else {
                 gifts.set(i, gift.withBackground(enabled));
                 if (enabled) {
@@ -446,7 +442,7 @@ public final class GlassgramBadges {
                     giftsByUser.put(userId, Collections.singletonList(GlassgramProfileGift.LEGACY_DUCK));
                 } else if (gifts.stream().noneMatch(GlassgramProfileGift::isDuck)) {
                     ArrayList<GlassgramProfileGift> merged = new ArrayList<>(gifts);
-                    merged.add(GlassgramProfileGift.LEGACY_DUCK);
+                    merged.add(GlassgramProfileGift.countPinned(merged), GlassgramProfileGift.LEGACY_DUCK);
                     giftsByUser.put(userId, Collections.unmodifiableList(merged));
                 }
             }
