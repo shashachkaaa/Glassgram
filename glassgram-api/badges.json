@@ -222,17 +222,17 @@
         "position": 0
       },
       {
-        "id": "iongem-3794",
-        "slug": "IonGem-3794",
+        "id": "algorithmcup-41",
+        "slug": "AlgorithmCup-41",
         "title": "",
         "pinned": true,
         "position": 1
       },
       {
-        "id": "algorithmcup-41",
-        "slug": "AlgorithmCup-41",
+        "id": "iongem-3794",
+        "slug": "IonGem-3794",
         "title": "",
-        "pinned": true,
+        "pinned": false,
         "position": 2
       },
       {
