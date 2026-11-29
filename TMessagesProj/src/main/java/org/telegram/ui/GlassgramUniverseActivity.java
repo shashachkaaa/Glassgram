@@ -196,7 +196,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("application/json");
         send.putExtra(Intent.EXTRA_SUBJECT, "My glassGram Theme DNA");
-        send.putExtra(Intent.EXTRA_TEXT, createThemeDna().toString(2));
+        send.putExtra(Intent.EXTRA_TEXT, createThemeDna().toString());
         try {
             startActivity(Intent.createChooser(send, "Glass Share"));
         } catch (Exception e) {
@@ -212,7 +212,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
                         ? "Пока нет сохранённых снимков. Сохрани текущее оформление, чтобы вернуться к нему позже."
                         : "Сохранено снимков: " + snapshots.length() + ". Последний снимок: " + snapshots.optJSONObject(snapshots.length() - 1).optString("name", "Без названия"))
                 .setPositiveButton(snapshots.length() == 0 ? "Сохранить снимок" : "Сохранить ещё", (d, w) -> saveMuseumSnapshot())
-                .setNeutralButton("Экспортировать", (d, w) -> shareText("glassGram Profile Museum", snapshots.toString(2)))
+                .setNeutralButton("Экспортировать", (d, w) -> shareText("glassGram Profile Museum", snapshots.toString()))
                 .setNegativeButton("Закрыть", null)
                 .show();
     }
