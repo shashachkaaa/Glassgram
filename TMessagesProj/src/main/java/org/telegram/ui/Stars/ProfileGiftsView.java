@@ -432,11 +432,17 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         public void copy(Gift b) {
             orbit = b.orbit;
-            gradient = b.gradient;
+            // Keep cached gradient only while the bubble's configured color is unchanged.
+            if (color == b.color) {
+                gradient = b.gradient;
+                gradientPaint = b.gradientPaint;
+            } else {
+                gradient = null;
+                gradientPaint = null;
+            }
             emojiDrawable = b.emojiDrawable;
             patternDrawable = b.patternDrawable;
             sparkles = b.sparkles;
-            gradientPaint = b.gradientPaint;
             animatedFloat = b.animatedFloat;
             particles = b.particles;
             position = b.position;
@@ -906,7 +912,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (gifts.size() != oldGifts.size()) {
             changed = true;
         } else for (int i = 0; i < gifts.size(); i++) {
-            if (!gifts.get(i).equals(oldGifts.get(i))) {
+            if (!gifts.get(i).equals(oldGifts.get(i)) || gifts.get(i).color != oldGifts.get(i).color) {
                 changed = true;
                 break;
             }
@@ -924,6 +930,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
             if (oldGift != null) {
                 g.copy(oldGift);
+                // A color change invalidates the old radial shader but keeps the gift's orbit.
+                if (g.gradient == null) {
+                    g.gradient = new RadialGradient(0, 0, dp(22.5f), new int[]{g.color, Theme.multAlpha(g.color, 0.0f)}, new float[]{0, 1}, Shader.TileMode.CLAMP);
+                    g.gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    g.gradientPaint.setShader(g.gradient);
+                }
             } else {
                 g.gradient = new RadialGradient(0, 0, dp(22.5f), new int[]{g.color, Theme.multAlpha(g.color, 0.0f)}, new float[]{0, 1}, Shader.TileMode.CLAMP);
                 g.gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
