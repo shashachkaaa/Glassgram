@@ -1,4 +1,5 @@
 name: Sync upstream glassGram
+# v2: run the merge only after this workflow is present on the default branch.
 
 on:
   push:
