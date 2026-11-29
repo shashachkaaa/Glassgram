@@ -254,15 +254,15 @@
         "slug": "MythMask-152379",
         "title": "",
         "pinned": false,
-        "position": 5
+        "position": 5,
+        "background": true
       },
       {
         "id": "algorithmcup-41",
         "slug": "AlgorithmCup-41",
         "title": "",
         "pinned": false,
-        "position": 6,
-        "background": true
+        "position": 6
       }
     ]
   }
