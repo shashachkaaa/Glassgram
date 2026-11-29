@@ -1,5 +1,5 @@
 name: Sync upstream glassGram
-# v3: resolve the four known integration conflicts while preserving local NFT bubble controls.
+# v4: resolve known conflicts and preserve local NFT bubble controls while preserving local NFT bubble controls.
 
 on:
   push:
@@ -92,7 +92,7 @@ jobs:
           )
           replace_once(
               "final Gift bubble = new Gift(username, usernameBubbles.colorFor(username));",
-              "final Gift bubble = new Gift(username, GlassgramConfig.getInt(\\"nftBubbleColor_\\" + username, usernameBubbles.colorFor(username)) | 0xFF000000);"
+              'final Gift bubble = new Gift(username, GlassgramConfig.getInt("nftBubbleColor_" + username, usernameBubbles.colorFor(username)) | 0xFF000000);'
           )
           replace_once(
               "        drawOrder.clear();\n        for (int i = 0; i < gifts.size(); i++) {",
