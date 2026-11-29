@@ -515,6 +515,10 @@ public class GlassgramConfig {
         return prefs().getInt(key, fallback);
     }
 
+    public static String getString(String key, String fallback) {
+        return prefs().getString(key, fallback);
+    }
+
     public static void putString(String key, String value) {
         prefs().edit().putString(key, value).apply();
     }
