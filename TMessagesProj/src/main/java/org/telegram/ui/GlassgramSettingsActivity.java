@@ -729,7 +729,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                         int color = GlassgramConfig.getInt("nftBubbleColor_" + username.username, 0xFF8E8E93);
                         items.add(UItem.asButton(ID_NFT_BUBBLE_COLOR_BASE + colorIndex,
                                 getString(R.string.GlassgramNftBubbleColor, "@" + username.username),
-                                String.format(Locale.US, "#%06X", color & 0xFFFFFF)));
+                                String.format(java.util.Locale.US, "#%06X", color & 0xFFFFFF)));
                         colorIndex++;
                     }
                 }
@@ -807,7 +807,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                 int selected = 0;
                 int current = GlassgramConfig.getInt("nftBubbleColor_" + username, 0xFF8E8E93);
                 for (int i = 0; i < colors.length; i++) if (colors[i] == current) selected = i;
-                showChoice(getString(R.string.GlassgramNftBubbleColor, "@" + username), labels, selected, which -> {
+                showChoice(LocaleController.formatString(R.string.GlassgramNftBubbleColor, "@" + username), labels, selected, which -> {
                     GlassgramConfig.putInt("nftBubbleColor_" + username, colors[which]);
                     getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
                     if (listView != null) listView.adapter.update(true);
