@@ -10,6 +10,7 @@ on:
       - "glassgram-api/**"
       - "glassgram-bot/**"
       - "branding/**"
+      - ".github/workflows/sync-upstream.yml"
   pull_request:
     paths-ignore:
       - "glassgram-api/**"
@@ -56,12 +57,11 @@ jobs:
     name: build (${{ matrix.edition }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    # Two editions side by side: the full app, and the RuStore edition without ghost mode, the spy
-    # and the in-app updates (GLASSGRAM_STORE)
+     # Full edition only; the RuStore variant is intentionally disabled.
     strategy:
       fail-fast: false
       matrix:
-        edition: [ full, rustore ]
+        edition: [ full ]
 
     steps:
       - name: Free disk space

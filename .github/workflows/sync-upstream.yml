@@ -1,0 +1,52 @@
+name: Sync upstream glassGram
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - ".github/workflows/sync-upstream.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  merge-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout complete history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/shashachkaaa/Glassgram.git
+          git fetch --no-tags upstream master
+
+      - name: Merge upstream without overwriting local work
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Our commit: $(git rev-parse HEAD)"
+          echo "Upstream commit: $(git rev-parse upstream/master)"
+          if git merge --no-edit --no-ff upstream/master; then
+            echo "Upstream merge completed."
+          else
+            echo "::error::Merge conflicts detected. Local main was not changed."
+            git diff --name-only --diff-filter=U || true
+            git merge --abort || true
+            exit 1
+          fi
+
+      - name: Push merged main
+        run: git push origin HEAD:main
