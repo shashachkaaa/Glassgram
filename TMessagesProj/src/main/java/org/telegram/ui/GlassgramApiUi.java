@@ -964,14 +964,14 @@ public final class GlassgramApiUi {
         });
     }
 
-    public static void reorderProfileGifts(BaseFragment fragment, long ownerId, List<String> order) {
+    public static void reorderProfileGifts(BaseFragment fragment, long ownerId, List<String> order, String moveToEnd) {
         final int account = fragment.getCurrentAccount();
         if (ownerId != UserConfig.getInstance(account).getClientUserId()) return;
         withSession(fragment, () -> {
             if (ownerId != UserConfig.getInstance(account).getClientUserId()) return;
-            GlassgramBadges.PendingGiftEdit edit = GlassgramBadges.beginProfileGiftReorder(ownerId, order);
+            GlassgramBadges.PendingGiftEdit edit = GlassgramBadges.beginProfileGiftReorder(ownerId, order, moveToEnd);
             GlassgramApi.call(account, "PUT", "/profile-gifts/reorder",
-                    GlassgramApi.json("order", new JSONArray(order), "allow_mixed", true), response -> {
+                    GlassgramApi.json("order", new JSONArray(order), "allow_mixed", true, "move_to_end", moveToEnd), response -> {
                         GlassgramBadges.finishProfileGiftEdit(edit, response.ok() ? response.json : null);
                         if (!response.ok()) showError(fragment, response);
                     });

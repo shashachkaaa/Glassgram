@@ -182,6 +182,7 @@ public final class GlassgramBadges {
                 if (gift.pinned == enabled) return;
                 gifts.remove(i);
                 gifts.add(GlassgramProfileGift.countPinned(gifts), gift.withPinned(enabled));
+                GlassgramProfileGift.updateTailSlot(gifts, false);
             } else {
                 gifts.set(i, gift.withBackground(enabled));
                 if (enabled) {
@@ -203,8 +204,8 @@ public final class GlassgramBadges {
         return beginProfileGiftEdit(userId, gifts -> applyGiftSetting(gifts, giftId, setting, enabled));
     }
 
-    public static PendingGiftEdit beginProfileGiftReorder(long userId, List<String> order) {
-        return beginProfileGiftEdit(userId, gifts -> GlassgramProfileGift.applyOrder(gifts, order));
+    public static PendingGiftEdit beginProfileGiftReorder(long userId, List<String> order, String moveToEnd) {
+        return beginProfileGiftEdit(userId, gifts -> GlassgramProfileGift.applyOrder(gifts, order, moveToEnd));
     }
 
     private static PendingGiftEdit beginProfileGiftEdit(long userId, Utilities.Callback<ArrayList<GlassgramProfileGift>> change) {

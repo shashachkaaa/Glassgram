@@ -324,6 +324,11 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                             ? (GlassgramProfileGift) item.object : null;
                 }
 
+                private boolean isEndDropTarget(RecyclerView.ViewHolder holder) {
+                    UItem item = listView.adapter.getItem(holder.getAdapterPosition());
+                    return item != null && item.id == R.string.GlassgramProfileGiftDropAtEnd;
+                }
+
                 @Override
                 public boolean canDropOver(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder source,
                                            @NonNull RecyclerView.ViewHolder target) {
@@ -332,7 +337,28 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     if (from == null && to == null) {
                         return canReorder(getSavedGift(source)) && canReorder(getSavedGift(target));
                     }
-                    return from != null && to != null && canDragGlassgramGifts();
+                    return from != null && canDragGlassgramGifts() && (to != null || isEndDropTarget(target));
+                }
+
+                @Override
+                public RecyclerView.ViewHolder chooseDropTarget(@NonNull RecyclerView.ViewHolder selected,
+                                                                @NonNull List<RecyclerView.ViewHolder> targets, int x, int y) {
+                    final int centerY = y + selected.itemView.getHeight() / 2;
+                    for (RecyclerView.ViewHolder target : targets) {
+                        if (isEndDropTarget(target) && centerY >= target.itemView.getTop() && centerY < target.itemView.getBottom()) {
+                            return target;
+                        }
+                    }
+                    RecyclerView.ViewHolder target = super.chooseDropTarget(selected, targets, x, y);
+                    return target != null && !isEndDropTarget(target) ? target : null;
+                }
+
+                @Override
+                public void onMoved(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder,
+                                    int fromPosition, @NonNull RecyclerView.ViewHolder target, int toPosition, int x, int y) {
+                    if (!isEndDropTarget(target)) {
+                        super.onMoved(recyclerView, viewHolder, fromPosition, target, toPosition, x, y);
+                    }
                 }
 
                 private boolean isPinnedAndSaved(TL_stars.SavedStarGift gift) {
@@ -377,18 +403,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     final int toPosition = target.getAdapterPosition();
                     GlassgramProfileGift fromGift = getGlassgramGift(viewHolder);
                     if (fromGift != null) {
-                        if (draftGlassgramOrder == null) {
-                            draftGlassgramOrder = new ArrayList<>();
-                            for (GlassgramProfileGift gift : glassgramGifts) draftGlassgramOrder.add(gift.id);
-                        }
-                        String targetId = getGlassgramGift(target).id;
-                        int destination = draftGlassgramOrder.indexOf(targetId);
-                        if (destination < 0 || !draftGlassgramOrder.remove(fromGift.id)) return false;
-                        draftGlassgramOrder.add(destination, fromGift.id);
-                        // A move between the two sets of Glassgram slots can shift another card
-                        // across Telegram gifts. Diff the full layout so both moves are dispatched.
-                        listView.adapter.update(true);
-                        return true;
+                        return moveGlassgramGift(fromGift, getGlassgramGift(target), isEndDropTarget(target));
                     }
                     final int fromIndex = list.gifts.indexOf(getSavedGift(viewHolder));
                     final int toIndex = list.gifts.indexOf(getSavedGift(target));
@@ -636,7 +651,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 }
             }
             if (listView.adapter != null) {
-                listView.adapter.updateWithoutNotify();
+                listView.adapter.update(true);
             }
             if (reordering) {
                 final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
@@ -706,9 +721,10 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         private List<GlassgramProfileGift> glassgramGifts = Collections.emptyList();
 
         private ArrayList<String> draftGlassgramOrder;
+        private String draftGlassgramEndGift;
 
         public boolean canReorderGlassgramGifts() {
-            return ownsGlassgramGifts() && getGlassgramGifts().size() >= 2;
+            return ownsGlassgramGifts() && canArrangeGlassgramGifts(getGlassgramGifts());
         }
 
         private boolean ownsGlassgramGifts() {
@@ -716,16 +732,49 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         }
 
         private boolean canDragGlassgramGifts() {
-            return reordering && ownsGlassgramGifts() && glassgramGifts.size() >= 2;
+            return reordering && ownsGlassgramGifts() && canArrangeGlassgramGifts(glassgramGifts);
+        }
+
+        private boolean canArrangeGlassgramGifts(List<GlassgramProfileGift> gifts) {
+            if (gifts.size() >= 2) return true;
+            if (list == null || gifts.isEmpty() || !gifts.get(0).pinned) return false;
+            for (TL_stars.SavedStarGift gift : list.gifts) {
+                if (!gift.pinned_to_top) return true;
+            }
+            return !list.endReached && list.totalCount > list.gifts.size();
+        }
+
+        private boolean moveGlassgramGift(GlassgramProfileGift gift, GlassgramProfileGift target, boolean dropAtEnd) {
+            final ArrayList<String> order;
+            if (draftGlassgramOrder != null) {
+                order = draftGlassgramOrder;
+            } else {
+                order = new ArrayList<>();
+                for (GlassgramProfileGift entry : glassgramGifts) order.add(entry.id);
+            }
+            final int source = order.indexOf(gift.id);
+            final int destination = dropAtEnd ? order.size() - 1 : target == null ? -1 : order.indexOf(target.id);
+            if (source < 0 || destination < 0) return false;
+            if (source == destination && (!dropAtEnd || gift.id.equals(draftGlassgramEndGift))) {
+                return false;
+            }
+            order.add(destination, order.remove(source));
+            draftGlassgramOrder = order;
+            draftGlassgramEndGift = dropAtEnd ? gift.id : null;
+            // Reordering can shift a card across Telegram gifts. Let the adapter calculate the moves.
+            listView.adapter.update(true);
+            return true;
         }
 
         private void saveGlassgramOrder() {
             if (draftGlassgramOrder == null) return;
             final ArrayList<String> order = draftGlassgramOrder;
+            final String moveToEnd = draftGlassgramEndGift;
             draftGlassgramOrder = null;
+            draftGlassgramEndGift = null;
             final List<GlassgramProfileGift> confirmed = getGlassgramGifts();
-            if (!confirmed.equals(GlassgramProfileGift.inOrder(confirmed, order))) {
-                GlassgramApiUi.reorderProfileGifts(parent.fragment, parent.dialogId, order);
+            if (!confirmed.equals(GlassgramProfileGift.inOrder(confirmed, order, moveToEnd))) {
+                GlassgramApiUi.reorderProfileGifts(parent.fragment, parent.dialogId, order, moveToEnd);
             }
             if (!glassgramGifts.equals(getGlassgramGifts())) update(false);
         }
@@ -740,7 +789,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 return;
             glassgramGifts = getGlassgramGifts();
             if (draftGlassgramOrder != null) {
-                glassgramGifts = GlassgramProfileGift.inOrder(glassgramGifts, draftGlassgramOrder);
+                glassgramGifts = GlassgramProfileGift.inOrder(glassgramGifts, draftGlassgramOrder, draftGlassgramEndGift);
             }
             if (list.hasFilters() && list.gifts.isEmpty() && list.endReached && !list.loading)
                 return;
@@ -757,7 +806,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 if (list.gifts.get(i).pinned_to_top) afterPinned = giftStart + i + 1;
             }
             // Keep the existing Glassgram slots around Telegram gifts and fill them in saved order.
-            final int topSlots = GlassgramProfileGift.countPinned(glassgramGifts);
+            final int topSlots = GlassgramProfileGift.countTopSlots(glassgramGifts);
             final boolean dragGlassgramGifts = canDragGlassgramGifts();
             for (int i = 0; i < glassgramGifts.size(); i++) {
                 GlassgramProfileGift gift = glassgramGifts.get(i);
@@ -774,6 +823,14 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                 for (int i = 0; i < spanCountLeft; i++) {
                     items.add(UItem.asFlicker(1 + i, FlickerLoadingView.STAR_GIFT).setSpanCount(1));
                 }
+            } else if (dragGlassgramGifts) {
+                final int colorKey = Theme.key_windowBackgroundWhiteGrayText2;
+                UItem target = TextFactory.asText(Theme.getColor(colorKey, resourcesProvider), Gravity.CENTER, 14,
+                        getString(R.string.GlassgramProfileGiftDropAtEnd), false, dp(16), dp(16))
+                        .setId(R.string.GlassgramProfileGiftDropAtEnd);
+                target.object = resourcesProvider;
+                target.object2 = colorKey;
+                items.add(target);
             }
             if (parent.list == list) {
                 items.add(UItem.asSpace(dp(20)));
