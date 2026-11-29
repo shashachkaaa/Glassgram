@@ -1,5 +1,5 @@
 name: Sync upstream glassGram
-# v2: run the merge only after this workflow is present on the default branch.
+# v3: resolve the four known integration conflicts while preserving local NFT bubble controls.
 
 on:
   push:
@@ -34,19 +34,114 @@ jobs:
           git remote add upstream https://github.com/shashachkaaa/Glassgram.git
           git fetch --no-tags upstream master
 
-      - name: Merge upstream without overwriting local work
+      - name: Merge upstream and reconcile local customizations
         shell: bash
         run: |
           set -euo pipefail
           echo "Our commit: $(git rev-parse HEAD)"
           echo "Upstream commit: $(git rev-parse upstream/master)"
           if git merge --no-edit --no-ff upstream/master; then
-            echo "Upstream merge completed."
+            echo "Upstream merge completed without conflicts."
           else
-            echo "::error::Merge conflicts detected. Local main was not changed."
-            git diff --name-only --diff-filter=U || true
-            git merge --abort || true
-            exit 1
+            conflicts="$(git diff --name-only --diff-filter=U | sort)"
+            printf '%s\n' "$conflicts"
+            expected="$(printf '%s\n' \
+              'TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java' \
+              'TMessagesProj/src/main/java/org/telegram/ui/Stars/ProfileGiftsView.java' \
+              'TMessagesProj/src/main/res/values-ru/glassgram_profile_gifts.xml' \
+              'TMessagesProj/src/main/res/values/glassgram_profile_gifts.xml' | sort)"
+            if [ "$conflicts" != "$expected" ]; then
+              echo "::error::Unexpected conflict set; aborting without changing main."
+              git merge --abort || true
+              exit 1
+            fi
+
+            # Upstream has the newer profile admin actions and username-bubble renderer.
+            # Reapply our local global visibility switch, per-bubble colors and stationary bot bubbles.
+            git checkout --theirs -- \
+              TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java \
+              TMessagesProj/src/main/java/org/telegram/ui/Stars/ProfileGiftsView.java \
+              TMessagesProj/src/main/res/values-ru/glassgram_profile_gifts.xml \
+              TMessagesProj/src/main/res/values/glassgram_profile_gifts.xml
+            git add \
+              TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java \
+              TMessagesProj/src/main/java/org/telegram/ui/Stars/ProfileGiftsView.java \
+              TMessagesProj/src/main/res/values-ru/glassgram_profile_gifts.xml \
+              TMessagesProj/src/main/res/values/glassgram_profile_gifts.xml
+
+            python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("TMessagesProj/src/main/java/org/telegram/ui/Stars/ProfileGiftsView.java")
+          source = path.read_text()
+
+          def replace_once(old, new):
+              global source
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected one occurrence, found {count}: {old[:100]!r}")
+              source = source.replace(old, new, 1)
+
+          replace_once(
+              "import org.telegram.messenger.GlassgramBadges;",
+              "import org.telegram.messenger.GlassgramBadges;\nimport org.telegram.messenger.GlassgramConfig;"
+          )
+          replace_once(
+              "if (usernameBubbles.enabled) {",
+              "if (usernameBubbles.enabled && GlassgramConfig.showCollectibleUsernameBubbles) {"
+          )
+          replace_once(
+              "final Gift bubble = new Gift(username, usernameBubbles.colorFor(username));",
+              "final Gift bubble = new Gift(username, GlassgramConfig.getInt(\\"nftBubbleColor_\\" + username, usernameBubbles.colorFor(username)) | 0xFF000000);"
+          )
+          replace_once(
+              "        drawOrder.clear();\n        for (int i = 0; i < gifts.size(); i++) {",
+              "        final TLRPC.User orbitUser = dialogId > 0 ? controller.getUser(dialogId) : null;\n"
+              "        final boolean botProfile = orbitUser != null && orbitUser.bot;\n"
+              "        drawOrder.clear();\n        for (int i = 0; i < gifts.size(); i++) {"
+          )
+          replace_once(
+              "gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime);",
+              "gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime, gift.username != null && botProfile);"
+          )
+          replace_once(
+              "Orbit(java.util.Random random, double angle, double time) {",
+              "Orbit(java.util.Random random, double angle, double time, boolean stationary) {"
+          )
+          replace_once("swing = .05 + .09 * random.nextDouble();", "swing = stationary ? 0 : .05 + .09 * random.nextDouble();")
+          replace_once("pace = .3 + .35 * random.nextDouble();", "pace = stationary ? 0 : .3 + .35 * random.nextDouble();")
+          replace_once("speed = ORBIT_SPEED * (.6 + .8 * random.nextDouble());", "speed = stationary ? 0 : ORBIT_SPEED * (.6 + .8 * random.nextDouble());")
+          replace_once("surge = .15 + .2 * random.nextDouble();", "surge = stationary ? 0 : .15 + .2 * random.nextDouble();")
+          replace_once("surgePace = .15 + .25 * random.nextDouble();", "surgePace = stationary ? 0 : .15 + .25 * random.nextDouble();")
+
+          path.write_text(source)
+
+          additions = {
+              "TMessagesProj/src/main/res/values-ru/glassgram_profile_gifts.xml": [
+                  '    <string name="GlassgramNftBubbles">Пузыри с NFT-юзернеймами</string>',
+                  '    <string name="GlassgramNftBubblesInfo">Показывать или скрывать коллекционные юзернеймы вокруг аватаров. Неактивные юзернеймы не отображаются. Цвет каждого пузыря настраивается отдельно.</string>',
+                  '    <string name="GlassgramNftBubbleColor">Цвет пузыря %1$s</string>',
+              ],
+              "TMessagesProj/src/main/res/values/glassgram_profile_gifts.xml": [
+                  '    <string name="GlassgramNftBubbles">Collectible username bubbles</string>',
+                  '    <string name="GlassgramNftBubblesInfo">Show or hide collectible usernames around profile avatars. Inactive usernames are not displayed. Each username bubble has its own color.</string>',
+                  '    <string name="GlassgramNftBubbleColor">Bubble color %1$s</string>',
+              ],
+          }
+          for filename, strings in additions.items():
+              p = Path(filename)
+              text = p.read_text()
+              for item in strings:
+                  name = item.split('"')[1]
+                  if f'name="{name}"' not in text:
+                      text = text.replace("</resources>", item + "\n</resources>")
+              p.write_text(text)
+          PY
+
+            git add TMessagesProj/src/main/java/org/telegram/ui/Stars/ProfileGiftsView.java \
+              TMessagesProj/src/main/res/values-ru/glassgram_profile_gifts.xml \
+              TMessagesProj/src/main/res/values/glassgram_profile_gifts.xml
+            git commit --no-edit
           fi
 
       - name: Push merged main
