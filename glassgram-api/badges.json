@@ -192,15 +192,15 @@
         "position": 1
       },
       {
-        "id": "durovscap-3478",
-        "slug": "DurovsCap-3478",
+        "id": "lightsword-105233",
+        "slug": "LightSword-105233",
         "title": "",
-        "pinned": false,
+        "pinned": true,
         "position": 2
       },
       {
-        "id": "lightsword-105233",
-        "slug": "LightSword-105233",
+        "id": "durovscap-3478",
+        "slug": "DurovsCap-3478",
         "title": "",
         "pinned": false,
         "position": 3
