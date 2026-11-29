@@ -728,7 +728,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                     if (username != null && username.active && !username.editable && !TextUtils.isEmpty(username.username) && colorIndex < 100) {
                         int color = GlassgramConfig.getInt("nftBubbleColor_" + username.username, 0xFF8E8E93);
                         items.add(UItem.asButton(ID_NFT_BUBBLE_COLOR_BASE + colorIndex,
-                                getString(R.string.GlassgramNftBubbleColor, "@" + username.username),
+                                LocaleController.formatString(R.string.GlassgramNftBubbleColor, "@" + username.username),
                                 String.format(java.util.Locale.US, "#%06X", color & 0xFFFFFF)));
                         colorIndex++;
                     }

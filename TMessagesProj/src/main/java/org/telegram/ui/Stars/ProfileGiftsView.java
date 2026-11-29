@@ -38,6 +38,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.GlassgramBadges;
+import org.telegram.messenger.GlassgramConfig;
 import org.telegram.messenger.GlassgramProfileGift;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessagesController;
