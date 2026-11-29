@@ -8,4 +8,7 @@
     <string name="GlassgramProfileGiftUnpin">Открепить</string>
     <string name="GlassgramProfileGiftApplyBackground">Применить фон к профилю</string>
     <string name="GlassgramProfileGiftClearBackground">Убрать фон профиля</string>
+    <string name="GlassgramNftBubbles">Пузыри с NFT-юзернеймами</string>
+    <string name="GlassgramNftBubblesInfo">Показывать или скрывать коллекционные юзернеймы вокруг аватаров. Неактивные юзернеймы не отображаются. Цвет каждого пузыря настраивается отдельно.</string>
+    <string name="GlassgramNftBubbleColor">Цвет пузыря %1$s</string>
 </resources>

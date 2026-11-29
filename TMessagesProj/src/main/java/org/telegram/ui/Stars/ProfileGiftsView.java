@@ -289,9 +289,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             id = Long.MIN_VALUE | (username.username.hashCode() & 0x7fffffffL);
             document = null;
             documentId = 0;
-            color = 0xFF090A0D;
-            edgeColor = 0xFF292D33;
-            patternColor = 0xFF111318;
+            color = GlassgramConfig.getInt("nftBubbleColor_" + username.username, DEFAULT_BUBBLE_COLOR) | 0xFF000000;
+            edgeColor = ColorUtils.blendARGB(color, Color.BLACK, .38f);
+            patternColor = ColorUtils.blendARGB(color, Color.WHITE, .16f);
             patternDocument = null;
             patternDocumentId = 0;
             lightColor = lightColorOf(color);
@@ -825,9 +825,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     public void setCollectibleUsernames(List<TLRPC.TL_username> usernames) {
         ArrayList<TLRPC.TL_username> pinned = new ArrayList<>();
-        if (usernames != null) {
+        if (GlassgramConfig.showCollectibleUsernameBubbles && usernames != null) {
             for (TLRPC.TL_username username : usernames) {
-                if (username != null && !username.editable && username.username != null && !username.username.isEmpty()) {
+                if (username != null && username.active && !username.editable && username.username != null && !username.username.isEmpty()) {
                     pinned.add(username);
                 }
             }
@@ -842,9 +842,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (dialogId > 0) {
             TLRPC.User profileUser = controller.getUser(dialogId);
             ArrayList<TLRPC.TL_username> usernames = new ArrayList<>();
-            if (profileUser != null && profileUser.usernames != null) {
+            if (GlassgramConfig.showCollectibleUsernameBubbles && profileUser != null && profileUser.usernames != null) {
                 for (TLRPC.TL_username username : profileUser.usernames) {
-                    if (username != null && !username.editable && username.username != null && !username.username.isEmpty()) {
+                    // Inactive collectible usernames are hidden; never create a bubble for them.
+                    if (username != null && username.active && !username.editable && username.username != null && !username.username.isEmpty()) {
                         usernames.add(username);
                     }
                 }
@@ -1124,15 +1125,15 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         /** How late it comes out of the avatar when the header opens, 0 to 1.6. */
         final float enterDelay;
 
-        Orbit(java.util.Random random, double angle, double time) {
+        Orbit(java.util.Random random, double angle, double time, boolean stationary) {
             // each at its own distance and pace, some a good deal faster than others, as on iOS
             base = .93 + .14 * random.nextDouble();
-            swing = .05 + .09 * random.nextDouble();
-            pace = .3 + .35 * random.nextDouble();
+            swing = stationary ? 0 : .05 + .09 * random.nextDouble();
+            pace = stationary ? 0 : .3 + .35 * random.nextDouble();
             phase = random.nextDouble() * 2 * Math.PI;
-            speed = ORBIT_SPEED * (.6 + .8 * random.nextDouble());
-            surge = .15 + .2 * random.nextDouble();
-            surgePace = .15 + .25 * random.nextDouble();
+            speed = stationary ? 0 : ORBIT_SPEED * (.6 + .8 * random.nextDouble());
+            surge = stationary ? 0 : .15 + .2 * random.nextDouble();
+            surgePace = stationary ? 0 : .15 + .25 * random.nextDouble();
             surgePhase = random.nextDouble() * 2 * Math.PI;
             enterDelay = 1.6f * random.nextFloat();
             final double r = radiusAt(time);

@@ -74,6 +74,8 @@ public class GlassgramConfig {
     // Appearance
     public static String titleText = "";
     public static boolean hideStories;
+    /** Collectible Telegram usernames as glass bubbles around profile avatars. */
+    public static boolean showCollectibleUsernameBubbles = true;
     public static boolean headerBadge = true;
     public static boolean hideHeaderCountdown;
     public static boolean glassHeader = true;
@@ -362,6 +364,7 @@ public class GlassgramConfig {
         }
         ghostStoryAlert = p.getBoolean("ghostStoryAlert", true);
         hideStories = p.getBoolean("hideStories", false);
+        showCollectibleUsernameBubbles = p.getBoolean("showCollectibleUsernameBubbles", true);
         headerBadge = p.getBoolean("headerBadge", true);
         hideHeaderCountdown = p.getBoolean("hideHeaderCountdown", false);
         glassHeader = p.getBoolean("glassHeader", true);
@@ -506,6 +509,10 @@ public class GlassgramConfig {
 
     public static void putInt(String key, int value) {
         prefs().edit().putInt(key, value).apply();
+    }
+
+    public static int getInt(String key, int fallback) {
+        return prefs().getInt(key, fallback);
     }
 
     public static void putString(String key, String value) {

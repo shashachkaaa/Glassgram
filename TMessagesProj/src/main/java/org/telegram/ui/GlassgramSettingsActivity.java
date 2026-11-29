@@ -226,6 +226,8 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_JANK_RECORD = 977;
     private static final int ID_MUSIC_PLAYER = 182;
     private static final int ID_HIDE_HEADER_COUNTDOWN = 183;
+    private static final int ID_NFT_BUBBLES = 185;
+    private static final int ID_NFT_BUBBLE_COLOR_BASE = 600;
     private static final int ID_CONVERSATION_STATS = 184;
     private static final int ID_INLINE_CARD = 500;
     private static final int ID_INLINE_EXAMPLES = 510;
@@ -716,6 +718,25 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         items.add(UItem.asCheck(ID_GLASS_PANELS, getString(R.string.GlassgramGlassPanels)).setChecked(GlassgramConfig.glassPanels));
         items.add(UItem.asShadow(getString(R.string.GlassgramAppearanceGlassInfo)));
 
+        items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramNftBubbles)));
+        items.add(UItem.asCheck(ID_NFT_BUBBLES, getString(R.string.GlassgramNftBubbles)).setChecked(GlassgramConfig.showCollectibleUsernameBubbles));
+        if (GlassgramConfig.showCollectibleUsernameBubbles) {
+            TLRPC.User self = MessagesController.getInstance(currentAccount).getUser(getUserConfig().clientUserId);
+            if (self != null && self.usernames != null) {
+                int colorIndex = 0;
+                for (TLRPC.TL_username username : self.usernames) {
+                    if (username != null && username.active && !username.editable && !TextUtils.isEmpty(username.username) && colorIndex < 100) {
+                        int color = GlassgramConfig.getInt("nftBubbleColor_" + username.username, 0xFF8E8E93);
+                        items.add(UItem.asButton(ID_NFT_BUBBLE_COLOR_BASE + colorIndex,
+                                getString(R.string.GlassgramNftBubbleColor, "@" + username.username),
+                                String.format(Locale.US, "#%06X", color & 0xFFFFFF)));
+                        colorIndex++;
+                    }
+                }
+            }
+        }
+        items.add(UItem.asShadow(getString(R.string.GlassgramNftBubblesInfo)));
+
         items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramFontHeader)));
         items.add(GlassgramAppearancePreview.of(GlassgramAppearancePreview.FONT, 0,
                 getString(R.string.GlassgramAppearanceFontSample), fontName(GlassgramConfig.font), GlassgramConfig.font));
@@ -768,6 +789,30 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         final String feature = featureOf(item.id);
         if (feature != null && GlassgramRemoteConfig.isForced(feature)) {
             showForcedOff(this, feature);
+            return;
+        }
+        if (item.id >= ID_NFT_BUBBLE_COLOR_BASE && item.id < ID_NFT_BUBBLE_COLOR_BASE + 100) {
+            TLRPC.User self = MessagesController.getInstance(currentAccount).getUser(getUserConfig().clientUserId);
+            ArrayList<TLRPC.TL_username> names = new ArrayList<>();
+            if (self != null && self.usernames != null) {
+                for (TLRPC.TL_username username : self.usernames) {
+                    if (username != null && username.active && !username.editable && !TextUtils.isEmpty(username.username)) names.add(username);
+                }
+            }
+            int index = item.id - ID_NFT_BUBBLE_COLOR_BASE;
+            if (index >= 0 && index < names.size()) {
+                String username = names.get(index).username;
+                int[] colors = {0xFF8E8E93, 0xFF6D9EEB, 0xFF9B7DE3, 0xFFE58BA8, 0xFF55BFA5, 0xFFE0AE57, 0xFF4F9DB8, 0xFFDA765E};
+                String[] labels = {"Graphite", "Blue", "Violet", "Pink", "Mint", "Gold", "Ocean", "Coral"};
+                int selected = 0;
+                int current = GlassgramConfig.getInt("nftBubbleColor_" + username, 0xFF8E8E93);
+                for (int i = 0; i < colors.length; i++) if (colors[i] == current) selected = i;
+                showChoice(getString(R.string.GlassgramNftBubbleColor, "@" + username), labels, selected, which -> {
+                    GlassgramConfig.putInt("nftBubbleColor_" + username, colors[which]);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+                    if (listView != null) listView.adapter.update(true);
+                });
+            }
             return;
         }
         if (item.id >= ID_INLINE_CARD && item.id < ID_INLINE_CARD + INLINE_CARDS) {
@@ -1134,6 +1179,11 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             case ID_UPLOAD_BOOST:
                 value = GlassgramConfig.uploadBoost = !GlassgramConfig.uploadBoost;
                 GlassgramConfig.putBoolean("uploadBoost", value);
+                break;
+            case ID_NFT_BUBBLES:
+                value = GlassgramConfig.showCollectibleUsernameBubbles = !GlassgramConfig.showCollectibleUsernameBubbles;
+                GlassgramConfig.putBoolean("showCollectibleUsernameBubbles", value);
+                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
                 break;
             case ID_HIDE_STORIES:
                 value = GlassgramConfig.hideStories = !GlassgramConfig.hideStories;

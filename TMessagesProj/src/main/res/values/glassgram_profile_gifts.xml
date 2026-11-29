@@ -8,4 +8,7 @@
     <string name="GlassgramProfileGiftUnpin">Unpin</string>
     <string name="GlassgramProfileGiftApplyBackground">Apply to profile background</string>
     <string name="GlassgramProfileGiftClearBackground">Remove profile background</string>
+    <string name="GlassgramNftBubbles">Collectible username bubbles</string>
+    <string name="GlassgramNftBubblesInfo">Show or hide collectible usernames around profile avatars. Inactive usernames are not displayed. Each username bubble has its own color.</string>
+    <string name="GlassgramNftBubbleColor">Bubble color %1$s</string>
 </resources>
