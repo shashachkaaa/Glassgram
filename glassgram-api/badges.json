@@ -219,7 +219,8 @@
       {
         "id": "tester_duck",
         "pinned": true,
-        "position": 0
+        "position": 0,
+        "background": true
       },
       {
         "id": "lightsword-48781",
@@ -254,8 +255,7 @@
         "slug": "MythMask-152379",
         "title": "",
         "pinned": false,
-        "position": 5,
-        "background": true
+        "position": 5
       },
       {
         "id": "algorithmcup-41",
