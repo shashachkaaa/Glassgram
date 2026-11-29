@@ -240,7 +240,6 @@
         "slug": "IonGem-3794",
         "title": "",
         "pinned": false,
-        "background": true,
         "position": 3
       },
       {
@@ -255,7 +254,8 @@
         "slug": "MythMask-152379",
         "title": "",
         "pinned": false,
-        "position": 5
+        "position": 5,
+        "background": true
       },
       {
         "id": "algorithmcup-41",
