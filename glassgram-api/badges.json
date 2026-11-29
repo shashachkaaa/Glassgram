@@ -219,7 +219,6 @@
         "slug": "AstralShard-773",
         "title": "",
         "pinned": false,
-        "background": true,
         "position": 0
       },
       {
@@ -227,7 +226,8 @@
         "slug": "PlushPepe-1692",
         "title": "",
         "pinned": false,
-        "position": 1
+        "position": 1,
+        "background": true
       }
     ],
     "8037199101": [
