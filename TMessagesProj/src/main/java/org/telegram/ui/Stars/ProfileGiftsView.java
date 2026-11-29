@@ -992,11 +992,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         // A new gift starts on its own orbit around the avatar, at a place of its own, not spread
         // evenly with the others: some close together, some apart, as on iOS. Where round it, how
         // fast, how its orbit drifts, new each time the profile is opened
+        final TLRPC.User orbitUser = dialogId > 0 ? controller.getUser(dialogId) : null;
+        final boolean botProfile = orbitUser != null && orbitUser.bot;
         drawOrder.clear();
         for (int i = 0; i < gifts.size(); i++) {
             final Gift gift = gifts.get(i);
             if (gift.orbit == null) {
-                gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime);
+                // Collectible usernames on bot profiles stay in place; ordinary profiles keep the orbit animation.
+                gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime, gift.collectibleUsername != null && botProfile);
             }
             drawOrder.add(gift);
         }
