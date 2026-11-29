@@ -78,6 +78,11 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
     }
 
     @Override
+    protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        return false;
+    }
+
+    @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         switch (item.id) {
             case ID_LAB:
@@ -155,7 +160,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
         }
         new AlertDialog.Builder(getParentActivity())
                 .setTitle("Live Customization · Accent")
-                .setSingleChoiceItems(ACCENT_NAMES, selected, (dialog, which) -> {
+                .setItems(ACCENT_NAMES, (dialog, which) -> {
                     GlassgramConfig.putInt("universeAccentColor", ACCENTS[which]);
                     dialog.dismiss();
                     new AlertDialog.Builder(getParentActivity())
@@ -172,7 +177,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
         int selected = Math.max(0, Math.min(MOTION_NAMES.length - 1, GlassgramConfig.getInt("universeMotion", 0)));
         new AlertDialog.Builder(getParentActivity())
                 .setTitle("Glass Motion")
-                .setSingleChoiceItems(MOTION_NAMES, selected, (dialog, which) -> {
+                .setItems(MOTION_NAMES, (dialog, which) -> {
                     GlassgramConfig.putInt("universeMotion", which);
                     dialog.dismiss();
                     refresh();
@@ -207,7 +212,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
         send.putExtra(Intent.EXTRA_SUBJECT, "My glassGram Theme DNA");
         send.putExtra(Intent.EXTRA_TEXT, createThemeDna().toString());
         try {
-            startActivity(Intent.createChooser(send, "Glass Share"));
+            getParentActivity().startActivity(Intent.createChooser(send, "Glass Share"));
         } catch (Exception e) {
             Toast.makeText(getParentActivity(), "Не удалось открыть меню отправки", Toast.LENGTH_SHORT).show();
         }
@@ -367,7 +372,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
         send.putExtra(Intent.EXTRA_SUBJECT, subject);
         send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
         try {
-            startActivity(Intent.createChooser(send, subject));
+            getParentActivity().startActivity(Intent.createChooser(send, subject));
         } catch (Exception ignored) {
         }
     }
