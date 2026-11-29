@@ -38,6 +38,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
     private static final int ID_CONSOLE = 8107;
     private static final int ID_COMPANION = 8108;
     private static final int ID_SHARE = 8109;
+    private static final int REQUEST_IMPORT_DNA = 8110;
 
     private static final int[] ACCENTS = {
             0xFF8E8E93, 0xFF6D9EEB, 0xFF9B7DE3, 0xFFE58BA8,
@@ -62,6 +63,7 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
         items.add(UItem.asCheck(ID_LIVE, "Live Customization").setChecked(GlassgramConfig.getInt("universeLiveCustomization", 0) == 1));
         items.add(UItem.asShadow("Предпросмотр и настройка фирменного акцентного цвета."));
         items.add(UItem.asButton(ID_DNA, "Theme DNA", "Экспорт настроек оформления в переносимый JSON"));
+        items.add(UItem.asButton(REQUEST_IMPORT_DNA, "Import Theme DNA", "Импортировать ранее сохранённый набор оформления"));
         items.add(UItem.asButton(ID_MOTION, "Glass Motion", GlassgramConfig.getInt("universeMotion", 0) < MOTION_NAMES.length
                 ? MOTION_NAMES[GlassgramConfig.getInt("universeMotion", 0)] : MOTION_NAMES[0]));
         items.add(UItem.asButton(ID_MUSEUM, "Profile Museum", "Сохранённые снимки оформления профиля"));
@@ -89,6 +91,13 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
                 break;
             case ID_DNA:
                 shareThemeDna();
+                break;
+            case REQUEST_IMPORT_DNA:
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE), REQUEST_IMPORT_DNA);
+                } catch (Exception e) {
+                    Toast.makeText(getParentActivity(), "Не удалось открыть выбор файла", Toast.LENGTH_SHORT).show();
+                }
                 break;
             case ID_MOTION:
                 showMotionPicker();
@@ -310,6 +319,45 @@ public class GlassgramUniverseActivity extends GlassgramPreferencesFragment {
             return new JSONArray(GlassgramConfig.getString(key, "[]"));
         } catch (JSONException e) {
             return new JSONArray();
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMPORT_DNA || resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        try (java.io.InputStream input = getParentActivity().getContentResolver().openInputStream(data.getData());
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+            if (input == null) throw new java.io.IOException("Empty input");
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            JSONObject json = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            if (!"glassgram-theme-dna".equals(json.optString("format"))) {
+                throw new JSONException("Unknown Theme DNA format");
+            }
+            GlassgramConfig.putInt("universeAccentColor", json.optInt("accentColor", ACCENTS[0]));
+            GlassgramConfig.putInt("universeMotion", Math.max(0, Math.min(MOTION_NAMES.length - 1, json.optInt("motion", 0))));
+            GlassgramConfig.putInt("universeLiveCustomization", json.optBoolean("liveCustomization", false) ? 1 : 0);
+            GlassgramConfig.putInt("universeSmartLayout", json.optBoolean("smartLayout", true) ? 1 : 0);
+            GlassgramConfig.glassHeader = json.optBoolean("glassHeader", GlassgramConfig.glassHeader);
+            GlassgramConfig.putBoolean("glassHeader", GlassgramConfig.glassHeader);
+            GlassgramConfig.glassPanels = json.optBoolean("glassPanels", GlassgramConfig.glassPanels);
+            GlassgramConfig.putBoolean("glassPanels", GlassgramConfig.glassPanels);
+            GlassgramConfig.splitInput = json.optBoolean("splitInput", GlassgramConfig.splitInput);
+            GlassgramConfig.putBoolean("splitInput", GlassgramConfig.splitInput);
+            GlassgramConfig.iosTransitions = json.optBoolean("iosTransitions", GlassgramConfig.iosTransitions);
+            GlassgramConfig.putBoolean("iosTransitions", GlassgramConfig.iosTransitions);
+            GlassgramConfig.showCollectibleUsernameBubbles = json.optBoolean("nftBubbles", GlassgramConfig.showCollectibleUsernameBubbles);
+            GlassgramConfig.putBoolean("showCollectibleUsernameBubbles", GlassgramConfig.showCollectibleUsernameBubbles);
+            getNotificationCenter().postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces,
+                    org.telegram.messenger.MessagesController.UPDATE_MASK_NAME);
+            refresh();
+            Toast.makeText(getParentActivity(), "Theme DNA импортирован", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(getParentActivity(), "Не удалось импортировать Theme DNA: неверный файл", Toast.LENGTH_LONG).show();
         }
     }
 
