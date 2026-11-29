@@ -205,6 +205,12 @@
       {
         "id": "tester_duck",
         "pinned": true
+      },
+      {
+        "id": "lightsword-48781",
+        "slug": "LightSword-48781",
+        "title": "",
+        "pinned": false
       }
     ]
   }
