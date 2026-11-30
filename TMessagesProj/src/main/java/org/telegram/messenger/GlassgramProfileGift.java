@@ -1,6 +1,9 @@
 package org.telegram.messenger;
 
 import android.os.SystemClock;
+import android.net.Uri;
+
+import org.telegram.tgnet.TLRPC;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -147,6 +150,50 @@ public final class GlassgramProfileGift {
         updateTailSlot(gifts, false);
     }
 
+    // A regular Telegram text message transports the display metadata; it never conveys ownership.
+    private static final String TRANSFER_URL = "https://glassgram-api.vanguard-cloud.xyz/gift-transfer";
+
+    public String transferMessageUrl() {
+        return Uri.parse(TRANSFER_URL).buildUpon()
+                .appendQueryParameter("v", "1")
+                .appendQueryParameter("id", id)
+                .appendQueryParameter("slug", slug)
+                .appendQueryParameter("title", getTitle(null))
+                .appendQueryParameter("center", center == 0 ? "" : String.format(Locale.ROOT, "#%06x", center & 0xFFFFFF))
+                .appendQueryParameter("edge", edge == 0 ? "" : String.format(Locale.ROOT, "#%06x", edge & 0xFFFFFF))
+                .build().toString();
+    }
+
+    /** Parse only our explicit, versioned marker in a private, non-forwarded text message. */
+    public static GlassgramProfileGift fromTransferMessage(TLRPC.Message message) {
+        if (!(message instanceof TLRPC.TL_message) || !(message.peer_id instanceof TLRPC.TL_peerUser)
+                || message.fwd_from != null || message.entities == null || message.message == null
+                || message.action != null || message.media != null && !(message.media instanceof TLRPC.TL_messageMediaEmpty)) return null;
+        for (TLRPC.MessageEntity entity : message.entities) {
+            if (!(entity instanceof TLRPC.TL_messageEntityTextUrl) || entity.offset != 0
+                    || entity.length <= 0 || entity.length >= message.message.length()
+                    || message.message.charAt(entity.length) != '\n') continue;
+            final String url = ((TLRPC.TL_messageEntityTextUrl) entity).url;
+            if (url == null || url.length() > 1500 || !url.startsWith(TRANSFER_URL + "?")) continue;
+            try {
+                Uri uri = Uri.parse(url);
+                if (!"1".equals(uri.getQueryParameter("v"))) continue;
+                String id = uri.getQueryParameter("id"), slug = uri.getQueryParameter("slug");
+                String title = uri.getQueryParameter("title");
+                if (id == null || slug == null || title == null || title.length() > 150
+                        || title.indexOf('\n') >= 0 || title.indexOf('\r') >= 0) continue;
+                if (!(DUCK.equals(id) && slug.isEmpty()) && (!slug.matches("[A-Za-z][A-Za-z0-9]{0,99}-[0-9]{1,12}")
+                        || !id.equals(slug.toLowerCase(Locale.ROOT)))) continue;
+                String center = uri.getQueryParameter("center"), edge = uri.getQueryParameter("edge");
+                return new GlassgramProfileGift(id, slug, title, false, false,
+                        color(center == null ? "" : center), color(edge == null ? "" : edge), false);
+            } catch (Exception ignored) {
+                // Invalid user-authored metadata remains ordinary text.
+            }
+        }
+        return null;
+    }
+
     public boolean isDuck() {
         return DUCK.equals(id);
     }
@@ -199,6 +246,10 @@ public final class GlassgramProfileGift {
         TL_stars.TL_starGiftUnique card = new TL_stars.TL_starGiftUnique();
         card.id = visualId();
         card.title = getTitle(original);
+        if (original != null) card.num = original.num;
+        else if (!isDuck()) {
+            try { card.num = Integer.parseInt(slug.substring(slug.lastIndexOf('-') + 1)); } catch (Exception ignored) {}
+        }
         TL_stars.starGiftAttributeBackdrop backdrop = new TL_stars.starGiftAttributeBackdrop();
         backdrop.center_color = 0x2CAEB4;
         backdrop.edge_color = 0x2364A0;
@@ -208,6 +259,7 @@ public final class GlassgramProfileGift {
             for (TL_stars.StarGiftAttribute attribute : original.attributes) {
                 if (attribute instanceof TL_stars.starGiftAttributeBackdrop) {
                     TL_stars.starGiftAttributeBackdrop source = (TL_stars.starGiftAttributeBackdrop) attribute;
+                    backdrop.name = source.name;
                     backdrop.center_color = source.center_color;
                     backdrop.edge_color = source.edge_color;
                     backdrop.pattern_color = source.pattern_color;
