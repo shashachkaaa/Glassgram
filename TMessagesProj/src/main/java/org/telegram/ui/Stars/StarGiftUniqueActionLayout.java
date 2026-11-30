@@ -233,7 +233,7 @@ public class StarGiftUniqueActionLayout {
         h += dp(110);
         h += dp(9.33f);
         if (glassgramTransfer) {
-            title = new Text("glassGram", 14, AndroidUtilities.bold());
+            title = new Text(getString(R.string.GlassgramGiftTransferCardTitle), 14, AndroidUtilities.bold());
         } else if (repost) {
             title = new Text(gift.title, 14, AndroidUtilities.bold());
         } else if (action.peer != null || UserObject.isService(messageObject.getDialogId())) {
@@ -255,7 +255,7 @@ public class StarGiftUniqueActionLayout {
         if (repost) {
             subtitle = new Text(formatPluralStringComma("Gift2CollectionNumber", gift.num), 12, AndroidUtilities.bold());
         } else {
-            subtitle = new Text(gift.title + (gift.num > 0 ? " #" + LocaleController.formatNumber(gift.num, ',') : ""), 12);
+            subtitle = new Text(gift.title + (!glassgramTransfer || gift.num > 0 ? " #" + LocaleController.formatNumber(gift.num, ',') : ""), 12);
         }
         subtitleY = h + subtitle.getHeight() / 2.0f;
         h += subtitle.getHeight();
@@ -320,7 +320,7 @@ public class StarGiftUniqueActionLayout {
                 valueWidth = Math.max(valueWidth, row.value.getCurrentWidth());
                 h += row.getHeight();
             }
-            if (backdrop != null && !TextUtils.isEmpty(backdrop.name)) {
+            if (backdrop != null && (!glassgramTransfer || !TextUtils.isEmpty(backdrop.name))) {
                 if (!table.isEmpty()) {
                     h += dp(6);
                 }
@@ -421,7 +421,7 @@ public class StarGiftUniqueActionLayout {
             if (profileGift.isDuck()) {
                 imageReceiver.setImageBitmap(view.getContext().getDrawable(R.drawable.glassgram_tester_duck));
             } else {
-                imageReceiver.setImageBitmap((Drawable) null);
+                imageReceiver.setImageBitmap(view.getContext().getDrawable(R.drawable.msg_gift_premium));
             }
         }
         ribbon.setBackdrop(backdrop, true, false);
