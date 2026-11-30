@@ -1852,7 +1852,9 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
             updateTabsShown(true);
         } else if (id == NotificationCenter.glassgramProfileGiftLoaded) {
             Page page = getCurrentPage();
-            if (page != null && !page.glassgramGifts.isEmpty()) page.update(true);
+            if (page != null && page.glassgramGifts.stream().anyMatch(gift -> gift.id.equals(args[0]))) {
+                page.update(true);
+            }
         } else if (id == NotificationCenter.updateInterfaces) {
             Page page = getCurrentPage();
             if (page != null && !page.glassgramGifts.equals(page.getGlassgramGifts())) {

@@ -261,10 +261,10 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             this.additionalInvalidate = additionalInvalidate;
         }
 
-        private ArrayList<Pair<LinkSpanDrawable, Object>> mLinks = new ArrayList<>();
+        private ArrayList<Pair<LinkSpanDrawable, Object>> mLinks;
         private int mLinksCount = 0;
 
-        private ArrayList<Pair<LoadingDrawable, Object>> mLoading = new ArrayList<>();
+        private ArrayList<Pair<LoadingDrawable, Object>> mLoading;
         private int mLoadingCount = 0;
 
         public void addLink(LinkSpanDrawable link) {
@@ -272,6 +272,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         public void addLink(LinkSpanDrawable link, Object obj) {
+            if (mLinks == null) mLinks = new ArrayList<>();
             mLinks.add(new Pair<>(link, obj));
             mLinksCount++;
             invalidate(obj);
@@ -304,6 +305,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         public void addLoading(LoadingDrawable loadingDrawable, Object obj) {
+            if (mLoading == null) mLoading = new ArrayList<>();
             mLoading.add(new Pair<>(loadingDrawable, obj));
             mLoadingCount++;
             invalidate(obj);
@@ -512,6 +514,38 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
     }
 
+    private static final class TextDisplayList {
+        static final Field EDITOR;
+        static final Method INVALIDATE;
+
+        static {
+            Field editor = null;
+            Method invalidate = null;
+            try {
+                editor = TextView.class.getDeclaredField("mEditor");
+                editor.setAccessible(true);
+                invalidate = editor.getType().getDeclaredMethod("invalidateTextDisplayList");
+                invalidate.setAccessible(true);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                invalidate = null;
+            }
+            EDITOR = editor;
+            INVALIDATE = invalidate;
+        }
+    }
+
+    /** Android's text editor caches its own display lists for spans in hardware-rendered views. */
+    public static Object invalidateTextDisplayList(TextView view, Object editor) {
+        // Detached text views can invalidate during construction and offscreen measurement.
+        if (!view.isHardwareAccelerated() || TextDisplayList.INVALIDATE == null) return editor;
+        try {
+            if (editor == null) editor = TextDisplayList.EDITOR.get(view);
+            if (editor != null) TextDisplayList.INVALIDATE.invoke(editor);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        }
+        return editor;
+    }
+
     public static class LinksTextView extends TextView {
         public interface OnLinkPress {
             public void run(ClickableSpan span);
@@ -632,45 +666,12 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             return Theme.getColor(Theme.key_chat_linkSelectBackground, resourcesProvider);
         }
 
-        private boolean triedGetInvalidate;
-        private static Field mEditor;
-        private static Class editorClass;
-        private static Method mEditorInvalidateDisplayList;
         private Object editor;
 
         @Override
         public void invalidate() {
-            if (!triedGetInvalidate) {
-                triedGetInvalidate = true;
-                try {
-                    if (editorClass == null) {
-                        mEditor = TextView.class.getDeclaredField("mEditor");
-                        mEditor.setAccessible(true);
-                        editorClass = Class.forName("android.widget.Editor");
-                        try {
-                            mEditorInvalidateDisplayList = editorClass.getDeclaredMethod("invalidateTextDisplayList");
-                            mEditorInvalidateDisplayList.setAccessible(true);
-                        } catch (Exception ignore) {}
-                    }
-                } catch (Throwable e) {
-                    FileLog.e(e);
-                }
-            }
             super.invalidate();
-            if (!isHardwareAccelerated()) {
-                return;
-            }
-            try {
-                // on hardware accelerated edittext to invalidate imagespan display list must be invalidated
-                if (mEditorInvalidateDisplayList != null) {
-                    if (editor == null) {
-                        editor = mEditor.get(this);
-                    }
-                    if (editor != null) {
-                        mEditorInvalidateDisplayList.invoke(editor);
-                    }
-                }
-            } catch (Exception ignore) {};
+            editor = invalidateTextDisplayList(this, editor);
         }
 
         @Override

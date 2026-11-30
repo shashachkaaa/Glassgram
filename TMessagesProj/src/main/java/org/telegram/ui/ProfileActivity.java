@@ -533,7 +533,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private FlagSecureReason flagSecure;
 
-    private HashMap<Integer, Integer> positionToOffset = new HashMap<>();
 
     private float avatarX;
     private float avatarY;
@@ -2461,6 +2460,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         stopProfileMusicBeat();
+        if (listView != null) listView.removeCallbacks(refreshVisibleProfileRows);
         super.onFragmentDestroy();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
@@ -3231,12 +3231,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     lastMeasuredContentHeight = getMeasuredHeight();
                     int ws = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
                     int hs = MeasureSpec.makeMeasureSpec(listView.getMeasuredHeight(), MeasureSpec.UNSPECIFIED);
-                    positionToOffset.clear();
-                    for (int i = 0; i < count; i++) {
+                    // Only short lists need bottom padding. Rows beyond the viewport cannot affect it.
+                    for (int i = 0; i < count && listContentHeight < getMeasuredHeight(); i++) {
                         int type = listAdapter.getItemViewType(i);
-                        positionToOffset.put(i, listContentHeight);
                         if (type == ListAdapter.VIEW_TYPE_SHARED_MEDIA) {
                             listContentHeight += listView.getMeasuredHeight();
+                        } else if (type == ListAdapter.VIEW_TYPE_TEXT_DETAIL) {
+                            listContentHeight += listAdapter.measureSingleLineDetail(i);
                         } else {
                             RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, type);
                             listAdapter.onBindViewHolder(holder, i);
@@ -4287,6 +4288,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 super.onLayout(changed, l, t, r, b);
                 updateBottomButtonY();
+                scheduleVisibleProfileRowsRefresh();
             }
         };
         listView.setLegacySections(false);
@@ -6547,15 +6549,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             if (child != null) {
-                RecyclerView.ViewHolder holder = listView.findContainingViewHolder(child);
-                if (holder != null) {
-                    Integer offset = positionToOffset.get(holder.getAdapterPosition());
-                    if (offset != null) {
-                        ignoreScrollOnFullExpand = true;
-                        listView.smoothScrollBy(0, -(offset + (listView.getPaddingTop() - child.getTop() - actionBar.getMeasuredHeight())), CubicBezierInterpolator.EASE_OUT_QUINT);
-                        return true;
-                    }
-                }
+                ignoreScrollOnFullExpand = true;
+                listView.smoothScrollBy(0, child.getTop() + actionBar.getMeasuredHeight() - listView.getPaddingTop(), CubicBezierInterpolator.EASE_OUT_QUINT);
+                return true;
             }
         }
         return false;
@@ -10440,7 +10436,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (listAdapter != null) {
             // saveScrollPosition();
             firstLayout = true;
-            listAdapter.notifyDataSetChanged();
+            if (listView != null && (listView.isLaidOut() || listView.getChildCount() > 0)) listAdapter.notifyDataSetChanged();
         }
         if (!parentLayout.isInPreviewMode() && blurredView != null && blurredView.getVisibility() == View.VISIBLE) {
             blurredView.setVisibility(View.GONE);
@@ -10700,6 +10696,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         transitionAnimationInProress = false;
         if (giftsView != null) giftsView.setProfileTransitionRunning(false);
+        scheduleVisibleProfileRowsRefresh();
         checkPhotoDescriptionAlpha();
     }
 
@@ -14277,7 +14274,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 case VIEW_TYPE_TEXT_DETAIL_MULTILINE:
                 case VIEW_TYPE_TEXT_DETAIL_MULTILINE_2:
                 case VIEW_TYPE_TEXT_DETAIL:
-                    final TextDetailCell textDetailCell = new TextDetailCell(mContext, 18, resourcesProvider, viewType == VIEW_TYPE_TEXT_DETAIL_MULTILINE_2, viewType == VIEW_TYPE_TEXT_DETAIL_MULTILINE) {
+                    final boolean hasRightValue = viewType == VIEW_TYPE_TEXT_DETAIL_MULTILINE_2;
+                    final TextDetailCell textDetailCell = new TextDetailCell(mContext, 18, resourcesProvider, hasRightValue, viewType == VIEW_TYPE_TEXT_DETAIL_MULTILINE, hasRightValue) {
                         @Override
                         protected int processColor(int color) {
                             return dontApplyPeerColor(color, false);
@@ -14568,6 +14566,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
+        private boolean hasBirthdayDetailDivider() {
+            return isTopic || bizHoursRow != -1 || bizLocationRow != -1;
+        }
+
+        private int measureSingleLineDetail(int position) {
+            if (position == birthdayRow) {
+                final TLRPC.UserFull userFull = getMessagesController().getUserFull(userId);
+                return TextDetailCell.singleLineHeight(userFull != null && userFull.birthday != null && hasBirthdayDetailDivider());
+            }
+            return TextDetailCell.singleLineHeight(position == numberRow);
+        }
+
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             switch (holder.getItemViewType()) {
@@ -14622,7 +14632,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                         }
                                     }),
                                     LocaleController.getString(today ? R.string.ProfileBirthdayToday : R.string.ProfileBirthday),
-                                    isTopic || bizHoursRow != -1 || bizLocationRow != -1
+                                    hasBirthdayDetailDivider()
                             );
 
                             containsGift = !myProfile && today && !getMessagesController().premiumPurchaseBlocked();
@@ -14678,18 +14688,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         String username = null;
                         CharSequence text;
                         CharSequence value;
-                        ArrayList<TLRPC.TL_username> usernames = new ArrayList<>();
+                        ArrayList<TLRPC.TL_username> usernames = null;
                         if (userId != 0) {
                             final TLRPC.User user = getMessagesController().getUser(userId);
                             if (user != null) {
-                                usernames.addAll(user.usernames);
+                                usernames = user.usernames;
                             }
                             TLRPC.TL_username usernameObj = null;
                             if (user != null && !TextUtils.isEmpty(user.username)) {
                                 usernameObj = DialogObject.findUsername(user.username, usernames);
                                 username = user.username;
                             }
-                            usernames = user == null ? new ArrayList<>() : new ArrayList<>(user.usernames);
                             if (TextUtils.isEmpty(username) && usernames != null) {
                                 for (int i = 0; i < usernames.size(); ++i) {
                                     TLRPC.TL_username u = usernames.get(i);
@@ -14715,7 +14724,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             TLRPC.Chat chat = getMessagesController().getChat(chatId);
                             username = ChatObject.getPublicUsername(chat);
                             if (chat != null) {
-                                usernames.addAll(chat.usernames);
+                                usernames = chat.usernames;
                             }
                             if (ChatObject.isPublic(chat)) {
                                 containsQr = !myProfile;
@@ -14728,7 +14737,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         } else {
                             text = "";
                             value = "";
-                            usernames = new ArrayList<>();
                         }
                         detailCell.setTextAndValue(text, alsoUsernamesString(username, usernames, value), infoEndRowEmpty == -1 && (isTopic || bizHoursRow != -1 || bizLocationRow != -1) && birthdayRow < 0);
                     } else if (position == locationRow) {
@@ -15333,42 +15341,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private CharSequence alsoUsernamesString(String originalUsername, ArrayList<TLRPC.TL_username> alsoUsernames, CharSequence fallback) {
-            if (alsoUsernames == null) {
-                return fallback;
+            if (alsoUsernames == null) return fallback;
+            SpannableStringBuilder usernames = null;
+            for (TLRPC.TL_username usernameObj : alsoUsernames) {
+                if (usernameObj == null || !usernameObj.active || TextUtils.isEmpty(usernameObj.username)
+                        || usernameObj.username.equals(originalUsername)) continue;
+                if (usernames == null) usernames = new SpannableStringBuilder();
+                else usernames.append(", ");
+                final int start = usernames.length();
+                usernames.append('@').append(usernameObj.username);
+                usernames.setSpan(makeUsernameLinkSpan(usernameObj), start, usernames.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                usernames.setSpan(new ForegroundColorSpanThemable(Theme.key_chat_messageLinkIn, resourcesProvider), start, usernames.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            alsoUsernames = new ArrayList<>(alsoUsernames);
-            for (int i = 0; i < alsoUsernames.size(); ++i) {
-                if (
-                        !alsoUsernames.get(i).active ||
-                                originalUsername != null && originalUsername.equals(alsoUsernames.get(i).username)
-                ) {
-                    alsoUsernames.remove(i--);
-                }
-            }
-            if (alsoUsernames.size() > 0) {
-                SpannableStringBuilder usernames = new SpannableStringBuilder();
-                for (int i = 0; i < alsoUsernames.size(); ++i) {
-                    TLRPC.TL_username usernameObj = alsoUsernames.get(i);
-                    final String usernameRaw = usernameObj.username;
-                    SpannableString username = new SpannableString("@" + usernameRaw);
-                    username.setSpan(makeUsernameLinkSpan(usernameObj), 0, username.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    username.setSpan(new ForegroundColorSpanThemable(Theme.key_chat_messageLinkIn, resourcesProvider), 0, username.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    usernames.append(username);
-                    if (i < alsoUsernames.size() - 1) {
-                        usernames.append(", ");
-                    }
-                }
-                String string = getString(R.string.UsernameAlso);
-                SpannableStringBuilder finalString = new SpannableStringBuilder(string);
-                final String toFind = "%1$s";
-                int index = string.indexOf(toFind);
-                if (index >= 0) {
-                    finalString.replace(index, index + toFind.length(), usernames);
-                }
-                return finalString;
-            } else {
-                return fallback;
-            }
+            if (usernames == null) return fallback;
+            final String string = getString(R.string.UsernameAlso);
+            final SpannableStringBuilder result = new SpannableStringBuilder(string);
+            final int index = string.indexOf("%1$s");
+            if (index >= 0) result.replace(index, index + 4, usernames);
+            return result;
         }
 
         private final HashMap<TLRPC.TL_username, ClickableSpan> usernameSpans = new HashMap<TLRPC.TL_username, ClickableSpan>();
@@ -16531,7 +16521,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (savedScrollPosition >= 0) {
             layoutManager.scrollToPositionWithOffset(savedScrollPosition, savedScrollOffset - listView.getPaddingTop());
         }
+        if (listView.getChildCount() > 0) {
+            visibleProfileRowsDirty = true;
+            scheduleVisibleProfileRowsRefresh();
+        }
+    }
+
+    private boolean visibleProfileRowsDirty;
+    private final Runnable refreshVisibleProfileRows = () -> {
+        if (!visibleProfileRowsDirty || transitionAnimationInProress || listView == null || !listView.isAttachedToWindow()
+                || listView.isComputingLayout() || listView.hasPendingAdapterUpdates()) return;
+        visibleProfileRowsDirty = false;
         AndroidUtilities.updateVisibleRows(listView);
+    };
+
+    private void scheduleVisibleProfileRowsRefresh() {
+        if (!visibleProfileRowsDirty || transitionAnimationInProress || listView == null || !listView.isAttachedToWindow()) return;
+        listView.removeCallbacks(refreshVisibleProfileRows);
+        listView.postOnAnimation(refreshVisibleProfileRows);
     }
 
     int savedScrollPosition = -1;

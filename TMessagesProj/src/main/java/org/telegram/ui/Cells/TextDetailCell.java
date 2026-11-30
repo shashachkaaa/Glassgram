@@ -15,6 +15,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -42,12 +43,14 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
 
     public final SpoilersTextView textView;
     public final LinkSpanDrawable.LinksTextView valueTextView;
-    public final LinkSpanDrawable.LinksTextView rightValueTextView;
+    public LinkSpanDrawable.LinksTextView rightValueTextView;
     private final TextView showMoreTextView = null;
-    private final ImageView imageView;
+    private ImageView imageView;
     private boolean needDivider;
     private boolean contentDescriptionValueFirst;
-    private boolean multiline;
+    private final boolean multiline;
+    private final boolean textMultiline;
+    private final int horizPadding;
 
     private Theme.ResourcesProvider resourcesProvider;
 
@@ -64,9 +67,16 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     }
 
     public TextDetailCell(Context context, int horizPadding, Theme.ResourcesProvider resourcesProvider, boolean textMultiline, boolean valueMultiline) {
+        this(context, horizPadding, resourcesProvider, textMultiline, valueMultiline, true);
+    }
+
+    protected TextDetailCell(Context context, int horizPadding, Theme.ResourcesProvider resourcesProvider, boolean textMultiline,
+                             boolean valueMultiline, boolean createRightValue) {
         super(context);
         this.resourcesProvider = resourcesProvider;
         this.multiline = textMultiline || valueMultiline;
+        this.textMultiline = textMultiline;
+        this.horizPadding = horizPadding;
 
         textView = new SpoilersTextView(context, resourcesProvider);
         textView.setOnLinkLongPressListener(span -> {
@@ -79,9 +89,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         });
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        if (textMultiline) {
-            setMinimumHeight(dp(60));
-        } else {
+        if (!textMultiline) {
             textView.setLines(1);
             textView.setMaxLines(1);
             textView.setSingleLine(true);
@@ -91,82 +99,55 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         textView.setPadding(dp(6), dp(2), dp(6), dp(5));
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, horizPadding - 6, 8 - 2, horizPadding - 6, textMultiline ? 27 : 0));
 
-        valueTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider) {
-            @Override
-            protected int processColor(int color) {
-                return TextDetailCell.this.processColor(color);
-            }
-            @Override
-            public int overrideColor() {
-                return processColor(super.overrideColor());
-            }
-        };
-        valueTextView.setOnLinkLongPressListener(span -> {
-            if (span != null) {
-                try {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                } catch (Exception ignore) {};
-                span.onClick(valueTextView);
-            }
-        });
-        if (valueMultiline) {
-            setMinimumHeight(dp(60));
-        } else {
-            valueTextView.setLines(1);
-            valueTextView.setSingleLine(true);
-        }
-        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        valueTextView.setEllipsize(TextUtils.TruncateAt.END);
-        valueTextView.setPadding(0, dp(1), 0, dp(6));
-        if (textMultiline) {
-            addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), horizPadding, 33 - 1, horizPadding, 10 - 6));
-        } else {
-            addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, horizPadding, 33 - 1, horizPadding, 10 - 6));
-        }
-
-        rightValueTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider) {
-            @Override
-            protected int processColor(int color) {
-                return TextDetailCell.this.processColor(color);
-            }
-            @Override
-            public int overrideColor() {
-                return processColor(super.overrideColor());
-            }
-        };
-        rightValueTextView.setOnLinkLongPressListener(span -> {
-            if (span != null) {
-                try {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                } catch (Exception ignore) {};
-                span.onClick(valueTextView);
-            }
-        });
-        if (this.multiline = multiline) {
-            setMinimumHeight(dp(60));
-        } else {
-            rightValueTextView.setLines(1);
-            rightValueTextView.setSingleLine(true);
-        }
-        rightValueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        rightValueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
-        rightValueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        rightValueTextView.setEllipsize(TextUtils.TruncateAt.END);
-        rightValueTextView.setPadding(0, dp(1), 0, dp(6));
-        if (textMultiline) {
-            addView(rightValueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), horizPadding, 33 - 1, horizPadding, 10 - 6));
-        } else {
-            addView(rightValueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, horizPadding, 33 - 1, horizPadding, 10 - 6));
-        }
-
+        valueTextView = createValueView(valueMultiline, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        addView(valueTextView, valueLayoutParams());
+        if (multiline) setMinimumHeight(dp(60));
+        if (createRightValue) ensureRightValueView();
+        setWillNotDraw(true);
         updateColors();
+    }
 
-        imageView = new ImageView(context);
-        imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        imageView.setScaleType(ImageView.ScaleType.CENTER);
-        addView(imageView, LayoutHelper.createFrameRelatively(48, 48, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+    private LinkSpanDrawable.LinksTextView createValueView(boolean multilineValue, int gravity) {
+        final LinkSpanDrawable.LinksTextView view = new LinkSpanDrawable.LinksTextView(getContext(), resourcesProvider) {
+            @Override
+            protected int processColor(int color) {
+                return TextDetailCell.this.processColor(color);
+            }
+            @Override
+            public int overrideColor() {
+                return processColor(super.overrideColor());
+            }
+        };
+        view.setOnLinkLongPressListener(span -> {
+            if (span != null) {
+                try {
+                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                } catch (Exception ignore) {};
+                span.onClick(valueTextView);
+            }
+        });
+        if (!multilineValue) {
+            view.setLines(1);
+            view.setSingleLine(true);
+        }
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        view.setGravity(gravity);
+        view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setPadding(0, dp(1), 0, dp(6));
+        return view;
+    }
+
+    private FrameLayout.LayoutParams valueLayoutParams() {
+        final int gravity = (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | (textMultiline ? Gravity.BOTTOM : Gravity.TOP);
+        return LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, gravity, horizPadding, 32, horizPadding, 4);
+    }
+
+    private void ensureRightValueView() {
+        if (rightValueTextView != null) return;
+        rightValueTextView = createValueView(multiline, LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
+        rightValueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        addView(rightValueTextView, valueLayoutParams());
     }
 
     protected int processColor(int color) {
@@ -189,25 +170,42 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(dp(60) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
+            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(singleLineHeight(needDivider), MeasureSpec.EXACTLY)
         );
     }
 
+    public static int singleLineHeight(boolean divider) {
+        return dp(60) + (divider ? 1 : 0);
+    }
+
     public void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
-        textView.setText(text);
-        valueTextView.setText(value);
-        rightValueTextView.setVisibility(View.GONE);
-        needDivider = divider;
-        setWillNotDraw(!needDivider);
+        setTextIfChanged(textView, text);
+        setTextIfChanged(valueTextView, value);
+        if (rightValueTextView != null) rightValueTextView.setVisibility(View.GONE);
+        setDivider(divider);
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, CharSequence value2, boolean divider) {
-        textView.setText(text);
-        valueTextView.setText(value);
+        setTextIfChanged(textView, text);
+        setTextIfChanged(valueTextView, value);
+        ensureRightValueView();
         rightValueTextView.setVisibility(View.VISIBLE);
-        rightValueTextView.setText(value2);
+        setTextIfChanged(rightValueTextView, value2);
+        setDivider(divider);
+    }
+
+    private static void setTextIfChanged(TextView view, CharSequence text) {
+        final CharSequence old = view.getText();
+        if (text instanceof Spanned || old instanceof Spanned || !TextUtils.equals(old, text)) {
+            view.setText(text);
+        }
+    }
+
+    private void setDivider(boolean divider) {
+        if (needDivider == divider) return;
         needDivider = divider;
         setWillNotDraw(!needDivider);
+        requestLayout();
     }
 
     public void setImage(Drawable drawable) {
@@ -215,46 +213,64 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setImage(Drawable drawable, CharSequence imageContentDescription) {
-        ((MarginLayoutParams) valueTextView.getLayoutParams()).rightMargin = !LocaleController.isRTL && drawable != null ? dp(28 + 12 + 12 + 6) : dp(23);
-        imageView.setImageDrawable(drawable);
-        imageView.setFocusable(drawable != null);
-        imageView.setContentDescription(imageContentDescription);
-        if (drawable == null) {
-            imageView.setBackground(null);
-            imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        } else {
-            ThemeBind.selectorBackground(imageView, Theme.createSimpleSelectorCircleDrawable(dp(48), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector, resourcesProvider)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-            imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        final boolean hasDrawable = drawable != null;
+        if (hasDrawable || imageView != null) {
+            final ImageView view = getImageView();
+            final boolean hadDrawable = view.getDrawable() != null;
+            view.setImageDrawable(drawable);
+            view.setContentDescription(imageContentDescription);
+            if (hasDrawable != hadDrawable) {
+                view.setFocusable(hasDrawable);
+                view.setImportantForAccessibility(hasDrawable ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_NO);
+                if (hasDrawable) {
+                    ThemeBind.selectorBackground(view, Theme.createSimpleSelectorCircleDrawable(dp(48), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector, resourcesProvider)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+                } else {
+                    view.setBackground(null);
+                }
+            }
         }
-        int margin = dp(23) + (drawable == null ? 0 : dp(48));
-        if (LocaleController.isRTL) {
-            ((MarginLayoutParams) textView.getLayoutParams()).leftMargin = margin;
-        } else {
-            ((MarginLayoutParams) textView.getLayoutParams()).rightMargin = margin;
+        final MarginLayoutParams valueParams = (MarginLayoutParams) valueTextView.getLayoutParams();
+        final int valueMargin = !LocaleController.isRTL && hasDrawable ? dp(58) : dp(23);
+        if (valueParams.rightMargin != valueMargin) {
+            valueParams.rightMargin = valueMargin;
+            valueTextView.requestLayout();
         }
-        textView.requestLayout();
+        final MarginLayoutParams textParams = (MarginLayoutParams) textView.getLayoutParams();
+        final int textMargin = dp(23) + (hasDrawable ? dp(48) : 0);
+        if ((LocaleController.isRTL ? textParams.leftMargin : textParams.rightMargin) != textMargin) {
+            if (LocaleController.isRTL) textParams.leftMargin = textMargin;
+            else textParams.rightMargin = textMargin;
+            textView.requestLayout();
+        }
     }
 
     public boolean hasImage() {
-        return imageView.getDrawable() != null;
+        return imageView != null && imageView.getDrawable() != null;
     }
 
     public ImageView getImageView() {
+        if (imageView == null) {
+            imageView = new ImageView(getContext());
+            imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            imageView.setScaleType(ImageView.ScaleType.CENTER);
+            addView(imageView, LayoutHelper.createFrameRelatively(48, 48, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+        }
         return imageView;
     }
 
     public void setImageClickListener(View.OnClickListener clickListener) {
-        imageView.setOnClickListener(clickListener);
+        if (imageView == null && clickListener == null) return;
+        final ImageView view = getImageView();
+        view.setOnClickListener(clickListener);
         if (clickListener == null) {
-            imageView.setClickable(false);
+            view.setClickable(false);
         }
     }
 
     public void setTextWithEmojiAndValue(CharSequence text, CharSequence value, boolean divider) {
         textView.setText(Emoji.replaceEmoji(text, textView.getPaint().getFontMetricsInt(), false));
         valueTextView.setText(value);
-        needDivider = divider;
-        setWillNotDraw(!divider);
+        setDivider(divider);
     }
 
     public void setContentDescriptionValueFirst(boolean contentDescriptionValueFirst) {
@@ -299,7 +315,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         textView.invalidate();
         valueTextView.setLinkTextColor(processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider)));
         valueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
-        rightValueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        if (rightValueTextView != null) rightValueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
         valueTextView.invalidate();
     }
 
