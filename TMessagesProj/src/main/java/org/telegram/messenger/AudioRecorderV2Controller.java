@@ -215,6 +215,10 @@ final class AudioRecorderV2Controller {
         released = true;
     }
 
+    void runAfterCaptureReleased(Runnable callback) {
+        session.runAfterCaptureReleased(callback);
+    }
+
     boolean detachPreviewOutput() {
         AudioRecordingSession.Result result = session.detachPreviewOutput();
         if (result == null) return false;
