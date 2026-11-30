@@ -2216,6 +2216,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         private void drawDictationTarget(Canvas canvas, float cx, float offset, float s, float dy) {
+            if (dictExit && glassgramVoiceMotion) {
+                // The inline stop button is drawing from this target's last position.
+                dictTargetRect.setEmpty();
+                dictShownT.force(0f);
+                return;
+            }
             // only during the UNLOCKED hold: locking, cancelling, sending or any end of recording folds it away
             final boolean avail = dictationSlideAvailable() && !canceledByGesture && transformToSeekbar == 0 && recordingAudioVideo && !sendButtonVisible;
             final float shown = dictShownT.set(avail);
@@ -19439,9 +19445,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         // field grows over its place (the send button shows inside the field's end), and slides
         // back in as the field shrinks; it keeps clear of the field's end all the way
         final float sendLeft = getMeasuredWidth() - dp(DEFAULT_HEIGHT);
-        glassgramVoiceSlide = sendInside * glassgramVoiceSlideDistance();
-        out[6] = sendLeft + glassgramVoiceSlide + dp(DEFAULT_HEIGHT) * dictationInside;
-        out[7] = sendLeft + glassgramVoiceSlide + dp(DEFAULT_HEIGHT);
+        final float sendSlide = sendInside * glassgramVoiceSlideDistance();
+        // Keep the dictation controls' fallback anchor in the composer until they hand it back.
+        glassgramVoiceSlide = dictationInside > 0f ? 0f : sendSlide;
+        out[6] = sendLeft + sendSlide + dp(DEFAULT_HEIGHT) * dictationInside;
+        out[7] = sendLeft + sendSlide + dp(DEFAULT_HEIGHT);
         if (inside >= 1f) {
             out[6] = out[7] = -1;
         }
