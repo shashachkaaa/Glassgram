@@ -294,10 +294,10 @@
       "enabled": true,
       "colors": {
         "f55d9f7a0f13fd60": "#1F00FF",
-        "47d590229b6815d2": "#70229A",
+        "47d590229b6815d2": "#FFC200",
         "cb8c1178b6111724": "#E20000"
       },
-      "revision": 7
+      "revision": 8
     }
   }
 }
