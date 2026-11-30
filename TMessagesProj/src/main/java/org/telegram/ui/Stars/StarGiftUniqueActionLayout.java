@@ -27,6 +27,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.GlassgramProfileGift;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -105,6 +106,7 @@ public class StarGiftUniqueActionLayout {
     private final RectF messageRect = new RectF();
 
     private boolean burned;
+    private boolean glassgramTransfer;
     private int ribbonColorGeneration;
     private boolean widthExpanded;
 
@@ -145,6 +147,7 @@ public class StarGiftUniqueActionLayout {
 
     public void set(MessageObject messageObject, boolean animated) {
         widthExpanded = false;
+        glassgramTransfer = false;
         currentMessageObject = messageObject;
 
         TLRPC.TL_messageActionStarGiftUnique action = null;
@@ -220,8 +223,8 @@ public class StarGiftUniqueActionLayout {
         float h = 0;
 
         boolean out = messageObject.isOutOwner();
-        long from_id = (!action.upgrade == out) ? UserConfig.getInstance(currentAccount).getClientUserId() : messageObject.getDialogId();
-        if (action.from_id != null) {
+        long from_id = glassgramTransfer ? messageObject.getFromChatId() : (!action.upgrade == out) ? UserConfig.getInstance(currentAccount).getClientUserId() : messageObject.getDialogId();
+        if (action != null && action.from_id != null) {
             from_id = DialogObject.getPeerDialogId(action.from_id);
         }
         final String fromName = DialogObject.getShortName(from_id);
@@ -229,7 +232,9 @@ public class StarGiftUniqueActionLayout {
         h += dp(10);
         h += dp(110);
         h += dp(9.33f);
-        if (repost) {
+        if (glassgramTransfer) {
+            title = new Text("glassGram", 14, AndroidUtilities.bold());
+        } else if (repost) {
             title = new Text(gift.title, 14, AndroidUtilities.bold());
         } else if (action.peer != null || UserObject.isService(messageObject.getDialogId())) {
             title = new Text(LocaleController.getString(R.string.Gift2UniqueTitle2), 14, AndroidUtilities.bold());
@@ -250,7 +255,7 @@ public class StarGiftUniqueActionLayout {
         if (repost) {
             subtitle = new Text(formatPluralStringComma("Gift2CollectionNumber", gift.num), 12, AndroidUtilities.bold());
         } else {
-            subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12);
+            subtitle = new Text(gift.title + (gift.num > 0 ? " #" + LocaleController.formatNumber(gift.num, ',') : ""), 12);
         }
         subtitleY = h + subtitle.getHeight() / 2.0f;
         h += subtitle.getHeight();
@@ -260,7 +265,7 @@ public class StarGiftUniqueActionLayout {
         nameWidth = 0.0f;
         valueWidth = 0.0f;
 
-        if (action.message != null) {
+        if (action != null && action.message != null) {
             final TLRPC.TL_textWithEntities message = action.message;
             final TextPaint textPaint = messageDrawable.getTextPaint();
 
@@ -315,7 +320,7 @@ public class StarGiftUniqueActionLayout {
                 valueWidth = Math.max(valueWidth, row.value.getCurrentWidth());
                 h += row.getHeight();
             }
-            if (backdrop != null) {
+            if (backdrop != null && !TextUtils.isEmpty(backdrop.name)) {
                 if (!table.isEmpty()) {
                     h += dp(6);
                 }
@@ -356,6 +361,7 @@ public class StarGiftUniqueActionLayout {
     public void set(TL_stars.TL_starGiftUnique gift, long fromId,
                     TLRPC.TL_textWithEntities message, String button, boolean animated) {
         widthExpanded = false;
+        glassgramTransfer = false;
         this.action = null;
         this.currentMessageObject = null;
         this.repost = false;
@@ -401,6 +407,26 @@ public class StarGiftUniqueActionLayout {
         width -= dp(8);
 
         setInternal2(gift, fromId, message, button);
+        checkAnimatedWidth(animated);
+    }
+
+    /** Display-only card; no synthetic Telegram service action or ownership is created. */
+    public void setGlassgramTransfer(MessageObject message, GlassgramProfileGift profileGift, boolean animated) {
+        final TL_stars.TL_starGiftUnique original = profileGift.getOriginal(currentAccount);
+        final TL_stars.TL_starGiftUnique gift = profileGift.appearance(original);
+        set(gift, message.getFromChatId(), null, getString(R.string.Gift2UniqueView), false);
+        glassgramTransfer = true;
+        currentMessageObject = message;
+        if (model == null) {
+            if (profileGift.isDuck()) {
+                imageReceiver.setImageBitmap(view.getContext().getDrawable(R.drawable.glassgram_tester_duck));
+            } else {
+                imageReceiver.setImageBitmap((Drawable) null);
+            }
+        }
+        ribbon.setBackdrop(backdrop, true, false);
+        ribbon.setText(10, "glassGram", true);
+        setInternal(message, null, gift, animated);
         checkAnimatedWidth(animated);
     }
 
@@ -471,7 +497,7 @@ public class StarGiftUniqueActionLayout {
     }
 
     public boolean has() {
-        return this.action != null;
+        return this.action != null || glassgramTransfer;
     }
 
     public float getWidth() {
@@ -485,7 +511,7 @@ public class StarGiftUniqueActionLayout {
     private boolean attached;
     public void attach() {
         attached = true;
-        if (action != null) {
+        if (action != null || glassgramTransfer) {
             imageReceiver.onAttachedToWindow();
             emoji.attach();
             messageDrawable.attach();
@@ -660,7 +686,7 @@ public class StarGiftUniqueActionLayout {
             return true;
         } else if (e.getAction() == MotionEvent.ACTION_UP && (buttonBounce.isPressed() || bounce.isPressed())) {
             if (onButtonClick != null) {
-                if (buttonBounce.isPressed()) {
+                if (buttonBounce.isPressed() || glassgramTransfer && bounce.isPressed()) {
                     onButtonClick.run();
                 }
             } else if (burned) {
