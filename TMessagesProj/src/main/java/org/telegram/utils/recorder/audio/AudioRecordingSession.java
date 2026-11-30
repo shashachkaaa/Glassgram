@@ -431,6 +431,7 @@ public final class AudioRecordingSession {
 
     private State state = State.IDLE;
     private AudioCapture capture;
+    private final ArrayList<Runnable> captureReleaseWaiters = new ArrayList<>();
     private long captureToken;
     private long retainedSamples;
     private long activeSegmentSamples;
@@ -673,6 +674,27 @@ public final class AudioRecordingSession {
         return true;
     }
 
+    /** Runs on the main thread once the capture has stopped and released its AudioRecord. */
+    @MainThread
+    public void runAfterCaptureReleased(@NonNull Runnable callback) {
+        requireMainThread();
+        if (capture == null) {
+            callback.run();
+        } else {
+            captureReleaseWaiters.add(callback);
+        }
+    }
+
+    private void dispatchCaptureReleased() {
+        if (captureReleaseWaiters.isEmpty()) return;
+        final ArrayList<Runnable> callbacks = new ArrayList<>(captureReleaseWaiters);
+        captureReleaseWaiters.clear();
+        // Avoid re-entering the session while its terminal state is being cleaned up.
+        mainHandler.post(() -> {
+            for (Runnable callback : callbacks) callback.run();
+        });
+    }
+
     /** Releases preview and capture resources. Unfinished recordings are cancelled. */
     @MainThread
     public void release() {
@@ -787,6 +809,7 @@ public final class AudioRecordingSession {
     private void onCaptureStopped(long token, long capturedSamples) {
         if (token != captureToken) return;
         capture = null;
+        dispatchCaptureReleased();
         retainedSamples += capturedSamples;
         activeSegmentSamples = 0L;
         recordingStartedAtRealtimeMs = 0L;
@@ -813,6 +836,7 @@ public final class AudioRecordingSession {
     private void onCaptureError(long token, @NonNull Exception error) {
         if (token != captureToken) return;
         capture = null;
+        dispatchCaptureReleased();
         if (state == State.RELEASED || state == State.ERROR) {
             // The session already ended; the capture only reports how it shut down.
             diagnostics.error("capture error after session end", error);
