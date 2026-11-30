@@ -2251,7 +2251,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             final int dictLayer = vis < 0.999f ? canvas.saveLayerAlpha(tx - l, ty - l, cx + dp(30), micY + dp(30), (int) (255 * vis)) : -1;
             canvas.scale(sc, sc, lerp(tx, cx, 0.6f), lerp(ty, micY, 0.6f));
             final int accent = getThemedColor(Theme.key_chat_messagePanelSend);
-            if (hover > 0.01f) {
+            if (!glassgramVoiceMotion && hover > 0.01f) {
                 dictGlowPaint.setShader(new android.graphics.RadialGradient(tx, ty, l * 0.95f, new int[]{Theme.multAlpha(accent, .5f), Theme.multAlpha(accent, .16f), 0}, new float[]{0.3f, 0.62f, 1f}, Shader.TileMode.CLAMP));
                 dictGlowPaint.setAlpha((int) (255 * Math.min(1f, hover)));
                 canvas.drawCircle(tx, ty, l * 0.95f, dictGlowPaint);
@@ -2288,7 +2288,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             } else {
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, lockBackgroundPaint);
             }
-            final float fill = Utilities.clamp(hover, 1f, 0f); // blue only when hovered / committed
+            final float fill = Utilities.clamp(hover, 1f, 0f) * (glassgramVoiceMotion ? .18f : 1f);
             if (fill > 0) {
                 dictFillPaint.setColor(accent);
                 dictFillPaint.setAlpha((int) (Color.alpha(accent) * fill));
@@ -3079,7 +3079,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return 2;
             }
             if (lockAnimatedTranslation == -1) {
-                startTranslation = value;
+                startTranslation = glassgramVoiceMotion ? dictDownY : value;
             }
             lockAnimatedTranslation = value;
             invalidate();
@@ -4671,16 +4671,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
 
                     if (startedDraggingX == -1) {
-                        startedDraggingX = x;
-                        distCanMove = (float) (sizeNotifierLayout.getMeasuredWidth() * 0.35);
-                        if (distCanMove > dp(140)) {
-                            distCanMove = dp(140);
-                        }
+                        startedDraggingX = (glassgramVoiceMotion ? dictDownX : x) + audioVideoButtonContainer.getX();
+                        distCanMove = Math.min(dp(140), sizeNotifierLayout.getMeasuredWidth() * .35f);
                     }
 
-                    x = x + audioVideoButtonContainer.getX();
-                    float dist = (x - startedDraggingX);
-                    float alpha = 1.0f + dist / distCanMove;
+                    final float distance = x + audioVideoButtonContainer.getX() - startedDraggingX;
+                    float alpha = 1f + distance / Math.max(1f, distCanMove);
                     if (startedDraggingX != -1) {
                         if (alpha > 1) {
                             alpha = 1;
@@ -19415,6 +19411,20 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         if (recordingAudioVideo) {
             return false;
+        }
+        if (glassgramVoiceMotion && dictExit && runningAnimationAudio != null && dictation != null && dictation.isListening()) {
+            final float progress = dictationButtonsHidden;
+            final float buttonWidth = dp(DEFAULT_HEIGHT);
+            final float attachStart = base + glassgramAttachLeft;
+            glassgramVoiceSlide = 0f;
+            out[0] = out[1] = -1;
+            out[2] = attachStart;
+            out[3] = attachStart + buttonWidth * progress;
+            out[4] = base + lerp(glassgramAttachLeft, glassgramFieldLeft, progress);
+            out[5] = lerp(base + messageEditTextContainer.getMeasuredWidth(), getMeasuredWidth(), progress);
+            out[6] = out[7] = -1;
+            out[org.telegram.ui.Components.chat.ChatInputViewsContainer.SEGMENT_ATTACH_HEIGHT] = 0f;
+            return true;
         }
         if (botCommandsMenuButton != null && botCommandsMenuButton.getTag() != null && botCommandsMenuButton.getVisibility() == VISIBLE) {
             out[0] = base + botCommandsMenuButton.getX() - dp(6);

@@ -22,6 +22,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewParent;
 
+import androidx.core.graphics.ColorUtils;
+
 import org.telegram.messenger.R;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -175,6 +177,10 @@ public class DictationControlsView extends View {
     private int cmColor;
     private long cmStart, cancelStart;
     private static final long CM_DURATION = 340;
+    private static final long INLINE_ENTER_DURATION = 250;
+    static final long INLINE_EXIT_DURATION = 200;
+    private int inlineButtonColor;
+    private final AnimatedFloat inlineExit = new AnimatedFloat(this, 0, INLINE_EXIT_DURATION, CubicBezierInterpolator.EASE_OUT);
     private long exitStart;
     private long paceMs, lastPaceFrame;
     private int cmLogFrames;
@@ -379,7 +385,14 @@ public class DictationControlsView extends View {
     }
 
     public void setSendIconColor(int color) {
-        sendDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        sendDrawable.setColorFilter(new PorterDuffColorFilter(inlineControls ? 0xFFF6F7FA : color, PorterDuff.Mode.SRC_IN));
+    }
+
+    public void setInlineButtonColor(int background, int accent) {
+        // The send accent can be pure white. Keep a darker surface so the white glyphs stay legible.
+        final int surface = ColorUtils.calculateLuminance(background | 0xFF000000) > .45
+            ? 0xFF49515D : 0xFF454B56;
+        inlineButtonColor = ColorUtils.blendARGB(surface, accent | 0xFF000000, .16f);
     }
 
     private BubbleProvider bubbleProvider;
@@ -524,6 +537,12 @@ public class DictationControlsView extends View {
             exiting = false;
             handOffGradient = false;
             exitT.force(0);
+            inlineExit.force(0);
+            if (inlineControls) {
+                paceMs = 0L;
+                lastPaceFrame = 0L;
+                cmStart = 0L;
+            }
             cancelStart = 0;
             shownT.force(circleMorph ? 1 : 0);
             rightMode = inlineControls ? RIGHT_DOTS : RIGHT_STOP;
@@ -591,6 +610,7 @@ public class DictationControlsView extends View {
         level += (levelTarget - level) * 0.2f;
         final long now = SystemClock.uptimeMillis();
         final float press = pressT.set(pressed >= 0);
+        final float exitF = !exiting ? 0f : inlineControls ? inlineExit.set(true) : exitT.set(true);
 
         // ✕ cancel (emoji button place)
         final long now0 = SystemClock.uptimeMillis();
@@ -599,25 +619,26 @@ public class DictationControlsView extends View {
         if (lastPaceFrame == 0) lastPaceFrame = now0;
         paceMs += Math.min(20, now0 - lastPaceFrame);
         lastPaceFrame = now0;
-        if (cmStart == 0) cmStart = paceMs + 1;
+        if (cmStart == 0) cmStart = (inlineControls ? now : paceMs) + 1;
+        final float inlineEnter = inlineControls ? Math.max(0f, Math.min(1f, (now - cmStart) / (float) INLINE_ENTER_DURATION)) : 1f;
         if (cancelStart == 0) cancelStart = paceMs + 1;
         if (cancelShown && !exiting) {
             // the ✕ cross-morphs in from the first frame, together with the "Listening…" reveal, in 170 ms
-            cancelT.force(easeBoth((paceMs - cancelStart) / 170f));
+            cancelT.force(inlineControls ? easeBoth(inlineEnter / .82f) : easeBoth((paceMs - cancelStart) / 170f));
         }
-        final float ctRaw = exiting ? cancelT.get() * (1f - exitT.set(true)) : cancelT.set(cancelShown);
+        final float ctRaw = exiting ? cancelT.get() * (1f - exitF) : cancelT.set(cancelShown);
         final float ct = ctRaw * (morph && cancelShown ? 1f : t);
         if ((ct > 0f || morph && cancelShown) && centerOf(cancelAnchor, center)) {
             float cx = center[0], cy = center[1];
             cancelRect.set(cx - dp(22), cy - dp(22), cx + dp(22), cy + dp(22));
             float rot = 0f, s;
-            final float exitE = exiting ? exitT.get() : 0f;
+            final float exitE = exitF;
             if (exiting) {
                 // ✕ → smiley: one cross-morph in place — the ✕ turns 30°, shrinks to 60 % and fades while the native
                 // smiley fades in on the same frames (no colour, no intermediate dot)
                 cx = center[0];
                 cy = center[1];
-                rot = 30f * exitE;
+                rot = inlineControls ? 0f : 30f * exitE;
                 s = lerp(1f, .6f, exitE);
             } else if (morph && cancelShown) {
                 // red dot → ✕: same frame as the state change; the dot slides over, shrinks and fades while the ✕
@@ -636,7 +657,9 @@ public class DictationControlsView extends View {
             }
             s *= pressed == 0 ? 1f - 0.12f * press : 1f;
             final int baseIcon = iconPaint.getColor();
-            if (borderColorSource != null) {
+            if (inlineControls) {
+                iconPaint.setColor(dark ? 0xFFE5E7EB : 0xFF424852);
+            } else if (borderColorSource != null) {
                 // the ✕ takes the LIGHT colour of the border gradient passing next to it (sampled every frame, so it
                 // iridesces with the flow): Night = pastel-bright (≈40 % white mixed in), Day = a bright but deeper tone
                 getLocationInWindow(myLoc);
@@ -653,8 +676,9 @@ public class DictationControlsView extends View {
             if (bin != null) {
                 canvas.rotate(rot * 0.25f, cx, cy);
                 canvas.scale(s, s, cx, cy);
-                if (binTint != iconPaint.getColor()) {
-                    binTint = iconPaint.getColor();
+                final int tint = iconPaint.getColor() | 0xFF000000;
+                if (binTint != tint) {
+                    binTint = tint;
                     bin.setColorFilter(new android.graphics.PorterDuffColorFilter(binTint | 0xFF000000, android.graphics.PorterDuff.Mode.SRC_IN));
                 }
                 final int bh = dp(14);
@@ -707,8 +731,9 @@ public class DictationControlsView extends View {
             // commit morph: one continuous shrink of the record circle into this button, eased, ~280 ms
             // ease-out: it starts shrinking at once and settles softly (an in-out curve hid the motion in ~80 ms mid-way)
             // sine in-out: the shrink is spread evenly over the whole ~340 ms (an ease-out did half of it in 60 ms)
-            final float cmLin = Math.max(0f, Math.min(1f, (paceMs - cmStart) / (inlineControls ? 240f : CM_DURATION)));
-            final float cm = !circleMorph ? 1f : inlineControls ? easeOut3(cmLin) : (float) (0.5 - 0.5 * Math.cos(Math.PI * cmLin));
+            final float cmLin = inlineControls ? inlineEnter : Math.max(0f, Math.min(1f, (paceMs - cmStart) / (float) CM_DURATION));
+            final float cm = !circleMorph ? 1f : inlineControls
+                ? CubicBezierInterpolator.DEFAULT.getInterpolation(cmLin) : (float) (0.5 - 0.5 * Math.cos(Math.PI * cmLin));
             lastBtnX = cx; // the button's resting place (the stop island flies to above it)
             lastBtnY = cy;
             if (cm < 1f) {
@@ -716,9 +741,13 @@ public class DictationControlsView extends View {
                 cy = lerp(cmY, cy, cm);
                 r = lerp(cmR, r, cm);
             }
-            rightRect.set(cx - dp(24), cy - dp(24), cx + dp(24), cy + dp(24));
-            final float alphaRaw = circleMorph || exiting ? (shown ? 1f : t) : Math.min(1f, t * 1.6f);
-            final float exitF = exiting ? exitT.set(true) : 0f;
+            if (inlineControls && exiting) {
+                r *= lerp(1f, .82f, exitF);
+            }
+            final int hitRadius = dp(inlineControls ? 21 : 24);
+            rightRect.set(cx - hitRadius, cy - hitRadius, cx + hitRadius, cy + hitRadius);
+            final float shownAlpha = circleMorph || exiting ? (shown ? 1f : t) : Math.min(1f, t * 1.6f);
+            final float alphaRaw = inlineControls && exiting ? shownAlpha * (1f - exitF) : shownAlpha;
 
             // level ring: a soft second circle that breathes out with the voice (only while listening)
             final float target = 0f; // the bars show the level now; no ring
@@ -731,13 +760,16 @@ public class DictationControlsView extends View {
             }
             // exit fade: circle + palette + mic go out as ONE layer (alpha applied once). Fading each at `alpha` let the
             // circle show through the half-transparent glyph → the mic dimmed toward blue mid-fade (a second "blink")
-            final boolean exitLayer = exiting && alphaRaw < 1f;
+            final boolean exitLayer = !inlineControls && exiting && alphaRaw < 1f;
             final int exitSc = exitLayer ? canvas.saveLayerAlpha(cx - r - dp(2), cy - r - dp(2), cx + r + dp(2), cy + r + dp(2), (int) (255 * alphaRaw)) : -1;
             float alpha = exitLayer ? 1f : alphaRaw;
             final int ba = bluePaint.getAlpha();
             final int baseColor = bluePaint.getColor();
-            if (cm < 1f) bluePaint.setColor(androidx.core.graphics.ColorUtils.blendARGB(cmColor, baseColor, cm));
-            bluePaint.setAlpha((int) (ba * alpha));
+            final int buttonColor = inlineControls
+                ? ColorUtils.blendARGB(cmColor | 0xFF000000, inlineButtonColor, cm)
+                : cm < 1f ? ColorUtils.blendARGB(cmColor, baseColor, cm) : baseColor;
+            bluePaint.setColor(buttonColor);
+            bluePaint.setAlpha(Math.round((inlineControls ? 255 : ba) * alpha));
             canvas.drawCircle(cx, cy, r, bluePaint);
             bluePaint.setColor(baseColor);
             bluePaint.setAlpha(ba);
@@ -748,8 +780,9 @@ public class DictationControlsView extends View {
                 drawGem(canvas, cx, cy, r, gA, now);
             }
             // mic glyph of the record circle cross-morphs into the bars during the first half of the shrink
+            final float glyphBlend = inlineControls ? smooth01(Math.max(0f, Math.min(1f, (cm - .28f) / .55f))) : 1f;
             if (cm < 1f && micDrawable != null) {
-                final float ma = 1f - Math.min(1f, cm / .5f);
+                final float ma = inlineControls ? (1f - glyphBlend) * alpha : 1f - Math.min(1f, cm / .5f);
                 if (ma > 0f) {
                     final int iw = micDrawable.getIntrinsicWidth(), ih = micDrawable.getIntrinsicHeight();
                     final float ms = lerp(1f, .6f, Math.min(1f, cm / .5f));
@@ -761,10 +794,10 @@ public class DictationControlsView extends View {
                     canvas.restore();
                 }
             }
-            final float barsIn = cm >= 1f ? 1f : Math.max(0f, (cm - .4f) / .6f);
+            final float barsIn = inlineControls ? glyphBlend : Math.max(0f, (cm - .4f) / .6f);
             // exit: ONE 220 ms window (exitF) — the palette fades to the plain button colour, the plane / bars scale + fade
             // out and the mic scales + fades in, centred, on the same frames (the app's icon-swap) — never a blank button
-            final View nativeMic = exiting ? findNativeMic() : null;
+            final View nativeMic = exiting && !inlineControls ? findNativeMic() : null;
             if (exiting && nativeMic != null && exitF > 0f) {
                 // the NATIVE mic view itself, drawn at its own place: when our circle finally fades it reveals identical
                 // pixels (the record-circle glyph is bigger/bolder → it showed as a second, doubled cross-fade)
@@ -778,7 +811,7 @@ public class DictationControlsView extends View {
                 canvas.translate(cx - nativeMic.getWidth() / 2f, cy - nativeMic.getHeight() / 2f);
                 nativeMic.draw(canvas);
                 canvas.restoreToCount(sc);
-            } else if (exiting && micDrawable != null) {
+            } else if (exiting && !inlineControls && micDrawable != null) {
                 final float ma = exitF;
                 if (ma > 0f) {
                     final int iw = micDrawable.getIntrinsicWidth(), ih = micDrawable.getIntrinsicHeight();
@@ -836,7 +869,8 @@ public class DictationControlsView extends View {
                 // the native drawable at the native bounds (intrinsic size, integer position): when send = 1 this frame is
                 // pixel-identical to the real button underneath, so the hand-off can't be seen
                 final int iw = sendDrawable.getIntrinsicWidth(), ih = sendDrawable.getIntrinsicHeight();
-                final int il = exact ? iconOffX : (int) (cx - iw / 2f), it = exact ? iconOffY : (int) (cy - ih / 2f);
+                final int il = exact && cm >= 1f ? iconOffX : Math.round(cx - iw / 2f);
+                final int it = exact && cm >= 1f ? iconOffY : Math.round(cy - ih / 2f);
                 sendDrawable.setBounds(il, it, il + iw, it + ih);
                 final float sendOut = exiting ? 1f - exitF : 1f;
                 final float ss = lerp(0.6f, 1f, send * sendOut) * s;
@@ -847,27 +881,28 @@ public class DictationControlsView extends View {
                 canvas.restore();
             }
         }
-        if (inlineControls) drawInlineStop(canvas, t);
+        if (inlineControls) drawInlineStop(canvas, t, inlineEnter);
         invalidate(); // live level / breathing
     }
 
-    private void drawInlineStop(Canvas canvas, float shown) {
-        final float progress = stopIslandT.set(stopIsland);
+    private void drawInlineStop(Canvas canvas, float shown, float enter) {
+        final float visible = stopIslandT.set(stopIsland);
+        final float progress = stopIsland ? CubicBezierInterpolator.EASE_BOTH.getInterpolation(enter) : visible;
         if (progress <= 0.005f || lastBtnX == 0f) {
             stopRect.setEmpty();
             return;
         }
         final float endX = lastBtnX - dp(42), endY = lastBtnY;
         float x = endX, y = endY;
-        if (stopIsland && stopOrigin != null && progress < 1f) {
+        if (stopOrigin != null && enter < 1f) {
             getLocationInWindow(myLoc);
-            x = lerp(stopOrigin[0] - myLoc[0], endX, progress);
-            y = lerp(stopOrigin[1] - myLoc[1], endY, progress);
+            final float travel = CubicBezierInterpolator.EASE_BOTH.getInterpolation(enter);
+            x = lerp(stopOrigin[0] - myLoc[0], endX, travel);
+            y = lerp(stopOrigin[1] - myLoc[1], endY, travel);
         }
         stopRect.set(x - dp(18), y - dp(20), x + dp(18), y + dp(20));
         final float half = dpf2(5f) * lerp(.65f, 1f, progress);
-        final int color = iconPaint.getColor();
-        whitePaint.setColor(color);
+        whitePaint.setColor(dark ? 0xFFE5E7EB : 0xFF424852);
         whitePaint.setAlpha(Math.round(255 * shown * progress * (pressed == 1 ? .65f : 1f)));
         tmp.set(x - half, y - half, x + half, y + half);
         canvas.drawRoundRect(tmp, dpf2(2), dpf2(2), whitePaint);
@@ -1032,6 +1067,7 @@ public class DictationControlsView extends View {
     }
 
     private int hit(float x, float y) {
+        if (!shown || exiting) return -1;
         if (stopIsland && !stopRect.isEmpty() && stopIslandT.get() > .7f && stopRect.contains(x, y)) return 1;
         if (shownT.get() < 0.6f || !shown) return -1;
         if (!cancelRect.isEmpty() && cancelShown && cancelRect.contains(x, y)) return 0;

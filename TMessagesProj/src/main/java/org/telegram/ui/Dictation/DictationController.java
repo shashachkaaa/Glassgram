@@ -278,6 +278,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (controls != null) {
             controls.setColors(Theme.getColor(Theme.key_glass_defaultIcon, rp), Theme.getColor(Theme.key_chat_messagePanelSend, rp));
             controls.setPalette(dark, Theme.getColor(Theme.key_glass_defaultIcon, rp));
+            controls.setInlineButtonColor(white, Theme.getColor(Theme.key_chat_messagePanelSend, rp));
             controls.setSendIconColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp)); // = the native icon's tint
         }
         if (textAnimator != null) {
@@ -711,19 +712,28 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         setGlow(false);
         level = 0;
         // the native smiley fades in while the ✕ morphs out (same moment: a cross-morph, no empty slot)
-        AndroidUtilities.runOnUIThread(exitStep2, 30);
-        AndroidUtilities.runOnUIThread(exitStep3, inlineControls ? 110 : 310);
+        if (inlineControls) {
+            AndroidUtilities.runOnUIThread(exitStep2);
+            AndroidUtilities.runOnUIThread(exitStep3, DictationControlsView.INLINE_EXIT_DURATION);
+        } else {
+            AndroidUtilities.runOnUIThread(exitStep2, 30);
+            AndroidUtilities.runOnUIThread(exitStep3, 310);
+        }
     }
 
     private final Runnable exitStep2 = () -> {
         if (isListening()) return;
         host().setListeningHint(null);
-        animateHidden(0f, inlineControls ? 180 : 240, CubicBezierInterpolator.EASE_OUT);
+        animateHidden(0f, inlineControls ? DictationControlsView.INLINE_EXIT_DURATION : 240, CubicBezierInterpolator.EASE_OUT);
     };
 
     private final Runnable exitStep3 = () -> {
         if (isListening() || controls == null) return;
-        controls.setShown(false);
+        if (inlineControls) {
+            controls.hideInstantly();
+        } else {
+            controls.setShown(false);
+        }
     };
 
     @Override

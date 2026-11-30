@@ -211,11 +211,16 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                     continue;
                 }
                 float top = i == SEGMENT_FIELD ? islandTop : buttonTop;
+                float bottom = islandBottom;
                 if (i == SEGMENT_ATTACH && glassgramSegments[SEGMENT_ATTACH_HEIGHT] > dp(INPUT_BUBBLE_RADIUS * 2)) {
                     top = Math.max(islandTop, islandBottom - glassgramSegments[SEGMENT_ATTACH_HEIGHT]);
+                } else if (i == SEGMENT_ATTACH || i == SEGMENT_SEND) {
+                    final float inset = Math.max(0f, (islandBottom - top - (right - left)) / 2f);
+                    top += inset;
+                    bottom -= inset;
                 }
-                out[count].set(left, top, right, islandBottom);
-                radii[count] = Math.min((islandBottom - top) / 2f, dp(INPUT_BUBBLE_RADIUS));
+                out[count].set(left, top, right, bottom);
+                radii[count] = Math.min((bottom - top) / 2f, dp(INPUT_BUBBLE_RADIUS));
                 count++;
             }
             return count;
@@ -251,17 +256,22 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 return false;
             }
             int top = i == SEGMENT_FIELD ? island.top : buttonTop;
+            int bottom = island.bottom;
             if (i == SEGMENT_ATTACH && glassgramSegments[SEGMENT_ATTACH_HEIGHT] > dp(INPUT_BUBBLE_RADIUS * 2)) {
                 // a tall pill for the AI button above the attach button, as on iOS
                 top = Math.max(island.top, island.bottom - Math.round(glassgramSegments[SEGMENT_ATTACH_HEIGHT]) - pad * 2);
+            } else if (i == SEGMENT_ATTACH || i == SEGMENT_SEND) {
+                final int inset = Math.max(0, Math.round((bottom - top - pad * 2 - (right - left)) / 2f));
+                top += inset;
+                bottom -= inset;
             }
             drawable.setAlpha(buttonsOnly ? Math.round(glassgramSegmentsAlpha * inputBubbleExtraAlpha * Math.max(0f, Math.min(1f, glassgramMorphAlpha))) : Math.round(glassgramSegmentsAlpha * inputBubbleExtraAlpha));
             final LiquidPressEffect press = glassgramSegmentsProvider.getPress(i);
             // glassGram: the piece is the library's LiquidButton, its glass and its highlight
             if (press != null) {
-                final float visibleTop = top + pad, visibleBottom = island.bottom - pad;
+                final float visibleTop = top + pad, visibleBottom = bottom - pad;
                 drawable.setRadiusScale(1f);
-                drawable.setBounds(Math.round(left) - pad, top, Math.round(right) + pad, island.bottom);
+                drawable.setBounds(Math.round(left) - pad, top, Math.round(right) + pad, bottom);
                 // A tall field is a rounded rectangle, not a capsule
                 final float radius = Math.min((visibleBottom - visibleTop) / 2f, dp(INPUT_BUBBLE_RADIUS));
                 if (press.drawGlass(canvas, left, visibleTop, right, visibleBottom, radius, drawable, drawable.getAlpha())) {
@@ -270,13 +280,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
             }
             if (press == null || !press.isActive()) {
                 drawable.setRadiusScale(1f);
-                drawable.setBounds(Math.round(left) - pad, top, Math.round(right) + pad, island.bottom);
+                drawable.setBounds(Math.round(left) - pad, top, Math.round(right) + pad, bottom);
                 drawable.draw(canvas);
                 continue;
             }
             // Pressed, the glass goes where the press moved it and refracts what is under it there,
             // its corners growing with it so the circles stay round
-            final float visibleTop = top + pad, visibleBottom = island.bottom - pad;
+            final float visibleTop = top + pad, visibleBottom = bottom - pad;
             press.mapRect(left, visibleTop, right, visibleBottom, glassgramMovedRect);
             drawable.setRadiusScale(LiquidPressEffect.radiusScale(right - left, visibleBottom - visibleTop, glassgramMovedRect));
             drawable.setBounds(
