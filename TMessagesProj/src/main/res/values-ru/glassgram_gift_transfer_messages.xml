@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GlassgramGiftTransferMessageHeader">🎁 Коллекционный подарок glassGram</string>
+    <string name="GlassgramGiftTransferMessageFooter">Передан в ваш профиль glassGram.</string>
+    <string name="GlassgramGiftTransferMessageConfirm">Получателю также будет отправлено сообщение о передаче подарка, если в чате можно отправлять бесплатные сообщения.</string>
+    <string name="GlassgramGiftTransferMessageSkipped">Подарок передан. Сообщение в чат не отправлено, так как отправка требует звёзд.</string>
+</resources>
