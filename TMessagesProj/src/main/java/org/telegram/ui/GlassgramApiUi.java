@@ -890,12 +890,20 @@ public final class GlassgramApiUi {
     }
 
     public static void showProfileGift(BaseFragment fragment, long ownerId, GlassgramProfileGift gift) {
+        showProfileGift(fragment, ownerId, gift, false);
+    }
+
+    public static void showTransferredProfileGift(BaseFragment fragment, GlassgramProfileGift gift) {
+        showProfileGift(fragment, 0, gift, true);
+    }
+
+    private static void showProfileGift(BaseFragment fragment, long ownerId, GlassgramProfileGift gift, boolean transferPreview) {
         Activity context = fragment == null ? null : fragment.getParentActivity();
         if (context == null) return;
         int account = fragment.getCurrentAccount();
         Theme.ResourcesProvider colors = fragment.getResourceProvider();
-        boolean owner = ownerId == UserConfig.getInstance(account).getClientUserId();
-        boolean canRevoke = GlassgramApi.can(account, GlassgramApi.RIGHT_BADGES);
+        boolean owner = !transferPreview && ownerId == UserConfig.getInstance(account).getClientUserId();
+        boolean canRevoke = !transferPreview && GlassgramApi.can(account, GlassgramApi.RIGHT_BADGES);
         String link = gift.slug.isEmpty() ? null : "https://t.me/nft/" + gift.slug;
         String backgroundLabel = getString(gift.background ? R.string.GlassgramProfileGiftClearBackground : R.string.GlassgramProfileGiftApplyBackground);
 
@@ -970,7 +978,7 @@ public final class GlassgramApiUi {
 
         TableView details = new TableView(context, colors);
         contents.addView(details, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 14, 16, 14, 16));
-        details.addRowUserWithEmojiStatus(getString(R.string.Gift2Owner), account, ownerId, sheet::dismiss);
+        if (!transferPreview) details.addRowUserWithEmojiStatus(getString(R.string.Gift2Owner), account, ownerId, sheet::dismiss);
         Runnable bindAppearance = () -> {
             TL_stars.TL_starGiftUnique original = gift.getOriginal(account);
             header.setGift(gift.appearance(original), owner, false, false, link != null, false);
@@ -988,7 +996,14 @@ public final class GlassgramApiUi {
             header.buttons[2].setVisibility(link == null ? View.GONE : View.VISIBLE);
             header.buttons[2].setOnClickListener(v -> share.run());
             ((LinearLayout.LayoutParams) header.buttons[1].getLayoutParams()).rightMargin = link == null ? 0 : dp(11);
-            if (details.getChildCount() > 1) details.removeViews(1, details.getChildCount() - 1);
+            final int fixedRows = transferPreview ? 0 : 1;
+            if (details.getChildCount() > fixedRows) details.removeViews(fixedRows, details.getChildCount() - fixedRows);
+            if (transferPreview) {
+                header.buttons[0].setVisibility(View.GONE);
+                header.buttons[1].setVisibility(View.GONE);
+                header.buttons[2].setVisibility(View.GONE);
+                header.optionsView.setVisibility(View.GONE);
+            }
             if (original != null) {
                 for (TL_stars.StarGiftAttribute attribute : original.attributes) {
                     StarGiftSheet.addAttributeRow(details, attribute);
@@ -1101,6 +1116,11 @@ public final class GlassgramApiUi {
         headerBold.offset = 0;
         headerBold.length = header.length();
         entities.add(headerBold);
+        final TLRPC.TL_messageEntityTextUrl transferMarker = new TLRPC.TL_messageEntityTextUrl();
+        transferMarker.offset = 0;
+        transferMarker.length = header.length();
+        transferMarker.url = gift.transferMessageUrl();
+        entities.add(transferMarker);
 
         final TLRPC.TL_messageEntityBlockquote card = new TLRPC.TL_messageEntityBlockquote();
         card.offset = header.length() + 1;
