@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MediaController;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -534,11 +535,21 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         }
         Log.d(TAG, "start simulated=" + simulated);
         final DictationRecognizer r = recognizer;
-        r.prepareCapture(); // capture now; the recognisers start after the hand-off and replay it
-        // let the voice recorder release the microphone first
-        AndroidUtilities.runOnUIThread(() -> {
-            if (recognizer == r && state == LISTENING) r.start();
-        }, simulated || embedded ? 120 : 420); // after the commit morph (embedded: no voice recorder holds the mic): the recogniser's start work doesn't stall the animation
+        final long startAt = SystemClock.uptimeMillis() + (simulated || embedded ? 120 : 420);
+        final Runnable beginCapture = () -> {
+            if (recognizer != r || state != LISTENING) return;
+            // Never open a second AudioRecord while the outgoing voice recorder owns the mic.
+            // Capture immediately after release; the recogniser can replay this audio after the morph.
+            r.prepareCapture();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (recognizer == r && state == LISTENING) r.start();
+            }, Math.max(0L, startAt - SystemClock.uptimeMillis()));
+        };
+        if (simulated || embedded) {
+            beginCapture.run();
+        } else {
+            MediaController.getInstance().runAfterVoiceRecorderReleased(beginCapture);
+        }
     }
 
     /** [DICT-TEXT-TONE] the accent stepped toward white (Night) / black (Day) until its contrast on {@code bg} is ≥ 4.5:1 */
