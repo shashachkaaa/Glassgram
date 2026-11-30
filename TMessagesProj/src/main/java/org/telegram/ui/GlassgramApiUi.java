@@ -1119,7 +1119,7 @@ public final class GlassgramApiUi {
         final TLRPC.TL_messageEntityTextUrl transferMarker = new TLRPC.TL_messageEntityTextUrl();
         transferMarker.offset = 0;
         transferMarker.length = header.length();
-        transferMarker.url = gift.transferMessageUrl();
+        transferMarker.url = gift.transferMessageUrl(original);
         entities.add(transferMarker);
 
         final TLRPC.TL_messageEntityBlockquote card = new TLRPC.TL_messageEntityBlockquote();
