@@ -1190,6 +1190,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private long sendAfterDonePayStars;
 
     private AudioRecorderV2Controller audioRecorderV2Controller;
+    // V2 clears its UI state before the capture thread actually releases the microphone.
+    private int pendingVoiceRecorderReleases;
+    private final ArrayList<Runnable> voiceRecorderReleaseWaiters = new ArrayList<>();
     private Runnable audioRecorderV2StartRunnable;
     private boolean audioRecorderV2Active;
     private boolean audioRecorderV2Stopping;
@@ -2088,6 +2091,19 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
             }
         }
+    }
+
+    /** Called on the UI thread after cancelling a voice recording, before opening a new microphone. */
+    public void runAfterVoiceRecorderReleased(Runnable callback) {
+        // Legacy stopRecording queues AudioRecord.stop/release on recordQueue. V2 additionally
+        // needs its asynchronous capture shutdown to complete, even after its controller is cleared.
+        recordQueue.postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
+            if (pendingVoiceRecorderReleases == 0) {
+                callback.run();
+            } else {
+                voiceRecorderReleaseWaiters.add(callback);
+            }
+        }));
     }
 
     public boolean isRecordingAudio() {
@@ -4869,8 +4885,17 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         requestRecordAudioFocus(false);
         setBluetoothScoOn(false);
         if (audioRecorderV2Controller != null) {
-            audioRecorderV2Controller.release();
+            final AudioRecorderV2Controller controller = audioRecorderV2Controller;
             audioRecorderV2Controller = null;
+            pendingVoiceRecorderReleases++;
+            controller.release();
+            controller.runAfterCaptureReleased(() -> {
+                if (--pendingVoiceRecorderReleases == 0) {
+                    final ArrayList<Runnable> callbacks = new ArrayList<>(voiceRecorderReleaseWaiters);
+                    voiceRecorderReleaseWaiters.clear();
+                    for (Runnable callback : callbacks) AndroidUtilities.runOnUIThread(callback);
+                }
+            });
         }
         if (!keepOutput && recordingAudioFile != null) {
             AutoDeleteMediaTask.unlockFile(recordingAudioFile);
