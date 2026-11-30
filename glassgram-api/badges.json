@@ -241,7 +241,8 @@
         "slug": "LightSword-105233",
         "title": "",
         "pinned": false,
-        "position": 1
+        "position": 1,
+        "background": true
       },
       {
         "id": "plushpepe-1692",
@@ -255,8 +256,7 @@
         "slug": "AstralShard-773",
         "title": "",
         "pinned": false,
-        "position": 3,
-        "background": true
+        "position": 3
       }
     ],
     "8037199101": [
