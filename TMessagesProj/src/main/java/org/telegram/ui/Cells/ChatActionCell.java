@@ -141,6 +141,8 @@ import org.telegram.ui.Gifts.OnchainGiftOffers;
 import org.telegram.ui.Gifts.GiftSheet;
 import org.telegram.ui.GradientClip;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.ui.GlassgramApiUi;
+import org.telegram.messenger.GlassgramProfileGift;
 import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.ProfileActivity;
 import org.telegram.ui.Stars.GiftOfferSheet;
@@ -209,6 +211,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     setMessageObject(messageObject, true);
                 }
             }
+        } else if (id == NotificationCenter.glassgramProfileGiftLoaded) {
+            final GlassgramProfileGift gift = currentMessageObject == null ? null : GlassgramProfileGift.fromTransferMessage(currentMessageObject.messageOwner);
+            if (gift != null && args.length > 0 && gift.id.equals(args[0])) setMessageObject(currentMessageObject, true);
         } else if (id == NotificationCenter.walletUpdate) {
             if (hasWalletActionLayout()) {
                 accessibilityText = null;
@@ -738,15 +743,26 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             birthdayLayout.detach();
             birthdayLayout = null;
         }
+        final GlassgramProfileGift glassgramGift = GlassgramProfileGift.fromTransferMessage(messageObject.messageOwner);
         if (starGiftLayout == null && messageObject.messageOwner != null
-                && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique) {
+                && (glassgramGift != null || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique)) {
             starGiftLayout = new StarGiftUniqueActionLayout(currentAccount, this, themeDelegate);
             if (isCellAttachedToWindow()) {
                 starGiftLayout.attach();
             }
         }
         if (starGiftLayout != null) {
-            starGiftLayout.set(messageObject, !messageIdChanged);
+            starGiftLayout.setOnButtonClickListener(null);
+            if (glassgramGift != null) {
+                starGiftLayout.setGlassgramTransfer(messageObject, glassgramGift, !messageIdChanged);
+                starGiftLayout.setOnButtonClickListener(() -> {
+                    BaseFragment fragment = delegate == null ? null : delegate.getBaseFragment();
+                    if (fragment == null) fragment = LaunchActivity.getSafeLastFragment();
+                    if (fragment != null) GlassgramApiUi.showTransferredProfileGift(fragment, glassgramGift);
+                });
+            } else {
+                starGiftLayout.set(messageObject, !messageIdChanged);
+            }
         }
         imageReceiver.setAutoRepeatCount(0);
         imageReceiver.clearDecorators();
@@ -1275,6 +1291,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdatePremiumGiftStickers);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateTonGiftStickers);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.starGiftsLoaded);
+        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.glassgramProfileGiftLoaded);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.diceStickersDidLoad);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.walletUpdate);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
@@ -1315,6 +1332,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdatePremiumGiftStickers);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.didUpdateTonGiftStickers);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.starGiftsLoaded);
+        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.glassgramProfileGiftLoaded);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.diceStickersDidLoad);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.walletUpdate);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
