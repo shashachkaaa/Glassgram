@@ -23,6 +23,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LiquidPressEffect;
 import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.chat.layouts.ChatActivityChannelButtonsLayout;
 import org.telegram.ui.Components.inset.InAppKeyboardInsetView;
 import org.telegram.ui.Components.inset.WindowInsetsProvider;
 
@@ -477,6 +478,17 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         out.offset(0, blurTop + (int) bubbleInputTranlationY);
     }
 
+    /** Channel controls draw their own center pill, including the Liquid Glass press deformation. */
+    private float getChannelControlsAlpha() {
+        for (int i = 0; i < inputIslandBubbleContainer.getChildCount(); i++) {
+            final View child = inputIslandBubbleContainer.getChildAt(i);
+            if (child instanceof ChatActivityChannelButtonsLayout && child.getVisibility() == VISIBLE) {
+                return Math.max(0f, Math.min(1f, child.getAlpha()));
+            }
+        }
+        return 0f;
+    }
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         underKeyboardBackgroundDrawable.setBounds(
@@ -492,10 +504,21 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (pullHintVisible) {
             blurredBackgroundDrawable.draw(canvas);
         } else if (drawInputBackground) {
-            if (!drawGlassgramSegments(canvas, tmpRect)) {
-                blurredBackgroundDrawable.draw(canvas);
+            // The channel layout already draws this pill. Leaving the generic island behind it
+            // makes a second, stationary glass surface visible when the pill is stretched.
+            final float channelAlpha = getChannelControlsAlpha();
+            if (channelAlpha < 1f && !drawGlassgramSegments(canvas, tmpRect)) {
+                if (channelAlpha <= 0f) {
+                    blurredBackgroundDrawable.draw(canvas);
+                } else {
+                    // Preserve the background crossfade when switching between composer and channel controls.
+                    final int alpha = blurredBackgroundDrawable.getAlpha();
+                    blurredBackgroundDrawable.setAlpha(Math.round(alpha * (1f - channelAlpha)));
+                    blurredBackgroundDrawable.draw(canvas);
+                    blurredBackgroundDrawable.setAlpha(alpha);
+                }
             }
-        } else if (glassgramMorphing) {
+        } else if (glassgramMorphing && getChannelControlsAlpha() < 1f) {
             drawGlassgramSegments(canvas, tmpRect, true);
         }
         if (dictationDrawer != null && drawInputBackground) { // [DICTATION] glow above the island's glass, under its content
