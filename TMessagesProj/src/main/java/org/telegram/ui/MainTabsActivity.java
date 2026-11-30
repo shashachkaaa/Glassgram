@@ -40,11 +40,11 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.GlassgramConfig;
 import org.telegram.messenger.GlassgramUpdates;
 import org.telegram.ui.Components.GlassgramUpdateButton;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
@@ -336,6 +336,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 viewPager != null ? viewPager.getPositionVisibility(0) : 1);
     }
 
+    /** The fade over the content behind the tabs; a menu's item lifted out of the content passes under it too. */
+    private static class FadeView extends View implements ItemOptions.ScrimOverlay {
+        FadeView(Context context) {
+            super(context);
+        }
+    }
+
     private boolean tabletLayout;
     public void updateLayout() {
 //        if (tabletLayout == AndroidUtilities.isTablet()) return;
@@ -467,16 +474,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     };
 
     private void checkContactsTabBadge() {
-        if (tabsView != null && tabs[INDEX_CONTACTS] != null) {
-            final boolean hasPermission = Build.VERSION.SDK_INT >= 23 && ContactsController.hasContactsPermission();
-            if (hasPermission) {
-                MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
-            }
-            if (Build.VERSION.SDK_INT >= 23 && UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
-                tabs[INDEX_CONTACTS].setCounter("!", true, true);
-            } else {
-                tabs[INDEX_CONTACTS].setCounter(null, true, true);
-            }
+        if (tabsView == null || tabs[INDEX_CONTACTS] == null) {
+            return;
+        }
+        final boolean hasPermission = ContactsController.hasContactsPermission();
+        if (hasPermission) {
+            MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
+        }
+        if (UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
+            tabs[INDEX_CONTACTS].setCounter("!", true, true);
+        } else {
+            tabs[INDEX_CONTACTS].setCounter(null, true, true);
         }
     }
 
@@ -573,7 +581,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setBackground(tabsViewBackground);
         }
 
-        fadeView = new View(context);
+        fadeView = new FadeView(context);
         tabsFadeDrawable = BaseFragmentSimpleGlass.createScrollBlurDrawable(
                 tabsScrollBlurSource, GlassFadeDirection.BOTTOM, dp(78), iBlur3SourceColor, dp(60));
         tabsFadeDrawable.setMaskAlpha(192);
@@ -883,6 +891,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
             o.add(R.drawable.menu_download_round, "Dump Canvas", () -> AndroidUtilities.runOnUIThread(this::dumpCanvas, 1000));
+            o.add(R.drawable.menu_feature_paid, "Test", () -> presentFragment(new NestedRecyclerCoordinatorTestActivity()));
         }
 
         if (accountNumbers.size() > 0) {
@@ -1113,6 +1122,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         default void onParentScrollToTop() {
+
+        }
+
+        default void onParentTabAppear() {
 
         }
 

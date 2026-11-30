@@ -77,6 +77,14 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
 
     public boolean drawInputBackground = true;
+
+    /** [DICTATION] draws the listening / enhancing glow right above the input island's glass. */
+    public interface IslandDrawer {
+        void draw(Canvas canvas, Rect island);
+    }
+
+    public IslandDrawer dictationDrawer; // [DICTATION]
+    public IslandDrawer aiGlowDrawer; // [AI-ALWAYS] subtle Night glint around the island while the AI rewrite runs
     public BlurredBackgroundDrawable blurredBackgroundDrawable;
     private BlurredBackgroundDrawable underKeyboardBackgroundDrawable;
     public void setInputIslandBubbleDrawable(BlurredBackgroundDrawable drawable) {
@@ -247,7 +255,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
                 // a tall pill for the AI button above the attach button, as on iOS
                 top = Math.max(island.top, island.bottom - Math.round(glassgramSegments[SEGMENT_ATTACH_HEIGHT]) - pad * 2);
             }
-            drawable.setAlpha(buttonsOnly ? Math.round(glassgramSegmentsAlpha * Math.max(0f, Math.min(1f, glassgramMorphAlpha))) : glassgramSegmentsAlpha);
+            drawable.setAlpha(buttonsOnly ? Math.round(glassgramSegmentsAlpha * inputBubbleExtraAlpha * Math.max(0f, Math.min(1f, glassgramMorphAlpha))) : Math.round(glassgramSegmentsAlpha * inputBubbleExtraAlpha));
             final LiquidPressEffect press = glassgramSegmentsProvider.getPress(i);
             // glassGram: the piece is the library's LiquidButton, its glass and its highlight
             if (press != null) {
@@ -480,6 +488,12 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         } else if (glassgramMorphing) {
             drawGlassgramSegments(canvas, tmpRect, true);
         }
+        if (dictationDrawer != null && drawInputBackground) { // [DICTATION] glow above the island's glass, under its content
+            dictationDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        }
+        if (aiGlowDrawer != null && drawInputBackground) { // [AI-ALWAYS]
+            aiGlowDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        }
 
         if (needDrawInAppKeyboard) {
             underKeyboardBackgroundDrawable.draw(canvas);
@@ -530,13 +544,28 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
     }
 
+    private int inputBubbleBaseAlpha = 255;
+    private float inputBubbleExtraAlpha = 1f;
+
+    /** Extra multiplier for the input island (New Voice preview splits it into separate islands). */
+    public void setInputBubbleExtraAlpha(float extraAlpha) {
+        if (inputBubbleExtraAlpha != extraAlpha) {
+            inputBubbleExtraAlpha = extraAlpha;
+            if (blurredBackgroundDrawable != null) {
+                blurredBackgroundDrawable.setAlpha((int) (inputBubbleBaseAlpha * inputBubbleExtraAlpha));
+            }
+            invalidate();
+        }
+    }
+
     public void setInputBubbleAlpha(int alpha) {
-        if (glassgramSegmentsAlpha == alpha) {
+        if (inputBubbleBaseAlpha == alpha) {
             return;
         }
+        inputBubbleBaseAlpha = alpha;
         glassgramSegmentsAlpha = alpha;
         if (blurredBackgroundDrawable != null) {
-            blurredBackgroundDrawable.setAlpha(alpha);
+            blurredBackgroundDrawable.setAlpha((int) (alpha * inputBubbleExtraAlpha));
         }
 
     }

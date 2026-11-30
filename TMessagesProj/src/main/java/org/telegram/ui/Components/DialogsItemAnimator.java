@@ -40,6 +40,8 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
     ArrayList<ViewHolder> mChangeAnimations = new ArrayList<>();
 
     private DialogCell removingDialog;
+    // one-shot (the next batch): removed rows fade out and additions wait for them; a whole list changes at once
+    private boolean fadeRemovals;
     private int topClip;
     private int bottomClip;
 
@@ -128,6 +130,7 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
             // nothing to animate
             return;
         }
+        final long additionsDelay = fadeRemovals && removalsPending ? deleteDuration : 0;
         // First, remove stuff
         for (ViewHolder holder : mPendingRemovals) {
             animateRemoveImpl(holder);
@@ -168,19 +171,23 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
             mPendingAdditions.clear();
             Runnable adder = () -> {
                 for (ViewHolder holder : additions) {
-                    animateAddImpl(holder);
+                    animateAddImpl(holder, additionsDelay);
                 }
                 additions.clear();
                 mAdditionsList.remove(additions);
             };
             adder.run();
         }
+        fadeRemovals = false;
     }
 
     @Override
     public boolean animateRemove(final ViewHolder holder, ItemHolderInfo info) {
         resetAnimation(holder);
         mPendingRemovals.add(holder);
+        if (fadeRemovals) {
+            return true;
+        }
         int top = Integer.MIN_VALUE;
         DialogCell bottomView = null;
         for (int i = 0; i < listView.getChildCount(); i++) {
@@ -199,12 +206,19 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
         topClip = Integer.MAX_VALUE;
         bottomClip = Integer.MAX_VALUE;
         removingDialog = null;
+        fadeRemovals = false;
+    }
+
+    /** the next update replaces much of the list (a filter switched): removed rows fade out, then additions fade in */
+    public void prepareForFade() {
+        prepareForRemove();
+        fadeRemovals = true;
     }
 
     private void animateRemoveImpl(final ViewHolder holder) {
         final View view = holder.itemView;
         mRemoveAnimations.add(holder);
-        if (view instanceof DialogCell) {
+        if (view instanceof DialogCell && !fadeRemovals) {
             DialogCell dialogCell = (DialogCell) view;
             if (view == removingDialog) {
                 if (topClip != Integer.MAX_VALUE) {
@@ -267,7 +281,7 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
             }
         } else {
             final ViewPropertyAnimator animation = view.animate();
-            animation.setDuration(rowDuration()).alpha(0).setListener(
+            animation.setDuration(rowDuration()).setStartDelay(0).alpha(0).setListener(
                     new AnimatorListenerAdapter() {
                         @Override
                         public void onAnimationStart(Animator animator) {
@@ -306,11 +320,15 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
     }
 
     void animateAddImpl(final ViewHolder holder) {
+        animateAddImpl(holder, 0);
+    }
+
+    void animateAddImpl(final ViewHolder holder, long startDelay) {
         final View view = holder.itemView;
         mAddAnimations.add(holder);
 
         final ViewPropertyAnimator animation = view.animate();
-        animation.alpha(1).setDuration(rowDuration())
+        animation.alpha(1).setDuration(rowDuration()).setStartDelay(startDelay)
                 .setListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationStart(Animator animator) {
@@ -410,7 +428,7 @@ public class DialogsItemAnimator extends SimpleItemAnimator {
         // need listener functionality in VPACompat for this. Ick.
         final ViewPropertyAnimator animation = view.animate();
         mMoveAnimations.add(holder);
-        animation.setDuration(rowDuration()).setListener(new AnimatorListenerAdapter() {
+        animation.setDuration(rowDuration()).setStartDelay(0).setListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animator) {
                 dispatchMoveStarting(holder);
