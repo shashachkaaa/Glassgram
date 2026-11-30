@@ -47,7 +47,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     public interface Host {
         EditText getEditText();
-        View getCancelAnchor();   // emoji button (left, inside the island)
+        View getCancelAnchor();
+        default boolean useInlineControls() { return false; }
         View getRightAnchor();    // mic / send button — becomes STOP while listening
         /** The native send button's resting circle + icon in window coords {cx, cy, r, iconLeft, iconTop}. */
         boolean getSendRestInWindow(float[] out);
@@ -210,6 +211,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         } else {
             controls.bringToFront();
         }
+        controls.setInlineControls(inlineControls);
         controls.setAnchors(host.getCancelAnchor(), host.getRightAnchor());
         controls.setBubbleProvider(new DictationControlsView.BubbleProvider() {
             @Override public boolean getBubbleRectInWindow(RectF out) { return DictationController.this.getBubbleRectInWindow(out); }
@@ -359,7 +361,17 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     // ---------------------------------------------------------------- listening
 
-    private float[] morphDot, morphCircle;
+    private float[] morphDot, morphCircle, stopOrigin;
+    private boolean inlineControls;
+    private final Rect inlineFieldBounds = new Rect();
+
+    public boolean usesInlineControls() {
+        return inlineControls;
+    }
+
+    public void setStopOrigin(float[] windowPosition) {
+        stopOrigin = windowPosition;
+    }
     private int morphCircleColor;
 
     /** The record circle at the moment of the commit (window coords {cx, cy, r}) — the stop button shrinks out of it. */
@@ -383,7 +395,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (!force && TextUtils.equals(counter, lastCounter)) return;
         lastCounter = counter;
         if (counter == null) {
-            host().setListeningHint(LocaleController.getString(R.string.SpeechToTextListening));
+            host().setListeningHint(LocaleController.getString(inlineControls
+                ? R.string.GlassgramVoiceInputHint : R.string.SpeechToTextListening));
         } else {
             host().setListeningHint(LocaleController.getString(R.string.SpeechToTextDownloadingModel), counter);
         }
@@ -450,6 +463,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private void start(boolean embedded) {
         if (state == LISTENING || state == FINISHING) return;
         this.embedded = embedded;
+        inlineControls = !embedded && host.useInlineControls();
         if (state == BUSY && ai != null) ai.cancel();
         ensureViews();
         resetEmoji();
@@ -487,15 +501,19 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         updateListeningHint(true);
         if (!embedded) animateHidden(1f);
         AndroidUtilities.cancelRunOnUIThread(handOff);
+        AndroidUtilities.cancelRunOnUIThread(exitStep2);
+        AndroidUtilities.cancelRunOnUIThread(exitStep3);
         controls.setMorphFrom(morphDot, morphColor);
         controls.setCircleMorph(morphCircle, morphCircleColor);
+        controls.setStopOrigin(stopOrigin);
+        stopOrigin = null;
         Log.d(TAG, "commit morph from circle " + (morphCircle == null ? "null" : (int) morphCircle[0] + "," + (int) morphCircle[1] + " r" + (int) morphCircle[2]));
         morphCircle = null;
         // (no list reserve: the stop island is an overlay — the chat must not move when dictation starts)
         morphDot = null;
         if (!embedded) {
             controls.setShown(true);
-            controls.setRightMode(DictationControlsView.RIGHT_STOP);
+            controls.setRightMode(inlineControls ? DictationControlsView.RIGHT_DOTS : DictationControlsView.RIGHT_STOP);
         }
         glow.resetParticles();
         setGlow(true);
@@ -504,7 +522,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (!embedded) controls.setStopIsland(true);
         final String single = DictationAsr.singleLanguage(); // one language picked: shown right away, no "Detecting…"
         overlay.setLanguage(single != null ? shownName(single) : null);
-        overlay.setSettings(true);
+        overlay.setSettings(!inlineControls);
         lastLoudTime = lastTextTime = modeSince = SystemClock.uptimeMillis();
         loudSince = 0;
         if (!embedded) AndroidUtilities.runOnUIThread(quietChecker, 300);
@@ -564,6 +582,11 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             if (state != LISTENING || controls == null) return;
             final Editable e = host.getEditText().getText();
             final boolean hasText = e != null && e.toString().trim().length() > 0;
+            if (inlineControls) {
+                controls.setRightMode(hasText ? DictationControlsView.RIGHT_SEND : DictationControlsView.RIGHT_DOTS);
+                AndroidUtilities.runOnUIThread(this, 50);
+                return;
+            }
             // ONE debounced bars ↔ plane state machine (the button animates every change and reverses from where it is):
             //  - plane only after ≥1.2 s of continuous silence (smoothed level) AND no new text for 1.2 s — recogniser
             //    restarts / late partials / finals after a pause don't count as speech, and don't flip it back either;
@@ -640,6 +663,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             AndroidUtilities.runOnUIThread(handOff, 460); // after the gradient has eased out
             // (no list reserve: the Enhance pill floats over the chat, which stays still)
             overlay.setStopMode(false);
+            if (inlineControls) overlay.setSettings(true);
             overlay.setLabel(DictationAi.ENHANCE.title(), false);
             // ■ = manual editing: cursor at the end and the keyboard up right away (the user stopped to edit)
             final EditText et = host.getEditText();
@@ -688,13 +712,13 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         level = 0;
         // the native smiley fades in while the ✕ morphs out (same moment: a cross-morph, no empty slot)
         AndroidUtilities.runOnUIThread(exitStep2, 30);
-        AndroidUtilities.runOnUIThread(exitStep3, 30 + 280);
+        AndroidUtilities.runOnUIThread(exitStep3, inlineControls ? 110 : 310);
     }
 
     private final Runnable exitStep2 = () -> {
         if (isListening()) return;
         host().setListeningHint(null);
-        animateHidden(0f, 240, CubicBezierInterpolator.EASE_OUT);
+        animateHidden(0f, inlineControls ? 180 : 240, CubicBezierInterpolator.EASE_OUT);
     };
 
     private final Runnable exitStep3 = () -> {
@@ -853,7 +877,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         // the islands reflect the border light; a passing speech wave brightens them briefly
         final float boost = pp >= 0f && pp < 1f ? (float) Math.sin(pp * Math.PI) : 0f;
         setReflectionPending = boost;
-        bubble.set(island);
+        bubble.set(fieldBounds(island));
         float sweep = -1f;
         if (busy) {
             // thinking: no linear band — soft colour light drifting inside the field, tinting the text
@@ -1482,10 +1506,18 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         selfEdit = false;
     }
 
+    private Rect fieldBounds(Rect fallback) {
+        if (inlineControls && container != null && container.getGlassgramFieldBounds(inlineFieldBounds)) {
+            inlineFieldBounds.inset(dp(7), dp(7));
+            if (!inlineFieldBounds.isEmpty()) return inlineFieldBounds;
+        }
+        return fallback;
+    }
+
     @Override
     public boolean getBubbleRectInWindow(RectF out) {
         if (container == null || container.blurredBackgroundDrawable == null) return false;
-        final Rect r = container.blurredBackgroundDrawable.getPaddedBounds();
+        final Rect r = fieldBounds(container.blurredBackgroundDrawable.getPaddedBounds());
         if (r.isEmpty()) return false;
         container.getLocationInWindow(bubbleLoc);
         out.set(r);

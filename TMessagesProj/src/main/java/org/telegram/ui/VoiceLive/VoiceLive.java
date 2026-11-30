@@ -1,4 +1,4 @@
-// [VOICE-LIVE] Settings › Voice Messages › "Show text while recording" (default ON since 11-13). While a voice recording is
+// [VOICE-LIVE] Settings › Voice Messages › "Show text while recording". While a voice recording is
 // locked, the speech is also recognised live and shown over the blurred chat, with Edit / Send to turn it into text.
 // `adb logcat -s VoiceLive Dictation` shows the tap, the recogniser sessions and the overlay's lifecycle.
 package org.telegram.ui.VoiceLive;
@@ -14,9 +14,9 @@ public final class VoiceLive {
 
     private VoiceLive() {}
 
-    /** The user's switch (default on). */
+    /** An opt-in preview of the audio transcript while recording a voice message. */
     public static boolean isEnabled() {
-        return MessagesController.getGlobalMainSettings().getBoolean(KEY, true); // user 11-13: on by default in AnimPort (the switch in Voice Messages turns it off)
+        return MessagesController.getGlobalMainSettings().getBoolean(KEY, false);
     }
 
     /** [VOICE-FIELD] user 11-13: a second look, kept beside the first — the text grows in a glass field above the recording

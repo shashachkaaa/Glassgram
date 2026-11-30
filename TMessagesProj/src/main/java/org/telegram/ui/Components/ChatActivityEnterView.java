@@ -1219,6 +1219,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             playing = false;
             drawable.stop();
             vtMode = false; // [VOICE-TRASH]
+            cancelBinTint = null;
+            if (vtBin != null) vtBin.setColorFilter(null);
             vtOpen = vtClose = vtSwap = 0f;
             invalidate();
         }
@@ -1230,6 +1232,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         private boolean vtMode;
         private long vtStartMs;
         private float vtR0, vtOpen, vtClose, vtSwap;
+        private android.graphics.ColorFilter cancelBinTint;
         private static final float VT_MORPH_MS = 240f;
         private RLottieDrawable vtBin;
         private final float[] vtOut = new float[3];
@@ -1268,12 +1271,20 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         void startTrashMorph() {
+            startTrashMorph(0L);
+        }
+
+        void startTrashMorph(long delayMs) {
             final long now = android.os.SystemClock.uptimeMillis();
             final float pulse = playing || enterAnimation ? 1f : (externalFrameClock ? alpha : dotPulse(now - (pulseStartMs < 0 ? now : pulseStartMs)));
             vtR0 = dp(5) * lerp(0.85f, 1f, pulse);
             vtMode = true;
             // [DICT-VOICE] the bin is already there (no red dot to shrink into it): straight to the lid
-            vtStartMs = dictBin ? now - (long) VT_MORPH_MS : now;
+            vtStartMs = dictBin ? now - (long) VT_MORPH_MS : now + delayMs;
+            if (delayMs > 0) {
+                cancelBinTint = new PorterDuffColorFilter(recordingIndicatorColor(), PorterDuff.Mode.SRC_IN);
+                vtBin().setColorFilter(cancelBinTint);
+            }
             vtOpen = vtClose = vtSwap = 0f;
             playing = false;
             drawable.stop();
@@ -1304,8 +1315,13 @@ public class ChatActivityEnterView extends FrameLayout implements
             return getMeasuredHeight() / 2f - dp(3);
         }
 
+        private int recordingIndicatorColor() {
+            final int themed = getThemedColor(Theme.key_chat_recordedVoiceDot);
+            return Color.red(themed) > Color.green(themed) + 36 ? themed : 0xFFF04460;
+        }
+
         private void drawTrash(Canvas canvas) {
-            final float t = Math.min(1f, (android.os.SystemClock.uptimeMillis() - vtStartMs) / VT_MORPH_MS);
+            final float t = Math.max(0f, Math.min(1f, (SystemClock.uptimeMillis() - vtStartMs) / VT_MORPH_MS));
             vtBinOut(vtSwap, vtOut);
             final float cx = getMeasuredWidth() / 2f, cy = getMeasuredHeight() / 2f;
             final RLottieDrawable bin = vtBin();
@@ -1321,7 +1337,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             final float dotA = 1f - vtSmooth(0.25f, 0.85f, t);
             final float e = CubicBezierInterpolator.EASE_OUT.getInterpolation(t);
             if (dotA > 0f) {
-                redDotPaint.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_chat_recordedVoiceDot), getThemedColor(Theme.key_chat_messagePanelVoiceDelete), drain));
+                redDotPaint.setColor(cancelBinTint != null ? recordingIndicatorColor()
+                    : ColorUtils.blendARGB(getThemedColor(Theme.key_chat_recordedVoiceDot), getThemedColor(Theme.key_chat_messagePanelVoiceDelete), drain));
                 redDotPaint.setAlpha((int) (255 * dotA * vtOut[0]));
                 canvas.drawCircle(cx, cy + dp(2) * e, lerp(vtR0, dp(1.5f), e), redDotPaint);
             }
@@ -1417,6 +1434,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (playing) {
                     // [DICTATION] the dot drains to the bin grey as it shrinks (no red over the grey bin)
                     redDotPaint.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_chat_recordedVoiceDot), getThemedColor(Theme.key_chat_messagePanelVoiceDelete), Math.min(1f, binK * 2.5f)));
+                }
+                if (glassgramVoiceMotion && !playing) {
+                    redDotPaint.setColor(recordingIndicatorColor());
                 }
                 dotGlowPaint.setColor(redDotPaint.getColor());
                 dotGlowPaint.setAlpha((int) (255 * 0.16f * pulse * dotK));
@@ -4512,7 +4532,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     return true;
                 } else if (motionEvent.getAction() == MotionEvent.ACTION_UP || motionEvent.getAction() == MotionEvent.ACTION_CANCEL) {
                     // [DICTATION] released on the "→A" target → the recording turns into dictation
-                    final boolean dictRelease = motionEvent.getAction() == MotionEvent.ACTION_UP && dictHover && recordingAudioVideo;
+                    final boolean dictRelease = motionEvent.getAction() == MotionEvent.ACTION_UP
+                        && dictHover && recordingAudioVideo && dictationSlideAvailable();
                     dictAiming = dictHover = false;
                     dictAim = 0;
                     if (dictRelease) {
@@ -8763,10 +8784,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             && !(hasRecordVideo && isInVideoMode()) && sendVoiceEnabled;
     }
 
-    /** [VOICE-FIELD] user 11-13: with the field look on, the text already appears while recording — no 45° "→A" slide to
-     *  dictation (neither its hint nor the gesture); the lock's ^ stays */
     private boolean dictationSlideAvailable() {
-        return dictationTargetAvailable() && !dictHoldMode && !(org.telegram.ui.VoiceLive.VoiceLive.isAvailable() && org.telegram.ui.VoiceLive.VoiceLive.isFieldMode());
+        return dictationTargetAvailable() && !dictHoldMode;
     }
 
     /** Tracks the finger vector from the press point; true while it aims up-left (≈25–65°) at the "→A" target. */
@@ -8791,6 +8810,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         final float threshold = dp(64);
         final float along = (ddx + ddy) * (float) Math.sqrt(0.5);
         dictAim = dictAiming ? Utilities.clamp(along / threshold, 1f, 0f) : 0f;
+        dictHover = dictAiming && dictAim >= .88f;
         if (controlsView != null) controlsView.invalidate();
         if (dictAiming && along >= threshold && recordingAudioVideo) {
             commitDictationGesture();
@@ -8813,10 +8833,15 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void startDictationFromRecording(boolean haptic) {
-        if (!dictationSlideAvailable()) return; // no speech recognition service on this device / [VOICE-FIELD] the field look
+        if (!dictationSlideAvailable()) return;
         dictAiming = dictHover = false;
         dictAim = 0;
-        float[] dot = null, circle = null;
+        float[] dot = null, circle = null, target = null;
+        if (glassgramSplit() && controlsView != null && !controlsView.dictTargetRect.isEmpty()) {
+            final int[] location = new int[2];
+            controlsView.getLocationInWindow(location);
+            target = new float[]{location[0] + controlsView.dictPillCx, location[1] + controlsView.dictPillCy};
+        }
         if (recordCircle != null && recordCircle.isShown() && recordCircle.drawingCircleRadius > dp(4)) {
             // the live record circle → the dictation stop button shrinks out of it (one continuous morph)
             final int[] a = new int[2];
@@ -8840,14 +8865,17 @@ public class ChatActivityEnterView extends FrameLayout implements
                 dictCancelling = false;
             }
         }
-        ensureDictation().setMorphFrom(dot, getThemedColor(Theme.key_chat_recordedVoiceDot));
-        ensureDictation().setMorphCircle(circle, getThemedColor(Theme.key_chat_messagePanelVoiceBackground));
+        final org.telegram.ui.Dictation.DictationController controller = ensureDictation();
+        controller.setMorphFrom(dot, glassgramSplit() && recordDot != null
+            ? recordDot.recordingIndicatorColor() : getThemedColor(Theme.key_chat_recordedVoiceDot));
+        controller.setMorphCircle(circle, getThemedColor(Theme.key_chat_messagePanelVoiceBackground));
+        controller.setStopOrigin(target);
         if (haptic) {
             try {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignore) {}
         }
-        ensureDictation().start();
+        controller.start();
     }
 
     // ---------------------------------------------------------------- [AI-ALWAYS] "Always use in this chat"
@@ -9922,7 +9950,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (dictation == null) {
             dictation = new org.telegram.ui.Dictation.DictationController(getContext(), new org.telegram.ui.Dictation.DictationController.Host() {
                 @Override public android.widget.EditText getEditText() { return messageEditText; }
-                @Override public View getCancelAnchor() { return emojiButton; }
+                @Override public View getCancelAnchor() { return glassgramSplit() ? attachButton : emojiButton; }
+                @Override public boolean useInlineControls() { return glassgramSplit(); }
                 @Override public View getRightAnchor() { return audioVideoButtonContainer; }
                 @Override public View getChatList() { return parentFragment != null ? parentFragment.getChatListView() : null; }
                 @Override public boolean getSendRestInWindow(float[] out) {
@@ -9939,6 +9968,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (attachLayout != null) attachLayout.invalidate();
                     if (attachButton != null) attachButton.invalidate();
                     sendButtonContainer.setAlpha(sendButtonContainerBaseAlpha * (1f - t));
+                    invalidate();
                 }
                 @Override public View getEmojiButton() { return emojiButton; }
                 @Override public void openAiEditor(CharSequence text, Utilities.Callback<CharSequence> onUse) {
@@ -12966,11 +12996,15 @@ public class ChatActivityEnterView extends FrameLayout implements
                     ObjectAnimator.ofFloat(emojiButton, EMOJI_BUTTON_ALPHA, 0),
                     ObjectAnimator.ofFloat(recordDot, View.SCALE_Y, 1),
                     ObjectAnimator.ofFloat(recordDot, View.SCALE_X, 1),
-                    ObjectAnimator.ofFloat(recordTimerView, View.TRANSLATION_X, 0),
-                    ObjectAnimator.ofFloat(recordTimerView, View.ALPHA, 1)
+                    ObjectAnimator.ofFloat(recordTimerView, View.TRANSLATION_X, 0)
             );
             iconChanges.playTogether(ObjectAnimator.ofFloat(slideText, View.TRANSLATION_X, 0));
-            iconChanges.playTogether(ObjectAnimator.ofFloat(slideText, View.ALPHA, 1));
+            if (!glassgramVoiceMotion) {
+                iconChanges.playTogether(
+                    ObjectAnimator.ofFloat(recordTimerView, View.ALPHA, 1),
+                    ObjectAnimator.ofFloat(slideText, View.ALPHA, 1)
+                );
+            }
             if (controlsView != null) {
                 iconChanges.playTogether(ObjectAnimator.ofFloat(controlsView, View.ALPHA, 1));
             }
@@ -12986,10 +13020,12 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             AnimatorSet viewTransition = new AnimatorSet();
-            viewTransition.playTogether(
-                    ObjectAnimator.ofFloat(messageEditText, View.ALPHA, dictHold() ? 1 : 0), // [DICT-VOICE] the text is dictated into it
-                    ObjectAnimator.ofFloat(recordedAudioPanel, View.ALPHA, 1f)
-            );
+            viewTransition.playTogether(ObjectAnimator.ofFloat(recordedAudioPanel, View.ALPHA, 1f));
+            if (glassgramVoiceMotion) {
+                runningAnimationAudio.playTogether(ObjectAnimator.ofFloat(messageEditText, View.ALPHA, 0f).setDuration(95));
+            } else {
+                viewTransition.playTogether(ObjectAnimator.ofFloat(messageEditText, View.ALPHA, dictHold() ? 1 : 0));
+            }
             if (!dictHold()) {
                 // [DICT-VOICE] dictating, the field stays seen: its left is left to dictHideSenderSelect (animating it here too,
                 // both wrote it at once — the text slid past its place and jumped back)
@@ -13034,6 +13070,18 @@ public class ChatActivityEnterView extends FrameLayout implements
                 sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
             }
 
+            if (glassgramVoiceMotion) {
+                recordTimerView.setAlpha(0);
+                slideText.setAlpha(0);
+                final AnimatorSet showRecordingLabels = new AnimatorSet();
+                showRecordingLabels.playTogether(
+                    ObjectAnimator.ofFloat(recordTimerView, View.ALPHA, 1f),
+                    ObjectAnimator.ofFloat(slideText, View.ALPHA, 1f)
+                );
+                showRecordingLabels.setStartDelay(100);
+                showRecordingLabels.setDuration(120);
+                runningAnimationAudio.playTogether(showRecordingLabels);
+            }
             runningAnimationAudio.playTogether(
                     iconChanges.setDuration(glassgramVoiceMotion ? 185 : 150),
                     viewTransition.setDuration(150),
@@ -13124,9 +13172,8 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             runningAnimationAudio = new AnimatorSet();
             //EXIT TRANSITION
-            if (animated && glassgramVoiceMotion && !dictCancelling && !dictExit
-                    && (recordState == RECORD_STATE_CANCEL || recordState == RECORD_STATE_CANCEL_BY_GESTURE)) {
-                animateGlassgramVoiceCancel();
+            if (animated && glassgramVoiceMotion && (recordState == RECORD_STATE_CANCEL || recordState == RECORD_STATE_CANCEL_BY_GESTURE)) {
+                animateGlassgramVoiceCancel(dictExit && dictCancelling);
             } else if (shouldShowFastTransition || recordState == RECORD_STATE_CANCEL_BY_TIME) {
                 if (audioVideoSendButton != null) {
                     audioVideoSendButton.setVisibility(View.VISIBLE);
@@ -13817,11 +13864,17 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (dictHoldMode) updateFieldRight(lastAttachVisible); // [DICT-VOICE] the circle's margin comes / goes with its UI
     }
 
-    private void animateGlassgramVoiceCancel() {
+    private void animateGlassgramVoiceCancel(boolean toDictation) {
         recordIsCanceled = true;
-        glassgramVoiceCancel = true;
+        glassgramVoiceCancel = !toDictation;
         glassgramVoiceCancelProgress = 0f;
-        recordCircle.captureCancelStart();
+        if (toDictation) {
+            // Dictation controls already have the outgoing circle and dot's positions.
+            recordDot.setAlpha(0f);
+            recordCircle.setVisibility(INVISIBLE);
+        } else {
+            recordCircle.captureCancelStart();
+        }
         isRecordingStateChanged();
 
         final ValueAnimator circleOut = ValueAnimator.ofFloat(0f, 1f);
@@ -13840,21 +13893,24 @@ public class ChatActivityEnterView extends FrameLayout implements
             ObjectAnimator.ofFloat(slideText, View.ALPHA, 0f),
             ObjectAnimator.ofFloat(controlsView, View.ALPHA, 0f)
         );
-        recordingTextOut.setDuration(130);
+        recordingTextOut.setDuration(toDictation ? 90 : 125);
         controlsView.hideHintView();
 
         recordDot.setScaleX(1f);
         recordDot.setScaleY(1f);
-        recordDot.startTrashMorph();
-        float dotTravel = 0f;
-        if (dictLayoutCenterInWindow(recordDot, dictDotC) && dictLayoutCenterInWindow(attachButton, dictEmojiC)) {
-            dotTravel = dictEmojiC[0] - dictDotC[0];
+        if (!toDictation) {
+            recordDot.startTrashMorph(165);
+            float dotTravel = 0f;
+            if (dictLayoutCenterInWindow(recordDot, dictDotC) && dictLayoutCenterInWindow(attachButton, dictEmojiC)) {
+                dotTravel = dictEmojiC[0] - dictDotC[0];
+            }
+            final ObjectAnimator moveDot = ObjectAnimator.ofFloat(recordDot, View.TRANSLATION_X, dotTravel);
+            moveDot.setDuration(190);
+            final ObjectAnimator fadeBin = ObjectAnimator.ofFloat(recordDot, View.ALPHA, 0f);
+            fadeBin.setStartDelay(585);
+            fadeBin.setDuration(125);
+            runningAnimationAudio.playTogether(circleOut, moveDot, fadeBin);
         }
-        final ObjectAnimator moveDot = ObjectAnimator.ofFloat(recordDot, View.TRANSLATION_X, dotTravel);
-        moveDot.setDuration(190);
-        final ObjectAnimator fadeBin = ObjectAnimator.ofFloat(recordDot, View.ALPHA, 0f);
-        fadeBin.setStartDelay(200);
-        fadeBin.setDuration(110);
 
         audioVideoSendButton.setVisibility(VISIBLE);
         audioVideoSendButton.setState(ChatActivityEnterViewAnimatedIconView.State.VOICE, true);
@@ -13872,7 +13928,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         restoreMic.setStartDelay(45);
         restoreMic.setDuration(185);
         final ObjectAnimator restoreAttach = ObjectAnimator.ofFloat(attachButton, View.ALPHA, 1f);
-        restoreAttach.setStartDelay(200);
+        restoreAttach.setStartDelay(toDictation ? 0 : 585);
         restoreAttach.setDuration(125);
 
         messageTextTranslationX = 0f;
@@ -13898,10 +13954,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 ObjectAnimator.ofFloat(botCommandsMenuButton, View.SCALE_Y, 1f)
             );
         }
-        restoreComposer.setStartDelay(55);
-        restoreComposer.setDuration(200);
+        restoreComposer.setStartDelay(toDictation ? 90 : 125);
+        restoreComposer.setDuration(165);
         runningAnimationAudio.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-        runningAnimationAudio.playTogether(circleOut, recordingTextOut, moveDot, fadeBin, restoreMic, restoreAttach, restoreComposer);
+        runningAnimationAudio.playTogether(recordingTextOut, restoreMic, restoreAttach, restoreComposer);
     }
 
     private void cancelRecordInterfaceInternal() {
@@ -19374,16 +19430,18 @@ public class ChatActivityEnterView extends FrameLayout implements
             glassgramSendInsideAnimated = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
             glassgramSendInsideAnimated.set(glassgramSendInside(), true);
         }
-        final float inside = glassgramSendInsideAnimated.set(glassgramSendInside());
+        final float sendInside = glassgramSendInsideAnimated.set(glassgramSendInside());
+        final float dictationInside = dictation != null && dictation.usesInlineControls() ? dictationButtonsHidden : 0f;
+        final float inside = Math.max(sendInside, dictationInside);
         final float fieldEnd = base + messageEditTextContainer.getMeasuredWidth();
         out[5] = AndroidUtilities.lerp(fieldEnd, getMeasuredWidth(), inside);
         // As on iOS, the voice button's circle slides out past the screen's edge, whole, as the
         // field grows over its place (the send button shows inside the field's end), and slides
         // back in as the field shrinks; it keeps clear of the field's end all the way
         final float sendLeft = getMeasuredWidth() - dp(DEFAULT_HEIGHT);
-        glassgramVoiceSlide = inside * glassgramVoiceSlideDistance();
-        out[6] = sendLeft + glassgramVoiceSlide;
-        out[7] = out[6] + dp(DEFAULT_HEIGHT);
+        glassgramVoiceSlide = sendInside * glassgramVoiceSlideDistance();
+        out[6] = sendLeft + glassgramVoiceSlide + dp(DEFAULT_HEIGHT) * dictationInside;
+        out[7] = sendLeft + glassgramVoiceSlide + dp(DEFAULT_HEIGHT);
         if (inside >= 1f) {
             out[6] = out[7] = -1;
         }

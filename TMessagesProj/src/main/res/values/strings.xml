@@ -12823,4 +12823,5 @@
     <string name="SpeechToTextLiveCaptions">Live Captions</string>
     <string name="SpeechToTextLiveCaptionsOn">Enabled</string>
     <string name="SpeechToTextLiveCaptionsOff">Disabled</string>
+    <string name="GlassgramVoiceInputHint">Voice input…</string>
 </resources>

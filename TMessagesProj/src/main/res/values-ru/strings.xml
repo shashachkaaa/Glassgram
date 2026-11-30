@@ -1152,4 +1152,5 @@
     <string name="GlassgramLocalDialogOpenFile">Открыть</string>
     <string name="GlassgramLocalDialogEarlier">Показать более ранние сообщения</string>
     <string name="GlassgramLocalDialogUnavailable">Файл не был сохранён или уже удалён из локального хранилища.</string>
+    <string name="GlassgramVoiceInputHint">Голосовой ввод…</string>
 </resources>

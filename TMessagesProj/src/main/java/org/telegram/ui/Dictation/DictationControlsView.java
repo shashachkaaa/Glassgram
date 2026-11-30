@@ -161,8 +161,17 @@ public class DictationControlsView extends View {
     private final float[] rest = new float[5];
 
     // commit morph: the big record circle shrinks into this button (centre / radius / colour in this view's coords)
-    private boolean circleMorph;
+    private boolean circleMorph, inlineControls;
     private float cmX, cmY, cmR;
+    private float[] stopOrigin;
+
+    public void setInlineControls(boolean inline) {
+        inlineControls = inline;
+    }
+
+    public void setStopOrigin(float[] windowPosition) {
+        stopOrigin = windowPosition;
+    }
     private int cmColor;
     private long cmStart, cancelStart;
     private static final long CM_DURATION = 340;
@@ -517,9 +526,9 @@ public class DictationControlsView extends View {
             exitT.force(0);
             cancelStart = 0;
             shownT.force(circleMorph ? 1 : 0);
-            rightMode = RIGHT_STOP;
-            stopT.force(1);
-            dotsT.force(0);
+            rightMode = inlineControls ? RIGHT_DOTS : RIGHT_STOP;
+            stopT.force(inlineControls ? 0 : 1);
+            dotsT.force(inlineControls ? 1 : 0);
             sendT.force(0);
         }
         invalidate();
@@ -667,7 +676,7 @@ public class DictationControlsView extends View {
         }
 
         // the ■ island is drawn BEHIND the button (it folds back into it — on top it darkened the button for ~5 frames)
-        drawStopIsland(canvas, t);
+        if (!inlineControls) drawStopIsland(canvas, t);
 
         // the round button: stop (+ level ring) → dots → send. It sits EXACTLY on the native send circle (bottom-right of
         // the mic/send slot, 3 dp inset — fully inside the field's right end, on the last line), so the hand-off is exact
@@ -698,8 +707,8 @@ public class DictationControlsView extends View {
             // commit morph: one continuous shrink of the record circle into this button, eased, ~280 ms
             // ease-out: it starts shrinking at once and settles softly (an in-out curve hid the motion in ~80 ms mid-way)
             // sine in-out: the shrink is spread evenly over the whole ~340 ms (an ease-out did half of it in 60 ms)
-            final float cmLin = Math.max(0f, Math.min(1f, (paceMs - cmStart) / (float) CM_DURATION));
-            final float cm = circleMorph ? (float) (0.5 - 0.5 * Math.cos(Math.PI * cmLin)) : 1f;
+            final float cmLin = Math.max(0f, Math.min(1f, (paceMs - cmStart) / (inlineControls ? 240f : CM_DURATION)));
+            final float cm = !circleMorph ? 1f : inlineControls ? easeOut3(cmLin) : (float) (0.5 - 0.5 * Math.cos(Math.PI * cmLin));
             lastBtnX = cx; // the button's resting place (the stop island flies to above it)
             lastBtnY = cy;
             if (cm < 1f) {
@@ -735,7 +744,7 @@ public class DictationControlsView extends View {
             // the glow's palette on the button (Day sea-glass, Night blue-violet); eases back to the plain send blue as the
             // arrow takes over, so the hand-off to the native send button stays invisible
             final float gA = alpha * cm * (bo >= 0f ? 1f - bo : exiting ? 1f - exitF : 1f - gradOutT.set(rightMode == RIGHT_SEND && handOffGradient));
-            if (gA > 0.01f && gradA != 0) {
+            if (!inlineControls && gA > 0.01f && gradA != 0) {
                 drawGem(canvas, cx, cy, r, gA, now);
             }
             // mic glyph of the record circle cross-morphs into the bars during the first half of the shrink
@@ -838,7 +847,31 @@ public class DictationControlsView extends View {
                 canvas.restore();
             }
         }
+        if (inlineControls) drawInlineStop(canvas, t);
         invalidate(); // live level / breathing
+    }
+
+    private void drawInlineStop(Canvas canvas, float shown) {
+        final float progress = stopIslandT.set(stopIsland);
+        if (progress <= 0.005f || lastBtnX == 0f) {
+            stopRect.setEmpty();
+            return;
+        }
+        final float endX = lastBtnX - dp(42), endY = lastBtnY;
+        float x = endX, y = endY;
+        if (stopIsland && stopOrigin != null && progress < 1f) {
+            getLocationInWindow(myLoc);
+            x = lerp(stopOrigin[0] - myLoc[0], endX, progress);
+            y = lerp(stopOrigin[1] - myLoc[1], endY, progress);
+        }
+        stopRect.set(x - dp(18), y - dp(20), x + dp(18), y + dp(20));
+        final float half = dpf2(5f) * lerp(.65f, 1f, progress);
+        final int color = iconPaint.getColor();
+        whitePaint.setColor(color);
+        whitePaint.setAlpha(Math.round(255 * shown * progress * (pressed == 1 ? .65f : 1f)));
+        tmp.set(x - half, y - half, x + half, y + half);
+        canvas.drawRoundRect(tmp, dpf2(2), dpf2(2), whitePaint);
+        whitePaint.setColor(0xFFFFFFFF);
     }
 
     private float lastBtnX, lastBtnY;
