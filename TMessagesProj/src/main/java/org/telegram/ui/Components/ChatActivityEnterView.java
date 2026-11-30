@@ -2823,6 +2823,11 @@ public class ChatActivityEnterView extends FrameLayout implements
     float idleProgress;
     private float transformToSeekbar;
     private float progressToSeekbarStep1, progressToSeekbarStep2;
+    private boolean glassgramVoiceMotion;
+    private boolean glassgramVoiceCancel;
+    private boolean glassgramVoiceSending;
+    private float glassgramVoiceCancelProgress;
+    private AnimatorSet recordLockAnimator;
     private float slideToCancelLockProgress;
     private boolean canceledByGesture;
     private boolean sendButtonVisible;
@@ -2838,6 +2843,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         exitTransition = value;
         if (recordCircle != null) {
             recordCircle.invalidate();
+        }
+        if (glassgramVoiceSending) {
+            invalidate();
         }
     }
 
@@ -2874,6 +2882,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     @Keep
     public void setSnapAnimationProgress(float value) {
         snapAnimationProgress = value;
+        if (recordCircle != null) {
+            recordCircle.invalidate();
+        }
         invalidate();
     }
 
@@ -2898,6 +2909,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         private float circleRadius = dpf2(41);
         private float circleRadiusAmplitude = dp(30);
+        private float cancelStartX, cancelStartY, cancelStartRadius;
         RectF rectF = new RectF();
 
         boolean incIdle;
@@ -2980,6 +2992,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         public void setScale(float value) {
             scale = value;
             invalidate();
+            if (glassgramVoiceMotion && recordInterfaceState == 1) {
+                ChatActivityEnterView.this.invalidate();
+            }
         }
 
         public float getControlsScale() {
@@ -3023,6 +3038,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             exitTransition = 0;
             iconScale = 1f;
             scale = 0f;
+            lastUpdateTime = SystemClock.uptimeMillis();
             tooltipAlpha = 0f;
             showTooltip = false;
             progressToSendButton = 0f;
@@ -3068,14 +3084,43 @@ public class ChatActivityEnterView extends FrameLayout implements
             slideDelta = (int) (-distance * (1f - slideToCancelProgress));
         }
 
+        private void captureCancelStart() {
+            cancelStartX = drawingCx;
+            cancelStartY = drawingCy;
+            cancelStartRadius = drawingCircleRadius;
+        }
+
+        private void drawCancelCircle(Canvas canvas) {
+            final float progress = glassgramVoiceCancelProgress;
+            if (cancelStartRadius <= 0f || progress >= 1f) {
+                return;
+            }
+            final float x = cancelStartX - dp(12) * progress;
+            final float radius = lerp(cancelStartRadius, cancelStartRadius * .35f, progress);
+            paint.setColor(getThemedColor(Theme.key_chat_messagePanelVoiceBackground));
+            paint.setAlpha(Math.round(paintAlpha * (1f - progress)));
+            canvas.drawCircle(x, cancelStartY, radius, paint);
+            checkDrawables();
+            final Drawable icon = isSendButtonVisible() ? sendDrawable : micDrawable;
+            final int size = Math.round(dp(12) * lerp(1f, .6f, progress));
+            icon.setBounds(Math.round(x) - size, Math.round(cancelStartY) - size,
+                Math.round(x) + size, Math.round(cancelStartY) + size);
+            icon.setAlpha(Math.round(255 * (1f - progress)));
+            icon.draw(canvas);
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
             if (skipDraw) {
                 return;
             }
+            if (glassgramVoiceCancel) {
+                drawCancelCircle(canvas);
+                return;
+            }
             if (vtDustMode) { // [VOICE-TRASH]
                 drawRecordCancelDust(canvas, this);
-                lastUpdateTime = System.currentTimeMillis();
+                lastUpdateTime = SystemClock.uptimeMillis();
                 return;
             }
             float multilinTooltipOffset = 0;
@@ -3104,7 +3149,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             } else {
                 sc = 0.9f + (scale - 0.75f) / 0.25f * 0.1f;
             }
-            long dt = System.currentTimeMillis() - lastUpdateTime;
+            final long now = SystemClock.uptimeMillis();
+            final long dt = Math.min(50L, now - lastUpdateTime);
             if (animateToAmplitude != amplitude) {
                 amplitude += animateAmplitudeDiff * dt;
                 if (animateAmplitudeDiff > 0) {
@@ -3125,7 +3171,16 @@ public class ChatActivityEnterView extends FrameLayout implements
             } else {
                 slideToCancelScale = (0.7f + slideToCancelProgress * 0.3f);
             }
-            float radius = (circleRadius + circleRadiusAmplitude * amplitude) * sc * slideToCancelScale;
+            final boolean compactVoiceMotion = glassgramVoiceMotion && !dictHold();
+            float radius;
+            if (compactVoiceMotion) {
+                final float open = Math.min(1.08f, CubicBezierInterpolator.EASE_OUT_BACK.getInterpolation(scale));
+                final float heldRadius = lerp(dp(DEFAULT_HEIGHT) / 2f, circleRadius, open);
+                final float dragRadius = lerp(dp(13), heldRadius, slideToCancelProgress);
+                radius = dragRadius + dp(5) * amplitude * scale * slideToCancelProgress;
+            } else {
+                radius = (circleRadius + circleRadiusAmplitude * amplitude) * sc * slideToCancelScale;
+            }
 
             final float dropBaseRadius = radius; // [DICTATION] drop effect starts from the live circle
             progressToSeekbarStep3 = 0f;
@@ -3156,6 +3211,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 exitProgress2 = 1f;
                 circleAlpha = 0f;
                 radius = 0;
+            } else if (exitTransition != 0 && glassgramVoiceSending && !messageTransitionIsRunning) {
+                exitProgress2 = exitTransition;
+                radius = lerp(radius, dp(DEFAULT_HEIGHT) / 2f, exitTransition);
+                circleAlpha = 1f - exitTransition;
             } else if (exitTransition != 0) {
                 float step1Time = 0.6f;
                 float step2Time = 0.4f;
@@ -3200,6 +3259,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                         progressToSendButton = 1f;
                     }
                     replaceDrawable = isInVideoMode() ? cameraDrawable : micDrawable;
+                    if (progressToSendButton < 1f) {
+                        invalidate();
+                    }
                 }
                 drawable = sendDrawable;
                 sendRect.set(cx - drawable.getIntrinsicWidth() / 2, cy - drawable.getIntrinsicHeight() / 2, cx + drawable.getIntrinsicWidth() / 2, cy + drawable.getIntrinsicHeight() / 2);
@@ -3226,7 +3288,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             }
 
-            if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
+            if (!compactVoiceMotion && LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
                 tinyWaveDrawable.minRadius = dp(47);
                 tinyWaveDrawable.maxRadius = dp(47) + dp(15) * BlobDrawable.FORM_SMALL_MAX;
 
@@ -3241,13 +3303,13 @@ public class ChatActivityEnterView extends FrameLayout implements
 //                bigWaveDrawable.tick(radius);
 //                tinyWaveDrawable.tick(radius);
             }
-            lastUpdateTime = System.currentTimeMillis();
+            lastUpdateTime = now;
             float slideToCancelProgress1 = slideToCancelProgress > 0.7f ? 1f : slideToCancelProgress / 0.7f;
 
             // [DICTATION] on the dictation hand-off the waves shrink away with the circle instead of vanishing in a frame
             final float dictWaveK = (dictExit && exitTransition > 0 ? 1f - CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.min(1f, exitTransition)) : 1f)
                 * (dictHold() ? 1f - dictPausedT : 1f); // [DICT-VOICE] ⏸: nothing listens, the waves shrink away
-            if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && progressToSeekbarStep2 != 1 && (exitProgress2 < 0.4f || dictExit && dictWaveK > 0.01f) && slideToCancelProgress1 > 0 && !canceledByGesture) {
+            if (!compactVoiceMotion && LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && progressToSeekbarStep2 != 1 && (exitProgress2 < 0.4f || dictExit && dictWaveK > 0.01f) && slideToCancelProgress1 > 0 && !canceledByGesture) {
                 if (showWaves && wavesEnterAnimation != 1f) {
                     wavesEnterAnimation += 0.04f;
                     if (wavesEnterAnimation > 1f) {
@@ -3272,7 +3334,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             }
 
-            if (canceledByGesture && slideToCancelProgress < 1f) {
+            if (canceledByGesture && slideToCancelProgress < 1f && !compactVoiceMotion) {
                 radius = Math.max(radius, dp(19));
             }
 
@@ -3333,6 +3395,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                         canvas.save();
                         float a = (1f - exitProgress2);
                         canvas.translate(slideDelta, 0);
+                        if (compactVoiceMotion && transformToSeekbar == 0 && exitTransition == 0) {
+                            final float glyphScale = lerp(.65f, 1f, slideToCancelProgress);
+                            canvas.scale(glyphScale, glyphScale, cx, cy);
+                        }
                         sendIconBigK = clamp01((radius - dp(19)) / Math.max(1f, circleRadius - dp(19))); // [DICTATION] +10 % plane while big
                         int iconAlpha = (int) ((1f - progressToSeekbarStep2) * a * 255);
                         if (transformToSeekbar != 0 && drawable == sendDrawable && newVoiceActive && getSendRestInWindow(restTmp)) {
@@ -3368,6 +3434,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                 float a = (canceledByGesture ? (1f - slideToCancelProgress) : 1);
                 canvas.save();
                 canvas.translate(slideDelta, 0);
+                if (compactVoiceMotion) {
+                    final float glyphScale = lerp(.8f, 1f, Math.min(1f, scale))
+                        * lerp(.65f, 1f, slideToCancelProgress);
+                    canvas.scale(glyphScale, glyphScale, cx, cy);
+                }
                 sendIconBigK = clamp01((radius - dp(19)) / Math.max(1f, circleRadius - dp(19)));
                 drawIconInternal(canvas, drawable, replaceDrawable, progressToSendButton, (int) (255 * a));
                 canvas.restore();
@@ -3636,15 +3707,19 @@ public class ChatActivityEnterView extends FrameLayout implements
                     drawable.draw(canvas);
                 }
             } else {
+                final float iconProgress = glassgramVoiceMotion
+                    ? CubicBezierInterpolator.EASE_OUT.getInterpolation(progressToSendButton) : progressToSendButton;
+                final float incomingScale = glassgramVoiceMotion ? lerp(.72f, 1f, iconProgress) : iconProgress;
+                final float outgoingScale = glassgramVoiceMotion ? lerp(1f, .72f, iconProgress) : 1f - iconProgress;
                 canvas.save();
-                canvas.scale(progressToSendButton, progressToSendButton, drawable.getBounds().centerX(), drawable.getBounds().centerY());
-                drawable.setAlpha((int) (alpha * progressToSendButton));
+                canvas.scale(incomingScale, incomingScale, drawable.getBounds().centerX(), drawable.getBounds().centerY());
+                drawable.setAlpha((int) (alpha * iconProgress));
                 drawable.draw(canvas);
                 canvas.restore();
 
                 canvas.save();
-                canvas.scale(1f - progressToSendButton, 1f - progressToSendButton, drawable.getBounds().centerX(), drawable.getBounds().centerY());
-                replaceDrawable.setAlpha((int) (alpha * (1f - progressToSendButton)));
+                canvas.scale(outgoingScale, outgoingScale, drawable.getBounds().centerX(), drawable.getBounds().centerY());
+                replaceDrawable.setAlpha((int) (alpha * (1f - iconProgress)));
                 replaceDrawable.draw(canvas);
                 canvas.restore();
             }
@@ -7031,17 +7106,21 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void startLockTransition() {
+        if (recordLockAnimator != null) {
+            recordLockAnimator.cancel();
+        }
         AnimatorSet animatorSet = new AnimatorSet();
+        recordLockAnimator = animatorSet;
         try {
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignored) {}
 
         ObjectAnimator translate = ObjectAnimator.ofFloat(this, "lockAnimatedTranslation", startTranslation);
-        translate.setStartDelay(100);
-        translate.setDuration(350);
+        translate.setStartDelay(glassgramVoiceMotion ? 0 : 100);
+        translate.setDuration(glassgramVoiceMotion ? 230 : 350);
         ObjectAnimator snap = ObjectAnimator.ofFloat(this, "snapAnimationProgress", 1f);
         snap.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        snap.setDuration(250);
+        snap.setDuration(glassgramVoiceMotion ? 210 : 250);
 
         SharedConfig.removeLockRecordAudioVideoHint();
 
@@ -7050,8 +7129,17 @@ public class ChatActivityEnterView extends FrameLayout implements
                 translate,
                 ObjectAnimator.ofFloat(this, "slideToCancelProgress", 1f).setDuration(200),
                 ObjectAnimator.ofFloat(slideText, "cancelToProgress", 1f)
+                    .setDuration(glassgramVoiceMotion ? 170 : 300)
         );
 
+        animatorSet.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (recordLockAnimator == animation) {
+                    recordLockAnimator = null;
+                }
+            }
+        });
         animatorSet.start();
         voiceLiveSync(); // [VOICE-LIVE] locked: the live transcript starts now
     }
@@ -10237,6 +10325,14 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        if (recordLockAnimator != null) {
+            recordLockAnimator.cancel();
+        }
+        if (glassgramVoiceCancel && runningAnimationAudio != null) {
+            runningAnimationAudio.removeAllListeners();
+            runningAnimationAudio.cancel();
+            runningAnimationAudio = null;
+        }
         aiAlwaysCancel(false); // [AI-ALWAYS]
         if (voiceLive != null) { // [VOICE-LIVE]
             voiceLive.onDestroy();
@@ -12811,6 +12907,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 recordPannelAnimation.cancel();
             }
 
+            glassgramVoiceCancel = false;
+            glassgramVoiceSending = false;
+            glassgramVoiceMotion = glassgramSplit() && !isInVideoMode() && !dictHold();
             createRecordPanel();
             if (recordPanel != null) {
                 recordPanel.setVisibility(VISIBLE);
@@ -12826,6 +12925,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             if (recordDot != null) {
                 recordDot.resetAlpha();
+                recordDot.setTranslationX(0f);
+                recordDot.setAlpha(1f);
                 recordDot.prepareTrash(); // [VOICE-TRASH] the outline bin's first frame is decoded before any cancel
 
                 recordDot.setScaleX(0);
@@ -12839,10 +12940,10 @@ public class ChatActivityEnterView extends FrameLayout implements
             recordTimerView.setVisibility(dictHold() ? INVISIBLE : VISIBLE);
             if (slideText != null) slideText.setVisibility(dictHold() ? INVISIBLE : VISIBLE);
             if (recordDot != null) recordDot.setDictBin(dictHold());
-            recordTimerView.setTranslationX(dp(20));
+            recordTimerView.setTranslationX(dp(glassgramVoiceMotion ? 8 : 20));
             recordTimerView.setAlpha(0);
             if (lastRecordState != RECORD_STATE_PREPARING) {
-                slideText.setTranslationX(dp(20));
+                slideText.setTranslationX(dp(glassgramVoiceMotion ? 32 : 20));
                 slideText.setAlpha(0);
                 slideText.setCancelToProgress(0f);
                 slideText.setSlideX(1f);
@@ -12934,9 +13035,10 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             runningAnimationAudio.playTogether(
-                    iconChanges.setDuration(150),
+                    iconChanges.setDuration(glassgramVoiceMotion ? 185 : 150),
                     viewTransition.setDuration(150),
-                    ObjectAnimator.ofFloat(recordCircle, recordCircleScale, 1).setDuration(300)
+                    ObjectAnimator.ofFloat(recordCircle, recordCircleScale, 1)
+                        .setDuration(glassgramVoiceMotion ? 220 : 300)
             );
             if (!fromPause) {
                 runningAnimationAudio.playTogether(ObjectAnimator.ofFloat(recordCircle, recordControlsCircleScale, 1).setDuration(300));
@@ -12971,7 +13073,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 }
             });
-            runningAnimationAudio.setInterpolator(new DecelerateInterpolator());
+            runningAnimationAudio.setInterpolator(glassgramVoiceMotion
+                ? CubicBezierInterpolator.EASE_OUT : new DecelerateInterpolator());
             runningAnimationAudio.start();
             recordTimerView.start(millisecondsRecorded);
         } else {
@@ -12998,6 +13101,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 emojiView.setEnabled(true);
             }
 
+            if (recordLockAnimator != null) {
+                recordLockAnimator.cancel();
+            }
             boolean shouldShowFastTransition = false;
             if (runningAnimationAudio != null) {
                 shouldShowFastTransition = runningAnimationAudio.isRunning();
@@ -13018,7 +13124,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             runningAnimationAudio = new AnimatorSet();
             //EXIT TRANSITION
-            if (shouldShowFastTransition || recordState == RECORD_STATE_CANCEL_BY_TIME) {
+            if (animated && glassgramVoiceMotion && !dictCancelling && !dictExit
+                    && (recordState == RECORD_STATE_CANCEL || recordState == RECORD_STATE_CANCEL_BY_GESTURE)) {
+                animateGlassgramVoiceCancel();
+            } else if (shouldShowFastTransition || recordState == RECORD_STATE_CANCEL_BY_TIME) {
                 if (audioVideoSendButton != null) {
                     audioVideoSendButton.setVisibility(View.VISIBLE);
                 }
@@ -13593,7 +13702,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 }
             } else {
-
+                glassgramVoiceSending = glassgramVoiceMotion && !dictExit && recordState == RECORD_STATE_SENDING;
                 if (audioVideoSendButton != null) {
                     audioVideoSendButton.setVisibility(View.VISIBLE);
                 }
@@ -13649,7 +13758,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
 
                 iconsAnimator.setDuration(150);
-                iconsAnimator.setStartDelay(200);
+                iconsAnimator.setStartDelay(glassgramVoiceSending ? 90 : 200);
 
                 AnimatorSet recordTimer = new AnimatorSet();
                 recordTimer.playTogether(
@@ -13661,13 +13770,13 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 recordTimer.setDuration(150);
                 Animator recordCircleAnimator = ObjectAnimator.ofFloat(this, "exitTransition", 1.0f);
-                recordCircleAnimator.setDuration(messageTransitionIsRunning ? 220 : 360);
+                recordCircleAnimator.setDuration(messageTransitionIsRunning || glassgramVoiceSending ? 220 : 360);
 
                 messageTextTranslationX = 0;
                 updateMessageTextParams();
 
                 ObjectAnimator messageEditTextAniamtor = ObjectAnimator.ofFloat(messageEditText, View.ALPHA, 1);
-                messageEditTextAniamtor.setStartDelay(emojiButtonPaddingAlpha == 1f ? 150 : 450);
+                messageEditTextAniamtor.setStartDelay(glassgramVoiceSending ? 75 : emojiButtonPaddingAlpha == 1f ? 150 : 450);
                 messageEditTextAniamtor.setDuration(200);
 
                 runningAnimationAudio.playTogether(
@@ -13708,7 +13817,109 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (dictHoldMode) updateFieldRight(lastAttachVisible); // [DICT-VOICE] the circle's margin comes / goes with its UI
     }
 
+    private void animateGlassgramVoiceCancel() {
+        recordIsCanceled = true;
+        glassgramVoiceCancel = true;
+        glassgramVoiceCancelProgress = 0f;
+        recordCircle.captureCancelStart();
+        isRecordingStateChanged();
+
+        final ValueAnimator circleOut = ValueAnimator.ofFloat(0f, 1f);
+        circleOut.setDuration(270);
+        circleOut.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        circleOut.addUpdateListener(animation -> {
+            glassgramVoiceCancelProgress = (float) animation.getAnimatedValue();
+            recordCircle.invalidate();
+            invalidate();
+        });
+
+        final AnimatorSet recordingTextOut = new AnimatorSet();
+        recordingTextOut.playTogether(
+            ObjectAnimator.ofFloat(recordTimerView, View.ALPHA, 0f),
+            ObjectAnimator.ofFloat(recordTimerView, View.TRANSLATION_X, -dp(8)),
+            ObjectAnimator.ofFloat(slideText, View.ALPHA, 0f),
+            ObjectAnimator.ofFloat(controlsView, View.ALPHA, 0f)
+        );
+        recordingTextOut.setDuration(130);
+        controlsView.hideHintView();
+
+        recordDot.setScaleX(1f);
+        recordDot.setScaleY(1f);
+        recordDot.startTrashMorph();
+        float dotTravel = 0f;
+        if (dictLayoutCenterInWindow(recordDot, dictDotC) && dictLayoutCenterInWindow(attachButton, dictEmojiC)) {
+            dotTravel = dictEmojiC[0] - dictDotC[0];
+        }
+        final ObjectAnimator moveDot = ObjectAnimator.ofFloat(recordDot, View.TRANSLATION_X, dotTravel);
+        moveDot.setDuration(190);
+        final ObjectAnimator fadeBin = ObjectAnimator.ofFloat(recordDot, View.ALPHA, 0f);
+        fadeBin.setStartDelay(200);
+        fadeBin.setDuration(110);
+
+        audioVideoSendButton.setVisibility(VISIBLE);
+        audioVideoSendButton.setState(ChatActivityEnterViewAnimatedIconView.State.VOICE, true);
+        audioVideoButtonContainer.setScaleX(.85f);
+        audioVideoButtonContainer.setScaleY(.85f);
+        attachButton.setAlpha(0f);
+        attachButton.setScaleX(1f);
+        attachButton.setScaleY(1f);
+        final AnimatorSet restoreMic = new AnimatorSet();
+        restoreMic.playTogether(
+            ObjectAnimator.ofFloat(audioVideoButtonContainer, View.ALPHA, 1f),
+            ObjectAnimator.ofFloat(audioVideoButtonContainer, View.SCALE_X, 1f),
+            ObjectAnimator.ofFloat(audioVideoButtonContainer, View.SCALE_Y, 1f)
+        );
+        restoreMic.setStartDelay(45);
+        restoreMic.setDuration(185);
+        final ObjectAnimator restoreAttach = ObjectAnimator.ofFloat(attachButton, View.ALPHA, 1f);
+        restoreAttach.setStartDelay(200);
+        restoreAttach.setDuration(125);
+
+        messageTextTranslationX = 0f;
+        updateMessageTextParams();
+        final AnimatorSet restoreComposer = new AnimatorSet();
+        restoreComposer.playTogether(
+            ObjectAnimator.ofFloat(emojiButton, EMOJI_BUTTON_SCALE, 1f),
+            ObjectAnimator.ofFloat(emojiButton, EMOJI_BUTTON_ALPHA, emojiButtonRestricted ? .5f : 1f),
+            ObjectAnimator.ofFloat(messageEditText, View.ALPHA, 1f),
+            ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_ALPHA, 1f),
+            ObjectAnimator.ofFloat(attachLayout, ATTACH_LAYOUT_TRANSLATION_X, 0f)
+        );
+        if (scheduledButton != null) {
+            restoreComposer.playTogether(
+                ObjectAnimator.ofFloat(scheduledButton, View.ALPHA, 1f),
+                animateScheduledTranslationX(0)
+            );
+        }
+        if (botCommandsMenuButton != null) {
+            restoreComposer.playTogether(
+                ObjectAnimator.ofFloat(botCommandsMenuButton, View.ALPHA, 1f),
+                ObjectAnimator.ofFloat(botCommandsMenuButton, View.SCALE_X, 1f),
+                ObjectAnimator.ofFloat(botCommandsMenuButton, View.SCALE_Y, 1f)
+            );
+        }
+        restoreComposer.setStartDelay(55);
+        restoreComposer.setDuration(200);
+        runningAnimationAudio.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        runningAnimationAudio.playTogether(circleOut, recordingTextOut, moveDot, fadeBin, restoreMic, restoreAttach, restoreComposer);
+    }
+
     private void cancelRecordInterfaceInternal() {
+        final boolean wasVoiceCancel = glassgramVoiceCancel;
+        glassgramVoiceMotion = false;
+        glassgramVoiceCancel = false;
+        glassgramVoiceSending = false;
+        if (wasVoiceCancel && runningAnimationAudio != null) {
+            runningAnimationAudio.removeAllListeners();
+            runningAnimationAudio.cancel();
+        }
+        if (recordLockAnimator != null) {
+            recordLockAnimator.cancel();
+        }
+        if (recordDot != null) {
+            recordDot.setTranslationX(0f);
+            recordDot.setAlpha(1f);
+        }
         if (recordPanel != null) {
             recordPanel.setVisibility(GONE);
         }
@@ -13755,6 +13966,8 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         recordTimeContainer = new LinearLayout(getContext());
         recordTimeContainer.setOrientation(LinearLayout.HORIZONTAL);
+        recordTimeContainer.setClipChildren(false);
+        recordTimeContainer.setClipToPadding(false);
         recordTimeContainer.setPadding(dp(13), 0, 0, 0);
         recordTimeContainer.setFocusable(false);
 
@@ -18503,6 +18716,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         @Keep
         public void setCancelToProgress(float cancelToProgress) {
             this.cancelToProgress = cancelToProgress;
+            invalidate();
         }
 
         @Keep
@@ -19003,7 +19217,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     /** The attach circle stays shown, also while editing (media can be added), except while a voice or a video message is recorded. */
     private boolean glassgramAttachPinned() {
-        return glassgramSplit() && !recordingAudioVideo
+        return glassgramSplit() && !recordingAudioVideo && !glassgramVoiceCancel
             && (recordedAudioPanel == null || recordedAudioPanel.getVisibility() != VISIBLE);
     }
 
@@ -19110,15 +19324,36 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     /**
      * The glass pieces in this view's x: [left, right] of the bots' menu, the attach circle, the
-     * field and the send circle (a left below 0 skips one). False draws the single island, as while recording.
+     * field and the send circle (a left below 0 skips one). False draws the single island.
      */
     public boolean getGlassgramSegments(float[] out) {
-        if (!glassgramSplit() || recordingAudioVideo || getVisibility() != VISIBLE || messageEditTextContainer == null
+        if (!glassgramSplit() || getVisibility() != VISIBLE || messageEditTextContainer == null
                 || recordedAudioPanel != null && recordedAudioPanel.getVisibility() == VISIBLE
                 || botWebViewButton != null && botWebViewButton.getVisibility() == VISIBLE) {
             return false;
         }
         final float base = textFieldContainer.getX() + messageEditTextContainer.getX();
+        if (glassgramVoiceMotion && !dictExit && (recordInterfaceState == 1 || glassgramVoiceCancel || glassgramVoiceSending)) {
+            final float returning = glassgramVoiceCancel ? glassgramVoiceCancelProgress
+                : glassgramVoiceSending ? exitTransition : 1f - scale;
+            glassgramVoiceSlide = 0f;
+            final float buttonWidth = dp(DEFAULT_HEIGHT);
+            final float attachStart = base + glassgramAttachLeft;
+            final float voiceEnd = getMeasuredWidth();
+            out[0] = out[1] = -1;
+            out[2] = attachStart;
+            out[3] = attachStart + buttonWidth * returning;
+            out[4] = base + lerp(glassgramAttachLeft, glassgramFieldLeft, returning);
+            out[5] = base + messageEditTextContainer.getMeasuredWidth();
+            final float voiceHalf = buttonWidth / 2f * returning;
+            out[6] = voiceEnd - buttonWidth / 2f - voiceHalf;
+            out[7] = out[6] + 2f * voiceHalf;
+            out[org.telegram.ui.Components.chat.ChatInputViewsContainer.SEGMENT_ATTACH_HEIGHT] = 0f;
+            return true;
+        }
+        if (recordingAudioVideo) {
+            return false;
+        }
         if (botCommandsMenuButton != null && botCommandsMenuButton.getTag() != null && botCommandsMenuButton.getVisibility() == VISIBLE) {
             out[0] = base + botCommandsMenuButton.getX() - dp(6);
             out[1] = base + botCommandsMenuButton.getX() + botCommandsMenuButton.getGlassgramVisualWidth() + dp(6);
