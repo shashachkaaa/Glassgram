@@ -4,4 +4,7 @@
     <string name="GlassgramGiftTransferMessageFooter">Transferred to your glassGram profile.</string>
     <string name="GlassgramGiftTransferMessageConfirm">A gift transfer message will also be sent to the recipient if the chat allows free messages.</string>
     <string name="GlassgramGiftTransferMessageSkipped">Gift transferred. The chat notification was skipped because sending messages requires Stars.</string>
+    <string name="GlassgramGiftTransferCardOutgoing">glassGram gift transfer · Sent by you</string>
+    <string name="GlassgramGiftTransferCardIncoming">glassGram gift transfer · Received message</string>
+    <string name="GlassgramGiftTransferCardTitle">Collectible gift</string>
 </resources>
