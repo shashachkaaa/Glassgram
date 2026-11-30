@@ -314,7 +314,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (overlay == null || item == null || item.getParent() != menu) {
             return false;
         }
-        overlay.open(this, item, content);
+        overlay.open(this, item, content, null, null);
         return true;
     }
 
