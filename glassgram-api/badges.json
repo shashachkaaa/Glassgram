@@ -237,23 +237,23 @@
         "position": 0
       },
       {
+        "id": "lightsword-105233",
+        "slug": "LightSword-105233",
+        "title": "",
+        "pinned": true,
+        "position": 1
+      },
+      {
         "id": "astralshard-773",
         "slug": "AstralShard-773",
         "title": "",
         "pinned": false,
-        "position": 1,
+        "position": 2,
         "background": true
       },
       {
         "id": "plushpepe-1692",
         "slug": "PlushPepe-1692",
-        "title": "",
-        "pinned": false,
-        "position": 2
-      },
-      {
-        "id": "lightsword-105233",
-        "slug": "LightSword-105233",
         "title": "",
         "pinned": false,
         "position": 3
