@@ -6910,6 +6910,9 @@ public class MessageObject {
                 type = TYPE_UNSUPPORTED;
             } else if (isRestrictedMessage) {
                 type = TYPE_TEXT;
+            } else if (GlassgramProfileGift.fromTransferMessage(messageOwner) != null) {
+                contentType = 1;
+                type = TYPE_DATE;
             } else if (messageOwner.rich_message != null || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWidget) {
                 type = TYPE_ARTICLE;
 //                contentType = 9;
@@ -6924,6 +6927,7 @@ public class MessageObject {
             } else if (isMediaEmpty(false) && !isDice() && !isSponsored() && emojiOnlyCount >= 1 && !hasUnwrappedEmoji && messageOwner != null && !hasNonEmojiEntities()) {
                 type = TYPE_EMOJIS;
             } else if (isMediaEmpty()) {
+                contentType = 0;
                 type = TYPE_TEXT;
                 if (TextUtils.isEmpty(messageText) && eventId == 0) {
                     messageText = "";
