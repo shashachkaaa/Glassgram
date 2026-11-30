@@ -39,6 +39,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.GlassgramBadges;
+import org.telegram.messenger.GlassgramConfig;
 import org.telegram.messenger.GlassgramProfileGift;
 import org.telegram.messenger.GlassgramUsernameBubbles;
 import org.telegram.messenger.LiteMode;
@@ -918,9 +919,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 maxCount++;
             }
         }
-        if (usernameBubbles.enabled) {
+        if (usernameBubbles.enabled && GlassgramConfig.showCollectibleUsernameBubbles) {
             for (String username : usernameNames) {
-                final Gift bubble = new Gift(username, usernameBubbles.colorFor(username));
+                final Gift bubble = new Gift(username, GlassgramConfig.getInt("nftBubbleColor_" + username, usernameBubbles.colorFor(username)) | 0xFF000000);
                 if (giftIds.add(bubble.id)) {
                     gifts.add(bubble);
                     maxCount++;
@@ -1019,11 +1020,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         // A new gift starts on its own orbit around the avatar, at a place of its own, not spread
         // evenly with the others: some close together, some apart, as on iOS. Where round it, how
         // fast, how its orbit drifts, new each time the profile is opened
+        final TLRPC.User orbitUser = dialogId > 0 ? controller.getUser(dialogId) : null;
+        final boolean botProfile = orbitUser != null && orbitUser.bot;
         drawOrder.clear();
         for (int i = 0; i < gifts.size(); i++) {
             final Gift gift = gifts.get(i);
             if (gift.orbit == null) {
-                gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime);
+                gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime, gift.username != null && botProfile);
             }
             drawOrder.add(gift);
         }
@@ -1152,15 +1155,15 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         /** How late it comes out of the avatar when the header opens, 0 to 1.6. */
         final float enterDelay;
 
-        Orbit(java.util.Random random, double angle, double time) {
+        Orbit(java.util.Random random, double angle, double time, boolean stationary) {
             // each at its own distance and pace, some a good deal faster than others, as on iOS
             base = .93 + .14 * random.nextDouble();
-            swing = .05 + .09 * random.nextDouble();
-            pace = .3 + .35 * random.nextDouble();
+            swing = stationary ? 0 : .05 + .09 * random.nextDouble();
+            pace = stationary ? 0 : .3 + .35 * random.nextDouble();
             phase = random.nextDouble() * 2 * Math.PI;
-            speed = ORBIT_SPEED * (.6 + .8 * random.nextDouble());
-            surge = .15 + .2 * random.nextDouble();
-            surgePace = .15 + .25 * random.nextDouble();
+            speed = stationary ? 0 : ORBIT_SPEED * (.6 + .8 * random.nextDouble());
+            surge = stationary ? 0 : .15 + .2 * random.nextDouble();
+            surgePace = stationary ? 0 : .15 + .25 * random.nextDouble();
             surgePhase = random.nextDouble() * 2 * Math.PI;
             enterDelay = 1.6f * random.nextFloat();
             final double r = radiusAt(time);

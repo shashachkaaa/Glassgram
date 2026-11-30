@@ -30,4 +30,7 @@
     <string name="GlassgramUsernameBubblesInfo">Активные юзернеймы Fragment будут видны рядом с аватаркой всем пользователям Glassgram.</string>
     <string name="GlassgramUsernameBubbleColor">Цвет шара</string>
     <string name="GlassgramUsernameBubbleReset">Сбросить цвет</string>
+    <string name="GlassgramNftBubbles">Пузыри с NFT-юзернеймами</string>
+    <string name="GlassgramNftBubblesInfo">Показывать или скрывать коллекционные юзернеймы вокруг аватаров. Неактивные юзернеймы не отображаются. Цвет каждого пузыря настраивается отдельно.</string>
+    <string name="GlassgramNftBubbleColor">Цвет пузыря %1$s</string>
 </resources>

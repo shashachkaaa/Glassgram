@@ -30,4 +30,7 @@
     <string name="GlassgramUsernameBubblesInfo">Active Fragment usernames appear next to the avatar for Glassgram users.</string>
     <string name="GlassgramUsernameBubbleColor">Bubble color</string>
     <string name="GlassgramUsernameBubbleReset">Reset color</string>
+    <string name="GlassgramNftBubbles">Collectible username bubbles</string>
+    <string name="GlassgramNftBubblesInfo">Show or hide collectible usernames around profile avatars. Inactive usernames are not displayed. Each username bubble has its own color.</string>
+    <string name="GlassgramNftBubbleColor">Bubble color %1$s</string>
 </resources>

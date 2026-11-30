@@ -91,6 +91,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_SOURCE_CODE = 8;
     private static final int ID_CHANNEL = 9;
     private static final int ID_PLUGINS = 90;
+    private static final int ID_UNIVERSE = 200;
 
     private static final int ID_GHOST_MODE = 40;
     private static final int ID_GHOST_READ = 41;
@@ -226,6 +227,8 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_JANK_RECORD = 977;
     private static final int ID_MUSIC_PLAYER = 182;
     private static final int ID_HIDE_HEADER_COUNTDOWN = 183;
+    private static final int ID_NFT_BUBBLES = 185;
+    private static final int ID_NFT_BUBBLE_COLOR_BASE = 600;
     private static final int ID_CONVERSATION_STATS = 184;
     private static final int ID_INLINE_CARD = 500;
     private static final int ID_INLINE_EXAMPLES = 510;
@@ -631,6 +634,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                 items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramCategories)));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_GENERAL, R.drawable.msg_settings, IconBackgroundColors.BLUE_DEEP, getString(R.string.GlassgramGeneral)));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_APPEARANCE, R.drawable.msg_palette, IconBackgroundColors.PURPLE, getString(R.string.GlassgramAppearance)));
+                items.add(GlassgramSettingsCells.Navigation.of(ID_UNIVERSE, R.drawable.msg_palette, IconBackgroundColors.CYAN, "glassGram Universe", "10 новых инструментов"));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_CHATS, R.drawable.settings_chat, IconBackgroundColors.ORANGE, getString(R.string.GlassgramChats)));
                 items.add(GlassgramSettingsCells.Navigation.of(ID_CONVERSATION_STATS, R.drawable.mini_stats, IconBackgroundColors.CYAN, getString(R.string.GlassgramConversationStats)));
                 // The RuStore edition has no ghost mode and no spy, nor their look of deleted messages
@@ -716,6 +720,25 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         items.add(UItem.asCheck(ID_GLASS_PANELS, getString(R.string.GlassgramGlassPanels)).setChecked(GlassgramConfig.glassPanels));
         items.add(UItem.asShadow(getString(R.string.GlassgramAppearanceGlassInfo)));
 
+        items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramNftBubbles)));
+        items.add(UItem.asCheck(ID_NFT_BUBBLES, getString(R.string.GlassgramNftBubbles)).setChecked(GlassgramConfig.showCollectibleUsernameBubbles));
+        if (GlassgramConfig.showCollectibleUsernameBubbles) {
+            TLRPC.User self = MessagesController.getInstance(currentAccount).getUser(getUserConfig().clientUserId);
+            if (self != null && self.usernames != null) {
+                int colorIndex = 0;
+                for (TLRPC.TL_username username : self.usernames) {
+                    if (username != null && username.active && !username.editable && !TextUtils.isEmpty(username.username) && colorIndex < 100) {
+                        int color = GlassgramConfig.getInt("nftBubbleColor_" + username.username, 0xFF8E8E93);
+                        items.add(UItem.asButton(ID_NFT_BUBBLE_COLOR_BASE + colorIndex,
+                                LocaleController.formatString(R.string.GlassgramNftBubbleColor, "@" + username.username),
+                                String.format(java.util.Locale.US, "#%06X", color & 0xFFFFFF)));
+                        colorIndex++;
+                    }
+                }
+            }
+        }
+        items.add(UItem.asShadow(getString(R.string.GlassgramNftBubblesInfo)));
+
         items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramFontHeader)));
         items.add(GlassgramAppearancePreview.of(GlassgramAppearancePreview.FONT, 0,
                 getString(R.string.GlassgramAppearanceFontSample), fontName(GlassgramConfig.font), GlassgramConfig.font));
@@ -770,6 +793,30 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             showForcedOff(this, feature);
             return;
         }
+        if (item.id >= ID_NFT_BUBBLE_COLOR_BASE && item.id < ID_NFT_BUBBLE_COLOR_BASE + 100) {
+            TLRPC.User self = MessagesController.getInstance(currentAccount).getUser(getUserConfig().clientUserId);
+            ArrayList<TLRPC.TL_username> names = new ArrayList<>();
+            if (self != null && self.usernames != null) {
+                for (TLRPC.TL_username username : self.usernames) {
+                    if (username != null && username.active && !username.editable && !TextUtils.isEmpty(username.username)) names.add(username);
+                }
+            }
+            int index = item.id - ID_NFT_BUBBLE_COLOR_BASE;
+            if (index >= 0 && index < names.size()) {
+                String username = names.get(index).username;
+                int[] colors = {0xFF8E8E93, 0xFF6D9EEB, 0xFF9B7DE3, 0xFFE58BA8, 0xFF55BFA5, 0xFFE0AE57, 0xFF4F9DB8, 0xFFDA765E};
+                String[] labels = {"Graphite", "Blue", "Violet", "Pink", "Mint", "Gold", "Ocean", "Coral"};
+                int selected = 0;
+                int current = GlassgramConfig.getInt("nftBubbleColor_" + username, 0xFF8E8E93);
+                for (int i = 0; i < colors.length; i++) if (colors[i] == current) selected = i;
+                showChoice(LocaleController.formatString(R.string.GlassgramNftBubbleColor, "@" + username), labels, selected, which -> {
+                    GlassgramConfig.putInt("nftBubbleColor_" + username, colors[which]);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
+                    if (listView != null) listView.adapter.update(true);
+                });
+            }
+            return;
+        }
         if (item.id >= ID_INLINE_CARD && item.id < ID_INLINE_CARD + INLINE_CARDS) {
             // a capability opens with its examples, or closes
             final int card = item.id - ID_INLINE_CARD;
@@ -778,6 +825,9 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             return;
         }
         switch (item.id) {
+            case ID_UNIVERSE:
+                presentFragment(new GlassgramUniverseActivity());
+                return;
             case ID_GENERAL:
                 presentFragment(new GlassgramSettingsActivity(PAGE_GENERAL));
                 return;
@@ -1134,6 +1184,11 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             case ID_UPLOAD_BOOST:
                 value = GlassgramConfig.uploadBoost = !GlassgramConfig.uploadBoost;
                 GlassgramConfig.putBoolean("uploadBoost", value);
+                break;
+            case ID_NFT_BUBBLES:
+                value = GlassgramConfig.showCollectibleUsernameBubbles = !GlassgramConfig.showCollectibleUsernameBubbles;
+                GlassgramConfig.putBoolean("showCollectibleUsernameBubbles", value);
+                getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME);
                 break;
             case ID_HIDE_STORIES:
                 value = GlassgramConfig.hideStories = !GlassgramConfig.hideStories;
