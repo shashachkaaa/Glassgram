@@ -48,6 +48,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
@@ -1047,7 +1048,8 @@ public final class GlassgramApiUi {
             }
             selected.showDialog(new AlertDialog.Builder(selected.getParentActivity())
                     .setTitle(getString(R.string.GlassgramProfileGiftTransfer))
-                    .setMessage(formatString(R.string.GlassgramProfileGiftTransferConfirm, title, DialogObject.getName(account, recipient)))
+                    .setMessage(formatString(R.string.GlassgramProfileGiftTransferConfirm, title, DialogObject.getName(account, recipient))
+                            + "\n\n" + getString(R.string.GlassgramGiftTransferMessageConfirm))
                     .setNegativeButton(getString(R.string.Cancel), null)
                     .setPositiveButton(getString(R.string.GlassgramProfileGiftTransfer), (dialog, which) -> {
                         AlertDialog loading = progress(selected);
@@ -1057,8 +1059,11 @@ public final class GlassgramApiUi {
                                     if (response.ok()) {
                                         GlassgramBadges.applyProfileGiftResponse(ownerId, response.json);
                                         GlassgramBadges.applyProfileGiftResponse(recipient, GlassgramApi.json("gifts", response.json.optJSONArray("recipient_gifts")));
+                                        final boolean notificationQueued = sendProfileGiftTransferMessage(account, recipient, gift);
                                         selected.finishFragment();
-                                        showDone(fragment, getString(R.string.GlassgramProfileGiftTransferred));
+                                        showDone(fragment, getString(notificationQueued
+                                                ? R.string.GlassgramProfileGiftTransferred
+                                                : R.string.GlassgramGiftTransferMessageSkipped));
                                     } else {
                                         showError(selected, response);
                                     }
@@ -1067,6 +1072,49 @@ public final class GlassgramApiUi {
             return false;
         });
         fragment.presentFragment(picker);
+    }
+
+    /**
+     * A glassGram transfer is not a Telegram Star Gift transfer. Use a real, explicitly
+     * branded chat message with native formatting instead of fabricating a Telegram service action.
+     * Called only after our server has confirmed the transfer.
+     */
+    private static boolean sendProfileGiftTransferMessage(int account, long recipient, GlassgramProfileGift gift) {
+        final MessagesController messages = MessagesController.getInstance(account);
+        // A gift transfer must never charge Stars for the extra chat notification.
+        if (messages.getSendPaidMessagesStars(recipient) > 0
+                || DialogObject.getMessagesStarsPrice(messages.isUserContactBlocked(recipient)) > 0) {
+            return false;
+        }
+
+        final TL_stars.TL_starGiftUnique original = gift.getOriginal(account);
+        String title = gift.getTitle(original).replace('\n', ' ').replace('\r', ' ').trim();
+        if (title.isEmpty()) title = gift.slug;
+        if (original != null && original.num > 0) {
+            title += " #" + LocaleController.formatNumber(original.num, ',');
+        }
+        final String header = getString(R.string.GlassgramGiftTransferMessageHeader);
+        final String footer = getString(R.string.GlassgramGiftTransferMessageFooter);
+        final String message = header + "\n" + title + "\n" + footer;
+        final ArrayList<TLRPC.MessageEntity> entities = new ArrayList<>();
+        final TLRPC.TL_messageEntityBold headerBold = new TLRPC.TL_messageEntityBold();
+        headerBold.offset = 0;
+        headerBold.length = header.length();
+        entities.add(headerBold);
+
+        final TLRPC.TL_messageEntityBlockquote card = new TLRPC.TL_messageEntityBlockquote();
+        card.offset = header.length() + 1;
+        card.length = message.length() - card.offset;
+        entities.add(card);
+        if (!title.isEmpty()) {
+            final TLRPC.TL_messageEntityBold giftBold = new TLRPC.TL_messageEntityBold();
+            giftBold.offset = card.offset;
+            giftBold.length = title.length();
+            entities.add(giftBold);
+        }
+        SendMessagesHelper.getInstance(account).sendMessage(SendMessagesHelper.SendMessageParams.of(
+                message, recipient, null, null, null, false, entities, null, null, true, 0, 0, null, false));
+        return true;
     }
 
     private static void setProfileGiftBackground(BaseFragment fragment, GlassgramProfileGift gift) {
