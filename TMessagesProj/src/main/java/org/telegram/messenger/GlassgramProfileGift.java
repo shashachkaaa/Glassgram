@@ -153,12 +153,12 @@ public final class GlassgramProfileGift {
     // A regular Telegram text message transports the display metadata; it never conveys ownership.
     private static final String TRANSFER_URL = "https://glassgram-api.vanguard-cloud.xyz/gift-transfer";
 
-    public String transferMessageUrl() {
+    public String transferMessageUrl(TL_stars.TL_starGiftUnique original) {
         return Uri.parse(TRANSFER_URL).buildUpon()
                 .appendQueryParameter("v", "1")
                 .appendQueryParameter("id", id)
                 .appendQueryParameter("slug", slug)
-                .appendQueryParameter("title", getTitle(null))
+                .appendQueryParameter("title", getTitle(original).replace('\n', ' ').replace('\r', ' ').trim())
                 .appendQueryParameter("center", center == 0 ? "" : String.format(Locale.ROOT, "#%06x", center & 0xFFFFFF))
                 .appendQueryParameter("edge", edge == 0 ? "" : String.format(Locale.ROOT, "#%06x", edge & 0xFFFFFF))
                 .build().toString();
