@@ -293,11 +293,11 @@
     "6188761199": {
       "enabled": true,
       "colors": {
-        "f55d9f7a0f13fd60": "#02FFA2",
+        "f55d9f7a0f13fd60": "#1F00FF",
         "47d590229b6815d2": "#70229A",
         "cb8c1178b6111724": "#00E2B6"
       },
-      "revision": 5
+      "revision": 6
     }
   }
 }
