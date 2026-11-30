@@ -4,4 +4,7 @@
     <string name="GlassgramGiftTransferMessageFooter">Передан в ваш профиль glassGram.</string>
     <string name="GlassgramGiftTransferMessageConfirm">Получателю также будет отправлено сообщение о передаче подарка, если в чате можно отправлять бесплатные сообщения.</string>
     <string name="GlassgramGiftTransferMessageSkipped">Подарок передан. Сообщение в чат не отправлено, так как отправка требует звёзд.</string>
+    <string name="GlassgramGiftTransferCardOutgoing">Передача подарка glassGram · исходящее</string>
+    <string name="GlassgramGiftTransferCardIncoming">Передача подарка glassGram · входящее</string>
+    <string name="GlassgramGiftTransferCardTitle">Коллекционный подарок</string>
 </resources>
