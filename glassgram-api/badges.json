@@ -315,7 +315,8 @@
         "slug": "PlushPepe-2133",
         "title": "",
         "pinned": true,
-        "position": 0
+        "position": 0,
+        "background": true
       }
     ]
   },
