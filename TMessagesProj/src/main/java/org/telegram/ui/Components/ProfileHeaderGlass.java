@@ -26,6 +26,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.ui.ActionBar.Theme;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * Liquid Glass for the pieces drawn over the profile's header (the action buttons, the music
  * pill): glass made of what is under them, the header's color and pattern or the photo, blurred
@@ -47,6 +49,7 @@ public class ProfileHeaderGlass {
 
     private final View view;
     private final ViewBehindBackdrop behind;
+    private final BooleanSupplier watchEnabled;
     private View header;
     private View under;
     private View photo;
@@ -71,7 +74,7 @@ public class ProfileHeaderGlass {
     private final ViewTreeObserver.OnPreDrawListener watcher = new ViewTreeObserver.OnPreDrawListener() {
         @Override
         public boolean onPreDraw() {
-            if (!active || !view.isShown()) {
+            if (!active || !view.isShown() || watchEnabled != null && !watchEnabled.getAsBoolean()) {
                 return true;
             }
             if (photoGeneration() != recordedPhotoGeneration) {
@@ -98,8 +101,13 @@ public class ProfileHeaderGlass {
     }
 
     public ProfileHeaderGlass(View view) {
+        this(view, null);
+    }
+
+    public ProfileHeaderGlass(View view, @Nullable BooleanSupplier watchEnabled) {
         this.view = view;
         this.behind = new ViewBehindBackdrop(view);
+        this.watchEnabled = watchEnabled;
     }
 
     /**

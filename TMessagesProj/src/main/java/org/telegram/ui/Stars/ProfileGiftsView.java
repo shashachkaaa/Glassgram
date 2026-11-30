@@ -72,7 +72,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private final int currentAccount;
     private final long dialogId;
     private final View avatarContainer;
-    private final ProfileHeaderGlass rearGlass = new ProfileHeaderGlass(this);
+    private final ProfileHeaderGlass rearGlass = new ProfileHeaderGlass(this, this::usesBubbleGlass);
     private final FrontLayer frontLayer;
     private final ProfileHeaderGlass frontGlass;
     private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -84,6 +84,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private boolean active = true;
     /** The profile is off the screen (covered, its tab away, the app in the background): nothing moves, nothing is drawn anew. */
     private boolean paused;
+    private boolean profileTransitionRunning;
+    private boolean giftUpdatePending;
+    private boolean giftUpdateScheduled;
+    private final Runnable updateGiftsOnFrame = () -> {
+        giftUpdateScheduled = false;
+        giftUpdatePending = false;
+        rebuildGifts();
+    };
     private final Runnable refreshUsernameBubbles = () -> {
         GlassgramBadges.refresh(false);
         scheduleUsernameBubbleRefresh();
@@ -102,17 +110,31 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         // back on the screen, the gifts go on from where they were, they do not jump the time away
         lastPhysicsFrame = 0;
         scheduleUsernameBubbleRefresh();
+        updateGiftSchedule();
         if (!paused) invalidate();
     }
 
     public void setActive(boolean f) {
         final boolean changed = active != f;
         this.active = f;
-        if (changed) scheduleUsernameBubbleRefresh();
+        if (changed) {
+            lastPhysicsFrame = 0;
+            scheduleUsernameBubbleRefresh();
+            updateGiftSchedule();
+            if (f) invalidate();
+        }
         if (!f) {
             resetDrag();
             orbitHeld = orbitCandidate = false;
         }
+    }
+
+    public void setProfileTransitionRunning(boolean running) {
+        if (profileTransitionRunning == running) return;
+        profileTransitionRunning = running;
+        lastPhysicsFrame = 0;
+        updateGiftSchedule();
+        invalidate();
     }
 
     public ProfileGiftsView(Context context, int currentAccount, long dialogId, @NonNull View avatarContainer, View header) {
@@ -127,7 +149,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         usernamePatternPaint.setTypeface(Typeface.DEFAULT_BOLD);
         usernamePatternPaint.setTextAlign(Paint.Align.CENTER);
         frontLayer = new FrontLayer(context);
-        frontGlass = new ProfileHeaderGlass(frontLayer);
+        frontGlass = new ProfileHeaderGlass(frontLayer, this::usesBubbleGlass);
         rearGlass.setHeader(header);
         frontGlass.setHeader(header);
     }
@@ -144,8 +166,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     @Override
     public void setAlpha(float alpha) {
+        final boolean becomingVisible = getAlpha() <= 0f && alpha > 0f;
         super.setAlpha(alpha);
         if (frontLayer != null) frontLayer.setAlpha(alpha);
+        if (becomingVisible) invalidate();
     }
 
     private float musicPulse;
@@ -196,9 +220,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     private float actionBarProgress;
 
     public void setActionBarActionMode(float progress) {
-//        if (Theme.isCurrentThemeDark()) {
-//            return;
-//        }
+        if (actionBarProgress == progress) return;
         actionBarProgress = progress;
         invalidate();
     }
@@ -223,6 +245,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     public void setExpandCoords(float y) {
+        if (expandY == y) return;
         this.expandY = y;
         invalidate();
     }
@@ -259,6 +282,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         super.onDetachedFromWindow();
         rearGlass.watch(false);
         removeCallbacks(refreshUsernameBubbles);
+        removeCallbacks(updateGiftsOnFrame);
+        giftUpdateScheduled = false;
         lastPhysicsFrame = 0;
         resetDrag();
         orbitHeld = orbitCandidate = false;
@@ -289,6 +314,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     public final class Gift {
         private final GlassgramProfileGift profileGift;
+        private final TL_stars.TL_starGiftUnique sourceGift;
         private final String username;
         private final String usernamePattern;
 
@@ -308,11 +334,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         public int position = -1;
 
         public Gift(TL_stars.TL_starGiftUnique gift) {
-            this(gift, null);
+            this(gift, null, gift);
         }
 
-        private Gift(TL_stars.TL_starGiftUnique gift, GlassgramProfileGift profileGift) {
+        private Gift(TL_stars.TL_starGiftUnique gift, GlassgramProfileGift profileGift, TL_stars.TL_starGiftUnique sourceGift) {
             this.profileGift = profileGift;
+            this.sourceGift = sourceGift;
             username = usernamePattern = null;
             id = gift.id;
             document = gift.getDocument();
@@ -331,6 +358,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         public Gift(TLRPC.TL_emojiStatusCollectible status) {
             profileGift = null;
+            sourceGift = null;
             username = usernamePattern = null;
             id = status.collectible_id;
             document = null;
@@ -351,6 +379,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             if (letters.isEmpty()) letters = username;
             usernamePattern = letters.substring(0, Math.min(6, letters.length())).toUpperCase(Locale.ROOT);
             profileGift = null;
+            sourceGift = null;
             id = GlassgramUsernameBubbles.visualId(username);
             document = patternDocument = null;
             documentId = patternDocumentId = 0;
@@ -546,10 +575,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             canvas.save();
             canvas.clipPath(bubbleOutline);
             if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // Its size in steps of 2 px, a little over the bubble: the glass's effect is
-                // built anew only when it changes, not for every hair the bubble grows or shrinks
-                // by every frame as it goes round nearer and further
-                final float lensSize = Math.max(2f, 2f * Math.round(box.width() * 1.14f / 2f));
+                // Round the lens up in 2 dp steps so its effect can be reused while the bubble changes size.
+                final int lensStep = dp(2);
+                final float lensSize = Math.max(lensStep, lensStep * (float) Math.ceil(box.width() * 1.14f / lensStep));
                 lensBounds.set(cx - lensSize / 2f, cy - lensSize / 2f, cx + lensSize / 2f, cy + lensSize / 2f);
                 // A ball of clear glass: what is behind it (the name, the avatar's rim, the
                 // buttons) shows through it sharp, a little bigger and bent towards its edge.
@@ -870,6 +898,30 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
     }
 
     public void update() {
+        giftUpdatePending = true;
+        updateGiftSchedule();
+    }
+
+    private void updateGiftSchedule() {
+        if (giftUpdatePending && active && !paused && !profileTransitionRunning && isAttachedToWindow()) {
+            if (!giftUpdateScheduled) {
+                giftUpdateScheduled = true;
+                postOnAnimation(updateGiftsOnFrame);
+            }
+        } else if (giftUpdateScheduled) {
+            removeCallbacks(updateGiftsOnFrame);
+            giftUpdateScheduled = false;
+        }
+    }
+
+    private Gift findPreviousGift(long id) {
+        for (Gift gift : oldGifts) {
+            if (gift.id == id) return gift;
+        }
+        return null;
+    }
+
+    private void rebuildGifts() {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
         final boolean showTelegramGifts = controller.enableGiftsInProfile;
         profileGifts = GlassgramBadges.getProfileGifts(dialogId);
@@ -899,10 +951,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 for (int i = 0; i < list.gifts.size(); i++) {
                     final TL_stars.SavedStarGift savedGift = list.gifts.get(i);
                     if (!savedGift.unsaved && savedGift.pinned_to_top && savedGift.gift instanceof TL_stars.TL_starGiftUnique) {
-                        final Gift gift = new Gift((TL_stars.TL_starGiftUnique) savedGift.gift);
-                        if (!giftIds.contains(gift.id)) {
-                            gifts.add(gift);
-                            giftIds.add(gift.id);
+                        final TL_stars.TL_starGiftUnique starGift = (TL_stars.TL_starGiftUnique) savedGift.gift;
+                        if (giftIds.add(starGift.id)) {
+                            final Gift previous = findPreviousGift(starGift.id);
+                            gifts.add(previous != null && previous.profileGift == null && previous.sourceGift == starGift
+                                    ? previous : new Gift(starGift));
                         }
                     }
                 }
@@ -912,17 +965,22 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             if (!gift.pinned) continue;
             TL_stars.TL_starGiftUnique original = gift.getOriginal(currentAccount);
             if (!gift.isDuck() && original == null) continue;
-            Gift display = new Gift(gift.appearance(original), gift);
-            if (giftIds.add(display.id)) {
-                gifts.add(display);
+            final long id = gift.visualId();
+            if (giftIds.add(id)) {
+                final Gift previous = findPreviousGift(id);
+                gifts.add(previous != null && gift.equals(previous.profileGift) && previous.sourceGift == original
+                        ? previous : new Gift(gift.appearance(original), gift, original));
                 maxCount++;
             }
         }
         if (usernameBubbles.enabled) {
             for (String username : usernameNames) {
-                final Gift bubble = new Gift(username, usernameBubbles.colorFor(username));
-                if (giftIds.add(bubble.id)) {
-                    gifts.add(bubble);
+                final long id = GlassgramUsernameBubbles.visualId(username);
+                if (giftIds.add(id)) {
+                    final int color = usernameBubbles.colorFor(username);
+                    final Gift previous = findPreviousGift(id);
+                    gifts.add(previous != null && color == previous.color && username.equals(previous.username)
+                            ? previous : new Gift(username, color));
                     maxCount++;
                 }
             }
@@ -932,11 +990,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (gifts.size() != oldGifts.size()) {
             changed = true;
         } else for (int i = 0; i < gifts.size(); i++) {
-            if (!gifts.get(i).equals(oldGifts.get(i))) {
+            if (gifts.get(i) != oldGifts.get(i)) {
                 changed = true;
                 break;
             }
         }
+        if (!changed) return;
 
         for (int i = 0; i < gifts.size(); i++) {
             final Gift g = gifts.get(i);
@@ -949,7 +1008,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             }
 
             if (oldGift != null) {
-                g.copy(oldGift);
+                if (g != oldGift) g.copy(oldGift);
             } else {
                 g.gradient = new RadialGradient(0, 0, dp(22.5f), new int[]{g.color, Theme.multAlpha(g.color, 0.0f)}, new float[]{0, 1}, Shader.TileMode.CLAMP);
                 g.gradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1041,7 +1100,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 movingGift = replacement;
             }
         }
-        if (changed) invalidate();
+        invalidate();
     }
 
     /*
@@ -1261,6 +1320,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         int steps = (int) Math.ceil(elapsed * 240);
         double dt = elapsed / steps;
         double rx = orbitRadiusX, ry = orbitRadiusY;
+        final double squashDecay = Math.exp(-9 * dt);
+        final double stretchEase = -Math.expm1(-dt / STRETCH_EASE);
+        final double liftEase = -Math.expm1(-18 * dt);
+        final double returnDecay = Math.exp(-RETURN_DEFLATE * dt);
+        final double freeDecay = Math.exp(-5.2 * dt);
+        final double collisionEase = -Math.expm1(-30 * dt);
+        final double cushion = -Math.expm1(-CUSHION * dt);
         // Held from the moment it is touched: it swells under the finger where it is, then goes
         // wherever the finger takes it, over the profile's cards too, as on iOS
         Gift held = holding ? movingGift : null;
@@ -1282,12 +1348,11 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             physicsTime += dt;
             for (int i = 0; i < count; i++) {
                 Orbit body = gifts.get(i).orbit;
-                body.squash *= Math.exp(-9 * dt);
-                final double ease = -Math.expm1(-dt / STRETCH_EASE);
-                body.stretchVx += (body.vx * rx - body.stretchVx) * ease;
-                body.stretchVy += (body.vy * ry - body.stretchVy) * ease;
+                body.squash *= squashDecay;
+                body.stretchVx += (body.vx * rx - body.stretchVx) * stretchEase;
+                body.stretchVy += (body.vy * ry - body.stretchVy) * stretchEase;
                 if (body.state == Orbit.HELD) {
-                    body.lift += (1 - body.lift) * -Math.expm1(-18 * dt);
+                    body.lift += (1 - body.lift) * liftEase;
                     continue;
                 }
                 final double u = body.u(), v = body.v(), vu = body.vu(), vv = body.vv();
@@ -1323,10 +1388,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     if (j == i) continue;
                     final Orbit other = gifts.get(j).orbit;
                     if (other.isPassing()) continue;
-                    final double du = u - other.u(), dv = v - other.v(), d = Math.hypot(du, dv);
-                    if (d < SPACING && d > 1e-3) {
-                        au += SPACING_PUSH * (SPACING - d) * du / d;
-                        av += SPACING_PUSH * (SPACING - d) * dv / d;
+                    final double du = u - other.u(), dv = v - other.v();
+                    final double distanceSquared = du * du + dv * dv;
+                    if (distanceSquared < SPACING * SPACING && distanceSquared > 1e-6) {
+                        final double distance = Math.sqrt(distanceSquared);
+                        final double push = SPACING_PUSH * (SPACING - distance) / distance;
+                        au += push * du;
+                        av += push * dv;
                     }
                 }
                 double nvu = vu + au * dt, nvv = vv + av * dt;
@@ -1340,7 +1408,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 }
                 body.setDisk(u + nvu * dt, v + nvv * dt, nvu, nvv);
                 // let go of, it shrinks back and loses its color at once, on its way
-                body.lift *= Math.exp(-(returning ? RETURN_DEFLATE : 5.2) * dt);
+                body.lift *= returning ? returnDecay : freeDecay;
                 if (returning) {
                     // On its way to the far side it goes behind the avatar as soon as it is clear
                     // of it, not with a jump once it is there
@@ -1353,10 +1421,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     }
                 }
             }
-            collide(rx, ry, -Math.expm1(-30 * dt));
+            collide(rx, ry, collisionEase);
             // the held one goes wherever the finger does, even half off the screen; let go of
             // there, it comes back on as it shrinks, it does not jump
-            final double cushion = -Math.expm1(-CUSHION * dt);
             for (int i = 0; i < count; i++) {
                 final Orbit body = gifts.get(i).orbit;
                 if (body.state != Orbit.HELD) keepOnScreen(body, rx, ry, body.state == Orbit.RETURNING ? cushion : 1);
@@ -1495,12 +1562,20 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (!areGiftsVisible()) return;
         if (!ViewBehindBackdrop.isAnyDrawing()) {
             prepareFrame(getDrawingTime());
-            if (active && !paused && actionBarProgress < 1f && isShown()) {
+            if (shouldAnimateGifts() && isShown()) {
                 postInvalidateOnAnimation();
                 frontLayer.postInvalidateOnAnimation();
             }
         }
         drawLayer(canvas, false);
+    }
+
+    private boolean shouldAnimateGifts() {
+        return active && !paused && !profileTransitionRunning && actionBarProgress < 1f && getAlpha() > 0f;
+    }
+
+    private boolean usesBubbleGlass() {
+        return shouldAnimateGifts() && areGiftsVisible();
     }
 
     private boolean areGiftsVisible() {
@@ -1539,7 +1614,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         avatarCenterX = realCX;
         avatarCenterY = realCY;
         avatarRadius = Math.min(realW, realH) / 2f * avatarPulseScale;
-        advanceGifts(time);
+        if (shouldAnimateGifts()) advanceGifts(time);
         float closedAlpha = Utilities.clamp01((expandY - (AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight())) / dp(50));
 
         for (int i = 0; i < gifts.size(); ++i) {
@@ -1835,9 +1910,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             ProfileHeaderGlass glass = front ? frontGlass : rearGlass;
             // A bubble taken down over the profile's cards bends and blurs them as it does the
             // header: they go into its glass then, and only then
-            glass.setUnder(isAnyGiftOverPage(front) ? pageBehind : null);
             boolean capturing = ViewBehindBackdrop.isAnyDrawing();
-            boolean hasGlass = !capturing && glass.begin(canvas);
+            final boolean useGlass = !capturing && shouldAnimateGifts();
+            if (useGlass) glass.setUnder(isAnyGiftOverPage(front) ? pageBehind : null);
+            final boolean hasGlass = useGlass && glass.begin(canvas);
             if (hasGlass) findOverlappingGifts(front);
             for (Gift gift : renderOrder) {
                 if (gift.alpha > 0f && gift.inFront == front) {

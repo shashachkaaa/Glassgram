@@ -8869,7 +8869,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
-        updateWriteButtonLayout(animated);
+        if (avatarContainer == null || !isFragmentOpened && openAnimationInProgress) {
+            updateWriteButtonLayout(animated);
+        }
 
         if (avatarContainer != null) {
             listView.setTopGlowOffset((int) extraHeight);
@@ -10612,6 +10614,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     public void onTransitionAnimationStart(boolean isOpen, boolean backward) {
         super.onTransitionAnimationStart(isOpen, backward);
         isFragmentOpened = isOpen;
+        if (giftsView != null) giftsView.setProfileTransitionRunning(true);
 
         if (isOpen && actionsView != null) {
             actionsView.startAnimatedActions();
@@ -10696,6 +10699,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
         transitionAnimationInProress = false;
+        if (giftsView != null) giftsView.setProfileTransitionRunning(false);
         checkPhotoDescriptionAlpha();
     }
 
@@ -10824,6 +10828,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 giftsView.setProgressToStoriesInsets(avatarAnimationProgress);
             }
         }
+        if (profileTransitionInProgress) updateStoriesViewBounds(true);
     }
 
     boolean profileTransitionInProgress;
@@ -11255,14 +11260,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
         profileTransitionInProgress = true;
-        ValueAnimator valueAnimator = ValueAnimator.ofFloat(0, 1f);
-        valueAnimator.addUpdateListener(valueAnimator1 -> {
-            if (fragmentView != null) {
-                fragmentView.invalidate();
-            }
-            updateStoriesViewBounds(true);
-        });
-        animatorSet.playTogether(valueAnimator);
 
         ActionBarMenuItem prevCallItem = null;
         if (callToActionItem != null && previousTransitionFragment != null) {
