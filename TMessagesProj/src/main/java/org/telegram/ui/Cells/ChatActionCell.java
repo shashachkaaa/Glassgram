@@ -2302,7 +2302,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         CharSequence text = null;
         MessageObject messageObject = currentMessageObject;
         if (messageObject != null) {
-            if (hasWalletActionLayout()) {
+            if (GlassgramProfileGift.fromTransferMessage(messageObject.messageOwner) != null) {
+                text = getString(messageObject.isOutOwner()
+                        ? R.string.GlassgramGiftTransferCardOutgoing : R.string.GlassgramGiftTransferCardIncoming);
+            } else if (hasWalletActionLayout()) {
                 final TLRPC.TL_messageActionGramTransfer action = (TLRPC.TL_messageActionGramTransfer) messageObject.messageOwner.action;
                 final CharSequence worth = GramWallet.getInstance(currentAccount).formatCurrency(action.amount);
                 if (!TextUtils.isEmpty(worth)) {
