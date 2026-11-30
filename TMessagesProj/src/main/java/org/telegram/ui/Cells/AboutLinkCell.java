@@ -85,8 +85,6 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     private float pressedLinkYOffset;
     private Layout pressedLinkLayout;
     private LinkSpanDrawable.LinkCollector links;
-    private Point urlPathOffset = new Point();
-    private LinkPath urlPath = new LinkPath(true);
     private Browser.Progress currentProgress;
     private LoadingDrawable currentLoading;
 
@@ -132,13 +130,22 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setFocusable(false);
         container.addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.BOTTOM, 18, 0, 18, 10));
 
+        addView(container, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.FILL_HORIZONTAL));
+        backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+
+        setWillNotDraw(false);
+    }
+
+    private void ensureExpansionViews() {
+        if (showMoreTextView != null) {
+            return;
+        }
+        final Context context = getContext();
         bottomShadow = new FrameLayout(context);
         Drawable shadowDrawable = context.getResources().getDrawable(R.drawable.gradient_bottom).mutate();
         ThemeBind.drawableColorFilter(this, shadowDrawable, Theme.key_windowBackgroundWhite, resourcesProvider, PorterDuff.Mode.SRC_ATOP);
         bottomShadow.setBackground(shadowDrawable);
-        addView(bottomShadow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 12, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 0, 16, 0));
-
-        addView(container, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.FILL_HORIZONTAL));
+        addView(bottomShadow, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 12, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 16, 0, 16, 0));
 
         showMoreTextView = new TextView(context) {
             private boolean pressed = false;
@@ -187,9 +194,6 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         );
         showMoreTextBackgroundView.addView(showMoreTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         addView(showMoreTextBackgroundView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.BOTTOM, 18 - showMoreTextBackgroundView.getPaddingLeft() / AndroidUtilities.density, 0, 18 - showMoreTextBackgroundView.getPaddingRight() / AndroidUtilities.density, 6));
-        backgroundPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-
-        setWillNotDraw(false);
     }
 
     protected int processColor(int color) {
@@ -218,7 +222,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         int x = (int) event.getX();
         int y = (int) event.getY();
 
-        if (showMoreTextView.getVisibility() == View.VISIBLE &&
+        if (shouldExpand && showMoreTextView != null &&
             x >= showMoreTextBackgroundView.getLeft() && x <= showMoreTextBackgroundView.getRight() &&
             y >= showMoreTextBackgroundView.getTop() && y <= showMoreTextBackgroundView.getBottom()
         ) {
@@ -277,25 +281,26 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
 
         drawText(canvas);
 
-        float viewAlpha = showMoreTextBackgroundView.getAlpha();
-        if (viewAlpha > 0) {
-            canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
+        if (shouldExpand) {
             showMoreBackgroundDrawable.setAlpha((int) (alpha * 255));
-            canvas.translate(showMoreTextBackgroundView.getLeft(), showMoreTextBackgroundView.getTop());
-            showMoreTextBackgroundView.draw(canvas);
-            canvas.restore();
+            drawExpansionView(canvas, showMoreTextBackgroundView);
+            drawExpansionView(canvas, bottomShadow);
         }
-        viewAlpha = bottomShadow.getAlpha();
-        if (viewAlpha > 0) {
-            canvas.save();
-            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (viewAlpha * 255), Canvas.ALL_SAVE_FLAG);
-            canvas.translate(bottomShadow.getLeft(), bottomShadow.getTop());
-            bottomShadow.draw(canvas);
-            canvas.restore();
-        }
-
         container.draw(canvas);
+    }
+
+    private void drawExpansionView(Canvas canvas, View view) {
+        final float alpha = view.getAlpha();
+        if (alpha <= 0f) {
+            return;
+        }
+        final int save = canvas.save();
+        canvas.translate(view.getLeft(), view.getTop());
+        if (alpha < 1f) {
+            canvas.saveLayerAlpha(0, 0, view.getWidth(), view.getHeight(), (int) (alpha * 255), Canvas.ALL_SAVE_FLAG);
+        }
+        view.draw(canvas);
+        canvas.restoreToCount(save);
     }
 
     final float SPACE = dp(3f);
@@ -387,18 +392,15 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         if (lastMaxWidth <= 0) {
             lastMaxWidth = AndroidUtilities.displaySize.x - dp(18 + 18);
         }
-        checkTextLayout(lastMaxWidth, true);
-        updateHeight();
-        int wasValueVisibility = valueTextView.getVisibility();
+
         if (TextUtils.isEmpty(value)) {
             valueTextView.setVisibility(GONE);
         } else {
             valueTextView.setText(value);
             valueTextView.setVisibility(VISIBLE);
         }
-        if (wasValueVisibility != valueTextView.getVisibility()) {
-            checkTextLayout(lastMaxWidth, true);
-        }
+        checkTextLayout(lastMaxWidth, true);
+        updateHeight();
         requestLayout();
     }
 
@@ -452,7 +454,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     };
 
     private LinkSpanDrawable hitLink(int x, int y) {
-        if (x >= showMoreTextView.getLeft() && x <= showMoreTextView.getRight() &&
+        if (shouldExpand && showMoreTextView != null && x >= showMoreTextView.getLeft() && x <= showMoreTextView.getRight() &&
             y >= showMoreTextView.getTop() &&  y <= showMoreTextView.getBottom()) {
             return null;
         }
@@ -631,8 +633,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                 if (expandT > 0.8f && container.getBackground() == null) {
                     container.setBackground(rippleBackground);
                 }
-                showMoreTextBackgroundView.setAlpha(1f - expandT);
-                bottomShadow.setAlpha((float) Math.pow(1f - expandT, 2f));
+                if (showMoreTextBackgroundView != null) {
+                    showMoreTextBackgroundView.setAlpha(1f - expandT);
+                    bottomShadow.setAlpha((float) Math.pow(1f - expandT, 2f));
+                }
 
                 updateHeight();
                 container.invalidate();
@@ -719,9 +723,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         }
         if (stringBuilder != null && (maxWidth != lastMaxWidth || force)) {
             textLayout = makeTextLayout(stringBuilder, maxWidth);
-            shouldExpand = textLayout.getLineCount() >= 4; // && valueTextView.getVisibility() != View.VISIBLE;
+            shouldExpand = !moreButtonDisabled && textLayout.getLineCount() >= 4;
 
-            if (textLayout.getLineCount() >= 3 && shouldExpand) {
+            if (shouldExpand) {
+                ensureExpansionViews();
                 int end = Math.max(textLayout.getLineStart(2), textLayout.getLineEnd(2));
                 if (stringBuilder.charAt(end - 1) == '\n')
                     end -= 1;
@@ -770,7 +775,10 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
                 );
             }
         }
-        showMoreTextView.setVisibility(shouldExpand ? View.VISIBLE : View.GONE);
+        if (showMoreTextBackgroundView != null) {
+            showMoreTextBackgroundView.setVisibility(shouldExpand ? View.VISIBLE : View.GONE);
+            bottomShadow.setVisibility(shouldExpand ? View.VISIBLE : View.GONE);
+        }
         if (!shouldExpand && container.getBackground() == null) {
             container.setBackground(rippleBackground);
         }

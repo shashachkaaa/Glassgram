@@ -115,6 +115,11 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         return super.dispatchTouchEvent(event)
     }
 
+    // Both tab strips attach a GONE host before knowing whether the titles fit.
+    // AbstractComposeView will create its composition on the first measure when shown.
+    override val shouldCreateCompositionOnAttachedToWindow: Boolean
+        get() = visibility != View.GONE
+
     override fun onAttachedToWindow() {
         // Also used in Telegram's dialogs, whose windows have no lifecycle
         ComposeOwners.install(this)
@@ -179,9 +184,11 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
      * null puts them back side by side, in slots of one width.
      */
     fun setTabWidths(widths: FloatArray?) {
-        val list = widths?.toList()
-        if (list != tabWidthsState) {
-            tabWidthsState = list
+        val current = tabWidthsState
+        if (widths == null) {
+            if (current != null) tabWidthsState = null
+        } else if (current == null || current.size != widths.size || widths.indices.any { widths[it] != current[it] }) {
+            tabWidthsState = widths.toList()
         }
     }
 

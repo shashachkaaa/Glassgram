@@ -9,6 +9,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -71,6 +72,7 @@ import org.telegram.ui.Stories.StoryWidgetsImageDecorator;
 import org.telegram.ui.Stories.recorder.DominantColors;
 import org.telegram.ui.Stories.recorder.StoryPrivacyBottomSheet;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 
 public class SharedPhotoVideoCell2 extends FrameLayout {
@@ -96,7 +98,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
     String videoText;
     boolean drawVideoIcon = true;
 
-    private int privacyType;
+    private int privacyType = -1;
     private Bitmap privacyBitmap;
     private Paint privacyPaint;
 
@@ -150,8 +152,10 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         this.check2 = true;
     }
     public void setReorder(boolean value) {
-        this.reorder = value;
-        invalidate();
+        if (reorder != value) {
+            reorder = value;
+            invalidate();
+        }
     }
 
     public SharedPhotoVideoCell2(Context context, SharedResources sharedResources, int currentAccount) {
@@ -538,7 +542,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
             default: resId = 0;
         }
         if (resId != 0) {
-            privacyBitmap = sharedResources.getPrivacyBitmap(getContext(), resId);
+            privacyBitmap = sharedResources.requestPrivacyBitmap(this, type, resId);
         }
         invalidate();
     }
@@ -1235,6 +1239,8 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         SparseArray<String> imageFilters = new SparseArray<>();
         private final HashMap<Integer, Bitmap> privacyBitmaps = new HashMap<>();
 
+        private final SparseArray<ArrayList<SharedPhotoVideoCell2>> pendingPrivacyIcons = new SparseArray<>();
+
         public SharedResources(Context context, Theme.ResourcesProvider resourcesProvider) {
             textPaint.setTextSize(dp(12));
             textPaint.setColor(Color.WHITE);
@@ -1260,6 +1266,51 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
                 AndroidUtilities.recycleBitmap(bitmap);
             }
             privacyBitmaps.clear();
+            pendingPrivacyIcons.clear();
+        }
+
+        // Called on the UI thread. Cells sharing an icon also share its decode and blur.
+        private Bitmap requestPrivacyBitmap(SharedPhotoVideoCell2 cell, int type, int resId) {
+            Bitmap cached = privacyBitmaps.get(resId);
+            if (cached != null) {
+                return cached;
+            }
+            ArrayList<SharedPhotoVideoCell2> pending = pendingPrivacyIcons.get(resId);
+            if (pending != null) {
+                if (!pending.contains(cell)) {
+                    pending.add(cell);
+                }
+                return null;
+            }
+            final ArrayList<SharedPhotoVideoCell2> waiting = new ArrayList<>();
+            waiting.add(cell);
+            pendingPrivacyIcons.put(resId, waiting);
+            final Resources resources = cell.getResources();
+            final int blurRadius = dp(1);
+            Utilities.globalQueue.postRunnable(() -> {
+                Bitmap result = renderPrivacyBitmap(resources, resId, blurRadius);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (pendingPrivacyIcons.get(resId) != waiting) {
+                        AndroidUtilities.recycleBitmap(result);
+                        return;
+                    }
+                    pendingPrivacyIcons.remove(resId);
+                    Bitmap icon = privacyBitmaps.get(resId);
+                    if (icon == null) {
+                        privacyBitmaps.put(resId, result);
+                        icon = result;
+                    } else {
+                        AndroidUtilities.recycleBitmap(result);
+                    }
+                    for (SharedPhotoVideoCell2 target : waiting) {
+                        if (target.privacyType == type) {
+                            target.privacyBitmap = icon;
+                            target.invalidate();
+                        }
+                    }
+                });
+            });
+            return null;
         }
 
         public Bitmap getPrivacyBitmap(Context context, int resId) {
@@ -1267,13 +1318,19 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
             if (bitmap != null) {
                 return bitmap;
             }
-            bitmap = BitmapFactory.decodeResource(context.getResources(), resId);
+            bitmap = renderPrivacyBitmap(context.getResources(), resId, dp(1));
+            privacyBitmaps.put(resId, bitmap);
+            return bitmap;
+        }
+
+        private static Bitmap renderPrivacyBitmap(Resources resources, int resId, int blurRadius) {
+            Bitmap bitmap = BitmapFactory.decodeResource(resources, resId);
             Bitmap shadowBitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(shadowBitmap);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             paint.setColorFilter(new PorterDuffColorFilter(0xFF606060, PorterDuff.Mode.SRC_IN));
             canvas.drawBitmap(bitmap, 0, 0, paint);
-            Utilities.stackBlurBitmap(shadowBitmap, dp(1));
+            Utilities.stackBlurBitmap(shadowBitmap, blurRadius);
             Bitmap resultBitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
             canvas = new Canvas(resultBitmap);
             canvas.drawBitmap(shadowBitmap, 0, 0, paint);
@@ -1283,9 +1340,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
             canvas.drawBitmap(bitmap, 0, 0, paint);
             shadowBitmap.recycle();
             bitmap.recycle();
-            bitmap = resultBitmap;
-            privacyBitmaps.put(resId, bitmap);
-            return bitmap;
+            return resultBitmap;
         }
     }
 

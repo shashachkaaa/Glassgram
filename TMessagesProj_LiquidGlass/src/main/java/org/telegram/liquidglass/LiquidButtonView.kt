@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -65,7 +66,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     private val slot = WindowRootSlot(this)
     private var watchJob: Job? = null
 
-    private var source: Source? = null
+    private var sourceState by mutableStateOf<Source?>(null)
     private var invalidateListener: InvalidateListener? = null
 
     private var tintState by mutableIntStateOf(0)
@@ -83,7 +84,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     fun setSource(source: Source?) {
-        this.source = source
+        sourceState = source
     }
 
     fun setInvalidateListener(listener: InvalidateListener?) {
@@ -161,8 +162,8 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
             )
             layout(0, 0, width + 2 * overflow, height + 2 * overflow)
         }
-        // What is under the button changes with every frame of its owner
-        backdropTick++
+        // A live backdrop follows its owner. A plain filled button has no pixels to refresh.
+        if (sourceState != null) backdropTick++
         Snapshot.sendApplyNotifications()
         canvas.save()
         canvas.translate(left - overflow, top - overflow)
@@ -206,7 +207,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
             layerBlock: (GraphicsLayerScope.() -> Unit)?
         ) {
             backdropTick
-            val source = source ?: return
+            val source = sourceState ?: return
             // As the library's own backdrops: what is behind does not swell or move with the
             // button, the glass shows what is under it where the press took it
             var sx = 1f
@@ -237,6 +238,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
         // Read as the button is drawn: the owner draws it right after setting them
         LiquidButton(
             backdrop = backdrop,
+            hasBackdrop = { sourceState != null },
             interactiveHighlight = highlight,
             modifier = Modifier
                 .fillMaxSize()
@@ -252,7 +254,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     /** Back at rest, without an owner: no source, no colors, no press. */
     private fun resetForPool() {
-        source = null
+        setSource(null)
         invalidateListener = null
         tintState = 0
         surfaceColorState = 0

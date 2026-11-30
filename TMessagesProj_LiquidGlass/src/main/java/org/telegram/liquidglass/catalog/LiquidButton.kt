@@ -47,7 +47,8 @@ fun LiquidButton(
     isInteractive: Boolean = true,
     tint: () -> Color = { Color.Unspecified },
     surfaceColor: () -> Color = { Color.Unspecified },
-    cornerRadius: () -> Dp = { Dp.Infinity }
+    cornerRadius: () -> Dp = { Dp.Infinity },
+    hasBackdrop: () -> Boolean = { true }
 ) {
     val motion = remember { LiquidButtonMotion() }
     Box(
@@ -60,9 +61,11 @@ fun LiquidButton(
                     if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)
                 },
                 effects = {
-                    vibrancy()
-                    blur(2f.dp.toPx())
-                    lens(12f.dp.toPx(), 24f.dp.toPx())
+                    if (hasBackdrop()) {
+                        vibrancy()
+                        blur(2f.dp.toPx())
+                        lens(12f.dp.toPx(), 24f.dp.toPx())
+                    }
                 },
                 layerBlock = if (isInteractive) {
                     {

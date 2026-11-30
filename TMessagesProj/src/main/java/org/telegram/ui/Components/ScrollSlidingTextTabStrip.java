@@ -286,6 +286,10 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
                             positionToId.put(to, fromId);
                             idToPosition.put(fromId, to);
 
+                            final int fromWidth = positionToWidth.get(from);
+                            positionToWidth.put(from, positionToWidth.get(to));
+                            positionToWidth.put(to, fromWidth);
+
                             tabsContainer.removeViewAt(Math.max(from, to));
                             tabsContainer.removeViewAt(Math.min(from, to));
 
@@ -1202,23 +1206,14 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         return viewport > 0 ? Math.min(row, viewport) : row;
     }
 
-    /**
-     * Each tab as wide as its title with the row's padding around it, from the tab itself (the
-     * widths kept by position are not swapped when tabs are reordered); stretched to fill the
-     * capsule when they are fewer than it holds.
-     */
+    /** Uses the title widths measured when the tabs were populated, in their current order. */
     private float[] liquidScrollTabWidths(int count, int viewport) {
         if (liquidTabWidths == null || liquidTabWidths.length != count) {
             liquidTabWidths = new float[count];
         }
         float total = 0;
         for (int a = 0; a < count; a++) {
-            final View child = tabsContainer.getChildAt(a);
-            float width = 0;
-            if (child instanceof TextView) {
-                final TextView tab = (TextView) child;
-                width = (float) Math.ceil(HintView2.measureCorrectly(tab.getText(), tab.getPaint())) + dp(32);
-            }
+            final float width = positionToWidth.get(a);
             liquidTabWidths[a] = width;
             total += width;
         }

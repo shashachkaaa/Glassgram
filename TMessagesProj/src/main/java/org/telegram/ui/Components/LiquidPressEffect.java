@@ -148,7 +148,6 @@ public class LiquidPressEffect {
 
     private void bindButton(LiquidButtonView b) {
         button = b;
-        b.setSource(buttonSource);
         b.setInvalidateListener(buttonInvalidateListener);
         view.invalidate();
     }
@@ -266,6 +265,7 @@ public class LiquidPressEffect {
         buttonTop = top;
         buttonWidth = right - left;
         buttonHeight = bottom - top;
+        button.setSource(buttonGlass != null || buttonBackdrop != null ? buttonSource : null);
         button.setSurfaceColor(surfaceColor);
         button.setTint(tint);
         button.setCornerRadius(radius >= Math.min(buttonWidth, buttonHeight) / 2f - 0.5f ? Float.POSITIVE_INFINITY : radius);
