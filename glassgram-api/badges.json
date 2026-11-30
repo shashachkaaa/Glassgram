@@ -230,23 +230,23 @@
     ],
     "6188761199": [
       {
+        "id": "durovscap-3478",
+        "slug": "DurovsCap-3478",
+        "title": "",
+        "pinned": true,
+        "position": 0
+      },
+      {
         "id": "astralshard-773",
         "slug": "AstralShard-773",
         "title": "",
         "pinned": false,
-        "position": 0,
+        "position": 1,
         "background": true
       },
       {
         "id": "plushpepe-1692",
         "slug": "PlushPepe-1692",
-        "title": "",
-        "pinned": false,
-        "position": 1
-      },
-      {
-        "id": "durovscap-3478",
-        "slug": "DurovsCap-3478",
         "title": "",
         "pinned": false,
         "position": 2
