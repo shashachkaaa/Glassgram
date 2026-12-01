@@ -270,7 +270,8 @@
         "slug": "LightSword-48781",
         "title": "",
         "pinned": true,
-        "position": 2
+        "position": 2,
+        "background": true
       },
       {
         "id": "iongem-3794",
@@ -291,8 +292,7 @@
         "slug": "KhabibsPapakha-7332",
         "title": "",
         "pinned": false,
-        "position": 5,
-        "background": true
+        "position": 5
       },
       {
         "id": "mythmask-152379",
