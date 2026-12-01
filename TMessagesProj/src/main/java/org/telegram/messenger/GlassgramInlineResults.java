@@ -230,7 +230,7 @@ public final class GlassgramInlineResults {
         double starsUsd = 0;
         try {
             // what a star costs: Telegram's rate per 1000 stars, in cents
-            final float rate1000 = MessagesController.getInstance(UserConfig.selectedAccount).starsUsdSellRate1000;
+            final double rate1000 = MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdSellRate1000.get();
             starsUsd = rate1000 / 100000.0;
         } catch (Exception ignore) {
         }

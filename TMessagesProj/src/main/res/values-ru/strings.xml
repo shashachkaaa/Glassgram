@@ -1153,4 +1153,6 @@
     <string name="GlassgramLocalDialogEarlier">Показать более ранние сообщения</string>
     <string name="GlassgramLocalDialogUnavailable">Файл не был сохранён или уже удалён из локального хранилища.</string>
     <string name="GlassgramVoiceInputHint">Голосовой ввод…</string>
+    <string name="GlassgramVoiceInputPaused">Голосовой ввод на паузе</string>
+    <string name="GlassgramVoiceInputUnavailable">Не удалось распознать речь. Проверьте микрофон и настройки распознавания речи.</string>
 </resources>

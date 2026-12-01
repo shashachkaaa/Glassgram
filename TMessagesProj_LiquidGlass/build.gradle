@@ -1,5 +1,4 @@
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 repositories {
@@ -21,11 +20,11 @@ dependencies {
 }
 
 android {
-    compileSdkVersion 36
+    compileSdk 36
     namespace 'org.telegram.liquidglass'
 
     defaultConfig {
-        minSdkVersion 21
+        minSdk 21
     }
 
     buildFeatures {

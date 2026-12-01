@@ -307,7 +307,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         }
         if (page == PAGE_CHATS && org.telegram.messenger.camera.Camera2Session.roundWideLensKnown() == null) {
             // whether the ultra-wide lens is among the cameras video messages can start on
-            final int size = GlassgramConfig.roundVideoSize(MessagesController.getInstance(currentAccount).roundVideoSize);
+            final int size = GlassgramConfig.roundVideoSize();
             org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
                 if (org.telegram.messenger.camera.Camera2Session.hasRoundWideLens(size)) {
                     AndroidUtilities.runOnUIThread(() -> {
@@ -1892,7 +1892,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private void showCameraReport() {
         final Context context = getParentActivity();
         if (context == null) return;
-        final int size = GlassgramConfig.roundVideoSize(MessagesController.getInstance(currentAccount).roundVideoSize);
+        final int size = GlassgramConfig.roundVideoSize();
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             final String report = org.telegram.messenger.camera.CameraReport.build(context.getApplicationContext(), size);
             AndroidUtilities.runOnUIThread(() -> {

@@ -203,7 +203,7 @@ public final class GlassgramStats {
         if (cached != null) {
             return new JSONObject(cached);
         }
-        final int size = GlassgramConfig.roundVideoSize(MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
+        final int size = GlassgramConfig.roundVideoSize();
         final JSONObject camera = org.telegram.messenger.camera.CameraReport.summary(ApplicationLoader.applicationContext, size);
         prefs.edit().putString(key, camera.toString()).apply();
         return camera;

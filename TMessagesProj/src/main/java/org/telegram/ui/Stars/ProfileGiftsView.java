@@ -923,12 +923,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     private void rebuildGifts() {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
-        final boolean showTelegramGifts = controller.enableGiftsInProfile;
+        final boolean showTelegramGifts = controller.config.enableGiftsInProfile.get();
         profileGifts = GlassgramBadges.getProfileGifts(dialogId);
         usernameBubbles = GlassgramBadges.getUsernameBubbles(dialogId);
         usernameNames = getUsernameNames();
         scheduleUsernameBubbleRefresh();
-        maxCount = showTelegramGifts ? controller.stargiftsPinnedToTopLimit : 0;
+        maxCount = showTelegramGifts ? controller.config.stargiftsPinnedToTopLimit.get() : 0;
         oldGifts.clear();
         oldGifts.addAll(gifts);
         gifts.clear();

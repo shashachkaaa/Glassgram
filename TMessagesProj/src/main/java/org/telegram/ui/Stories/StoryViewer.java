@@ -1459,9 +1459,9 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                         final LivePlayer fromPip = LiveStoryPipContent.takePlayer(call);
                         if (livePlayer != null && livePlayer != fromPip) {
                             if (livePlayer.outgoing || LiveStoryPipContent.keepsPlayer(livePlayer)) {
-                                if (fromPip == null && livePlayer.getDisplaySink() == liveView.getSink())
+                                if (fromPip == null && liveView.isAttachedTo(livePlayer))
                                     return;
-                                livePlayer.setDisplaySink(null);
+                                livePlayer.clearDisplay();
                             } else {
                                 livePlayer.destroy();
                             }
@@ -1491,15 +1491,15 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                             if (LivePlayer.recording != null && LivePlayer.recording.equals(call)) {
                                 livePlayer = LivePlayer.recording;
                             } else {
-                                livePlayer = new LivePlayer(context, currentAccount, storyItem, dialogId, storyId, rtmp_stream, call);
+                                livePlayer = LivePlayer.create(context, currentAccount, storyItem, dialogId, storyId, rtmp_stream, call);
                             }
                         }
-                        livePlayer.setDisplaySink(liveView.getSink());
+                        liveView.attachPlayer(livePlayer);
                         LiveStoryPipContent.onPrimary(StoryViewer.this, livePlayer);
                         currentPlayerScope = scope;
                         currentPlayerScope.firstFrameRendered = false;
                         currentPlayerScope.renderView = aspectRatioFrameLayout;
-                        currentPlayerScope.textureView = liveView.textureView;
+                        currentPlayerScope.textureView = liveView.getVideoTextureView();
                         currentPlayerScope.surfaceView = liveView.surfaceView;
                         currentPlayerScope.livePlayer = livePlayer;
                         liveView.setScope(dialogId, currentPlayerScope);
@@ -1515,7 +1515,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                         if (livePlayer != null) {
                             if (livePlayer.outgoing) {
-                                livePlayer.setDisplaySink(null);
+                                livePlayer.clearDisplay();
                             } else {
                                 livePlayer.destroy();
                             }
@@ -1535,7 +1535,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                         if (livePlayer != null) {
                             if (livePlayer.outgoing) {
-                                livePlayer.setDisplaySink(null);
+                                livePlayer.clearDisplay();
                             } else {
                                 livePlayer.destroy();
                             }
@@ -2708,7 +2708,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         }
         if (livePlayer != null && !LiveStoryPipContent.keepsPlayer(livePlayer)) {
             if (livePlayer.outgoing) {
-                livePlayer.setDisplaySink(null);
+                livePlayer.clearDisplay();
             } else {
                 livePlayer.destroy();
             }
@@ -3121,7 +3121,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             }
             if (livePlayer != null) {
                 if (livePlayer.outgoing) {
-                    livePlayer.setDisplaySink(null);
+                    livePlayer.clearDisplay();
                 } else {
                     livePlayer.destroy();
                 }

@@ -159,6 +159,14 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
         buttonHolders[buttonId].visibilityAnimator.setValue(show, animated);
     }
 
+    private boolean centerMenuVisible;
+
+    public void setCenterMenuVisible(boolean visible) {
+        centerMenuVisible = visible;
+        container.setAlpha(visible ? 0 : 1);
+        invalidate();
+    }
+
     public void setupDrawableForContainer() {
         if (containerDrawable == null) {
             containerDrawable = blurredBackgroundDrawableViewFactory.create(this, colorProvider)
@@ -447,7 +455,7 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        if (child != container) {
+        if (child != container || centerMenuVisible) {
             return super.drawChild(canvas, child, drawingTime);
         }
         tmpRect.set(totalWidthLeft + dp(1), 0,

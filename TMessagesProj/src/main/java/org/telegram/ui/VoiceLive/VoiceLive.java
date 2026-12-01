@@ -3,20 +3,23 @@
 // `adb logcat -s VoiceLive Dictation` shows the tap, the recogniser sessions and the overlay's lifecycle.
 package org.telegram.ui.VoiceLive;
 
-import android.os.Build;
-
 import org.telegram.messenger.MessagesController;
 
 public final class VoiceLive {
 
-    public static final String KEY = "design_voice_live_transcript";
     static final String TAG = "VoiceLive";
 
     private VoiceLive() {}
 
     /** An opt-in preview of the audio transcript while recording a voice message. */
+    public static final String ENABLED_KEY = "design_voice_live_transcript";
+
     public static boolean isEnabled() {
-        return MessagesController.getGlobalMainSettings().getBoolean(KEY, false);
+        return MessagesController.getGlobalMainSettings().getBoolean(ENABLED_KEY, false);
+    }
+
+    public static void setEnabled(boolean on) {
+        MessagesController.getGlobalMainSettings().edit().putBoolean(ENABLED_KEY, on).apply();
     }
 
     /** [VOICE-FIELD] user 11-13: a second look, kept beside the first — the text grows in a glass field above the recording
@@ -32,14 +35,8 @@ public final class VoiceLive {
         MessagesController.getGlobalMainSettings().edit().putBoolean(FIELD_KEY, on).apply();
     }
 
-    public static void setEnabled(boolean on) {
-        MessagesController.getGlobalMainSettings().edit().putBoolean(KEY, on).apply();
-    }
-
-    /** On, the server has speech models, and the device can do it: tinyasr (as dictation) needs nothing more; the
-     *  system recogniser fallback needs API 33+ (it's fed through EXTRA_AUDIO_SOURCE) with a recognition service. */
-    public static boolean isAvailable() {
-        return isEnabled() && org.telegram.ui.Dictation.DictationAsr.isUsable() && (!org.telegram.ui.Dictation.DictationAsr.isGoogleFallback()
-            || Build.VERSION.SDK_INT >= 33 && org.telegram.ui.Dictation.Dictation.isAvailable());
+    /** On, and the server has speech models: tinyasr (as dictation) needs nothing more. */
+    public static boolean isAvailable(long dialogId) {
+        return isEnabled() && org.telegram.ui.Dictation.DictationAsr.isUsable();
     }
 }

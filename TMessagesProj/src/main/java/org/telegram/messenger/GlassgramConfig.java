@@ -3,6 +3,8 @@ package org.telegram.messenger;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.telegram.utils.settings.SharedSettings;
+
 /**
  * Glassgram's own preferences (Settings → Glassgram), read straight from static fields by the
  * code they change.
@@ -227,50 +229,17 @@ public class GlassgramConfig {
     public static int proxyMode = GlassgramProxy.MODE_AUTO;
     public static boolean sendStats = true;
 
-    /** The size video messages are recorded at with high quality. */
-    public static final int ROUND_HIGH_QUALITY_SIZE = 640;
-
-    /** The cameras video messages can start on, in the order they're offered; ASK picks one of the others each time. */
-    public static final int ROUND_CAMERA_MAIN = 0, ROUND_CAMERA_FRONT = 1, ROUND_CAMERA_WIDE = 2, ROUND_CAMERA_ASK = 3;
-
-    /** Whether video messages use the camera options above, which only Camera2 has. */
-    public static boolean roundCameraTweaks() {
-        // the ultra-wide lens is a zoom of Camera2's below 1x, and asking may pick it
-        return roundFps60 || roundStabilization || roundWideCamera || roundHighQuality
-                || roundCamera == ROUND_CAMERA_WIDE || roundCamera == ROUND_CAMERA_ASK;
+    /** Resolution used by the video message recorder. */
+    public static int roundVideoSize() {
+        final int defaultSize = SharedSettings.roundVideoOutputResolution.get().getSize();
+        return roundHighQuality ? Math.max(defaultSize, ROUND_HIGH_QUALITY_SIZE) : defaultSize;
     }
 
-    /** The camera the video message being started is on: the one picked when asked, else the setting; never ASK. */
-    public static int takeRoundCamera() {
-        int camera = roundCameraNext >= 0 ? roundCameraNext : roundCamera;
-        roundCameraNext = -1;
-        if (camera < ROUND_CAMERA_MAIN || camera > ROUND_CAMERA_WIDE) {
-            // asked nowhere, as when the recording started some other way: Telegram's own front camera
-            camera = ROUND_CAMERA_FRONT;
-        } else if (camera == ROUND_CAMERA_WIDE && !roundWideAllowed()) {
-            camera = ROUND_CAMERA_MAIN;
-        }
-        return camera;
-    }
-
-    /** Whether video messages may go onto the ultra-wide lens here: the team turns it off on phones it breaks. */
-    public static boolean roundWideAllowed() {
-        return !GlassgramRemoteConfig.isForced("roundWideCamera");
-    }
-
-    /** The size video messages are recorded at: the server's, or larger with high quality. */
-    public static int roundVideoSize(int serverSize) {
-        return roundHighQuality ? Math.max(serverSize, ROUND_HIGH_QUALITY_SIZE) : serverSize;
-    }
-
-    /**
-     * The video bitrate for video messages, in bits a second: the server's, or with high quality
-     * raised with the size, a little less than its area as larger pictures compress better.
-     */
-    public static int roundVideoBitrate(int serverSize, int serverBitrate) {
-        final int size = roundVideoSize(serverSize);
-        if (size <= serverSize || serverSize <= 0) return serverBitrate;
-        return (int) (serverBitrate * Math.pow(size / (double) serverSize, 1.5));
+    /** Recording bitrate in bits per second, scaled with the high-quality resolution. */
+    public static int roundVideoBitrate() {
+        final int defaultSize = SharedSettings.roundVideoOutputResolution.get().getSize();
+        final int defaultBitrate = SharedSettings.roundVideoVideoBitrate.get();
+        return (int) (defaultBitrate * Math.pow(roundVideoSize() / (double) defaultSize, 1.5));
     }
 
     /** Whether reactions are hidden in this chat: channels, groups, or private chats and bots. */

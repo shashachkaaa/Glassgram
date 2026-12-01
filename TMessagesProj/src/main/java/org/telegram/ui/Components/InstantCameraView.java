@@ -185,11 +185,12 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     private CameraGLThread cameraThread;
     private Size[] previewSize = new Size[2];
     private Size pictureSize;
-    private Size aspectRatio = SharedConfig.roundCamera16to9 ? new Size(16, 9) : new Size(4, 3);
+    private Size aspectRatio = new Size(16, 9);
     private TextureView textureView;
     private BackupImageView textureOverlayView;
     // glassGram: the video message options in glassGram settings need Camera2
-    private final boolean useCamera2 = SharedConfig.isUsingCamera2(currentAccount) || GlassgramConfig.roundCameraTweaks();
+    private final boolean useCamera2 = GlassgramConfig.roundCameraTweaks()
+            || ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE).getBoolean("useCamera2Force_2", true);
     private CameraSession cameraSession;
     private boolean bothCameras;
     private Camera2Session[] camera2Sessions = new Camera2Session[2];
@@ -205,7 +206,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     /** glassGram: a Camera2 session with the video message options from glassGram settings. */
     private Camera2Session createCamera2Session(boolean front) {
-        final int size = GlassgramConfig.roundVideoSize(MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
+        final int size = GlassgramConfig.roundVideoSize();
         // both cameras at once only promise to work together as they are, so keep the usual back one then
         // with the ultra-wide option, the back camera is the one that can zoom out onto the ultra-wide lens
         final boolean wide = !front && (GlassgramConfig.roundWideCamera || startWide);
@@ -967,10 +968,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             animatorSet.removeAllListeners();
             animatorSet.cancel();
         }
-        PipRoundVideoView pipRoundVideoView = PipRoundVideoView.getInstance();
-        if (pipRoundVideoView != null) {
-            pipRoundVideoView.showTemporary(!open);
-        }
+        MediaController.getInstance().setRoundPipHidden(open);
         if (open && !opened) {
             cameraContainer.setTranslationX(0);
             textureOverlayView.setTranslationX(0);
@@ -1416,7 +1414,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
     @Deprecated // used for old Camera1 API only
     private boolean allowBigSizeCamera() {
-        if (SharedConfig.bigCameraForRound) {
+        if (ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Context.MODE_PRIVATE).getBoolean("bigCameraForRound", false)) {
             return true;
         }
         if (SharedConfig.deviceIsAboveAverage()) {
@@ -2553,9 +2551,8 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
 
             started = true;
             // glassGram: larger, with more bits, for high quality
-            final MessagesController messagesController = MessagesController.getInstance(currentAccount);
-            int resolution = GlassgramConfig.roundVideoSize(messagesController.roundVideoSize);
-            int bitrate = GlassgramConfig.roundVideoBitrate(messagesController.roundVideoSize, messagesController.roundVideoBitrate) * 1024;
+            int resolution = GlassgramConfig.roundVideoSize();
+            int bitrate = GlassgramConfig.roundVideoBitrate();
             // glassGram: 60 FPS when the camera was set to it, with more bits for the extra frames
             final Camera2Session session = camera2SessionCurrent;
             frameRate = useCamera2 && session != null && session.isFps60() ? 60 : 30;
@@ -3609,7 +3606,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
                 audioFormat.setString(MediaFormat.KEY_MIME, AUDIO_MIME_TYPE);
                 audioFormat.setInteger(MediaFormat.KEY_SAMPLE_RATE, audioSampleRate);
                 audioFormat.setInteger(MediaFormat.KEY_CHANNEL_COUNT, 1);
-                audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, MessagesController.getInstance(currentAccount).roundAudioBitrate * 1024);
+                audioFormat.setInteger(MediaFormat.KEY_BIT_RATE, 64_000);
                 audioFormat.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2048 * AudioBufferInfo.MAX_SAMPLES);
 
                 audioEncoder = MediaCodec.createEncoderByType(AUDIO_MIME_TYPE);
@@ -3999,7 +3996,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     private String createFragmentShader(Size previewSize) {
-        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < GlassgramConfig.roundVideoSize(MessagesController.getInstance(currentAccount).roundVideoSize)) {
+        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < GlassgramConfig.roundVideoSize()) {
             return "#extension GL_OES_EGL_image_external : require\n" +
                     "precision highp float;\n" +
                     "varying vec2 vTextureCoord;\n" +
@@ -4055,7 +4052,7 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
     }
 
     private String createFragmentShaderV2(Size previewSize) {
-        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < GlassgramConfig.roundVideoSize(MessagesController.getInstance(currentAccount).roundVideoSize)) {
+        if (SharedConfig.deviceIsLow() || !allowBigSizeCamera() || previewSize != null && Math.max(previewSize.getHeight(), previewSize.getWidth()) * 0.7f < GlassgramConfig.roundVideoSize()) {
             return "#extension GL_OES_EGL_image_external : require\n" +
                     "precision highp float;\n" +
                     "varying vec2 vTextureCoord;\n" +
@@ -4279,23 +4276,6 @@ public class InstantCameraView extends InstantCameraViewBase implements Notifica
             finishZoomTransition.setDuration(350);
             finishZoomTransition.setInterpolator(CubicBezierInterpolator.DEFAULT);
             finishZoomTransition.start();
-        }
-    }
-
-    public interface Delegate {
-
-        View getFragmentView();
-        void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean b1, long stars);
-        Activity getParentActivity();
-        int getClassGuid();
-        long getDialogId();
-
-        default boolean isSecretChat() {
-            return false;
-        }
-
-        default boolean isInScheduleMode() {
-            return false;
         }
     }
 }

@@ -32,7 +32,7 @@ public class DictationControlsView extends View {
 
     public interface Delegate {
         void onCancel();
-        void onStop();
+        void onPauseButton();
         void onRightButton();
     }
 
@@ -88,7 +88,8 @@ public class DictationControlsView extends View {
     private final AnimatedFloat stopIslandT = new AnimatedFloat(this, 0, 320, new CubicBezierInterpolator(.25, .1, .25, 1));
     private final AnimatedFloat stopIslandOutT = new AnimatedFloat(this, 0, 150, CubicBezierInterpolator.EASE_OUT); // [DICT-STOP-OUT] user 11-11: a quicker fold (was 200)
     private float stopOutFromV, stopLastX, stopLastY;
-    private boolean stopIsland;
+    private boolean stopIsland, paused;
+    private final android.graphics.Path resumeIcon = new android.graphics.Path();
     private final RectF stopRect = new RectF();
     private final RectF bubbleWin = new RectF();
     private final int[] myLoc = new int[2];
@@ -885,6 +886,25 @@ public class DictationControlsView extends View {
         invalidate(); // live level / breathing
     }
 
+    public void setPaused(boolean paused) {
+        this.paused = paused;
+        invalidate();
+    }
+
+    private void drawPauseButton(Canvas canvas, float x, float y, float half, Paint paint, float corner) {
+        if (paused) {
+            resumeIcon.rewind();
+            resumeIcon.moveTo(x - half * .65f, y - half);
+            resumeIcon.lineTo(x + half, y);
+            resumeIcon.lineTo(x - half * .65f, y + half);
+            resumeIcon.close();
+            canvas.drawPath(resumeIcon, paint);
+        } else {
+            tmp.set(x - half, y - half, x + half, y + half);
+            canvas.drawRoundRect(tmp, corner, corner, paint);
+        }
+    }
+
     private void drawInlineStop(Canvas canvas, float shown, float enter) {
         final float visible = stopIslandT.set(stopIsland);
         final float progress = stopIsland ? CubicBezierInterpolator.EASE_BOTH.getInterpolation(enter) : visible;
@@ -904,8 +924,7 @@ public class DictationControlsView extends View {
         final float half = dpf2(5f) * lerp(.65f, 1f, progress);
         whitePaint.setColor(dark ? 0xFFE5E7EB : 0xFF424852);
         whitePaint.setAlpha(Math.round(255 * shown * progress * (pressed == 1 ? .65f : 1f)));
-        tmp.set(x - half, y - half, x + half, y + half);
-        canvas.drawRoundRect(tmp, dpf2(2), dpf2(2), whitePaint);
+        drawPauseButton(canvas, x, y, half, whitePaint, dpf2(2));
         whitePaint.setColor(0xFFFFFFFF);
     }
 
@@ -1060,8 +1079,7 @@ public class DictationControlsView extends View {
             final int sa = stopIcon.getAlpha();
             stopIcon.setAlpha((int) (sa * ic));
             final float hs = dpf2(5.5f) * (stopIsland ? lerp(.5f, 1f, ic) : outS);
-            tmp.set(cx - hs, cy - hs, cx + hs, cy + hs);
-            canvas.drawRoundRect(tmp, dpf2(2.4f), dpf2(2.4f), stopIcon);
+            drawPauseButton(canvas, cx, cy, hs, stopIcon, dpf2(2.4f));
             stopIcon.setAlpha(sa);
         }
     }
@@ -1093,7 +1111,7 @@ public class DictationControlsView extends View {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
                 if (p == 0) delegate.onCancel();
-                else if (p == 1) delegate.onStop();
+                else if (p == 1) delegate.onPauseButton();
                 else delegate.onRightButton();
             }
             return true;

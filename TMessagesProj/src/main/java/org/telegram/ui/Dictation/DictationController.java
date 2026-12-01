@@ -127,12 +127,13 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return rebuild;
     }
 
-    private static final int IDLE = 0, LISTENING = 1, FINISHING = 2, READY = 3, BUSY = 4;
+    private static final int IDLE = 0, LISTENING = 1, FINISHING = 2, READY = 3, BUSY = 4, PAUSED = 5;
 
     private final Host host;
     private final Context context;
     private final Theme.ResourcesProvider rp;
     private int state = IDLE;
+    private boolean pauseRequested;
 
     private DictationControlsView controls;
     private DictationOverlay overlay;
@@ -146,16 +147,23 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private int regionStart;
     private String original;      // text before any style was applied (↶ target)
     private DictationAi.Style lastStyle = DictationAi.ENHANCE;
+    private boolean typedSource; // [AI-INLINE] the island was opened on a typed text (Enhance = Fix), not on dictation
+    private String translateLang; // [AI-INLINE] the last language translated into from the island
     private boolean selfEdit;
     /** [DICT-MANUAL-EDIT] the recogniser's latest full text, how much of it is already consumed (kept in the field before a
      *  manual edit), and whether the next new words need a separating space */
     private String lastFull = "";
+    private String dictatedPrefix = "";
     private int fullConsumed;
     private boolean needSpace;
 
-    /** [DICT-MANUAL-EDIT] the recogniser's full text → the part that belongs to the current region (after a manual edit) */
+    private String withDictatedPrefix(String full) {
+        if (TextUtils.isEmpty(full)) return dictatedPrefix;
+        return dictatedPrefix.isEmpty() ? full : dictatedPrefix + " " + full;
+    }
+
+    /** The recognizer's text that still belongs to the current region after a manual edit. */
     private String regionPart(String full) {
-        if (full == null) full = "";
         lastFull = full;
         if (fullConsumed <= 0) return full;
         String tail = full.length() > fullConsumed ? full.substring(fullConsumed) : "";
@@ -195,6 +203,15 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     public boolean isListening() {
         return state == LISTENING || state == FINISHING;
+    }
+
+    /** The cursor glides only while the transcription runs (dictated text grows in bursts); typing gets the plain one. */
+    private void setState(int newState) {
+        state = newState;
+        final EditText et = host.getEditText();
+        if (et instanceof org.telegram.ui.Components.EditTextBoldCursor) {
+            ((org.telegram.ui.Components.EditTextBoldCursor) et).smoothCursorEnabled = isListening();
+        }
     }
 
     // ---------------------------------------------------------------- setup
@@ -297,6 +314,34 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private final DictationGlowConfig.Listener glowConfigListener = this::resolveDayPalette;
     private boolean glowConfigListening;
 
+    /** [VOICE-FIELD-WALLPAPER] the chat wallpaper's average colour seen from any view inside the chat (0 = unknown) */
+    public static int measureWallpaperAverage(View any) {
+        View v = any;
+        while (v != null && !(v instanceof org.telegram.ui.Components.SizeNotifierFrameLayout)) {
+            v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        }
+        if (v == null) return 0;
+        final android.graphics.drawable.Drawable bg = ((org.telegram.ui.Components.SizeNotifierFrameLayout) v).getBackgroundImage();
+        if (bg == null) return 0;
+        try {
+            final android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888);
+            final Canvas c = new Canvas(b);
+            final Rect old = new Rect(bg.getBounds());
+            bg.setBounds(0, 0, 8, 8);
+            bg.draw(c);
+            bg.setBounds(old);
+            long r = 0, g = 0, bl = 0;
+            for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+                final int p = b.getPixel(x, y);
+                r += android.graphics.Color.red(p); g += android.graphics.Color.green(p); bl += android.graphics.Color.blue(p);
+            }
+            b.recycle();
+            return android.graphics.Color.rgb((int) (r / 64), (int) (g / 64), (int) (bl / 64));
+        } catch (Throwable ignore) {
+            return 0;
+        }
+    }
+
     /** Average wallpaper colour behind the chat (a tiny downsampled draw), measured on setup / theme change only. */
     private void measureWallpaper() {
         try {
@@ -345,13 +390,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         @Override
         public void afterTextChanged(Editable s) {
             if (selfEdit) return;
-            if (state == LISTENING) {
+            if (state == LISTENING || state == PAUSED || (state == FINISHING && pauseRequested)) {
                 // [DICT-MANUAL-EDIT] user 11-12: typing / fixing by hand while listening — what is in the field now is kept
                 // as it stands: the recogniser's text heard so far counts as consumed, and the next words go after the
                 // user's text (they used to replace the whole dictated region and wiped the manual edit)
                 fullConsumed = lastFull.length();
                 regionStart = s.length();
                 needSpace = s.length() > 0 && !Character.isWhitespace(s.charAt(s.length() - 1));
+                if (state == PAUSED) updatePausedSendButton();
                 return;
             }
             if ((state == READY) && TextUtils.isEmpty(s)) {
@@ -490,9 +536,12 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         }
         regionStart = len;
         lastFull = "";
+        dictatedPrefix = "";
+        pauseRequested = false;
+        controls.setPaused(false);
         fullConsumed = 0;
         needSpace = false;
-        state = LISTENING;
+        setState(LISTENING);
         host.onActiveChanged();
         lastLoudTime = SystemClock.uptimeMillis();
         // "Listening…" is the field's hint from the very first frame (the field itself only fades in after the recording's
@@ -524,31 +573,24 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (!embedded) controls.setStopIsland(true);
         final String single = DictationAsr.singleLanguage(); // one language picked: shown right away, no "Detecting…"
         overlay.setLanguage(single != null ? shownName(single) : null);
+        overlay.setDetected(DictationAsr.isShowDetected() ? NO_VERDICT : null);
         overlay.setSettings(!inlineControls);
         lastLoudTime = lastTextTime = modeSince = SystemClock.uptimeMillis();
         loudSince = 0;
         if (!embedded) AndroidUtilities.runOnUIThread(quietChecker, 300);
+        startRecognition(!embedded);
+    }
+
+    private void startRecognition(boolean waitForVoiceRecorder) {
         final boolean simulated = Dictation.isSimulated();
-        recognizer = new DictationRecognizer(context, host.getCurrentAccount(), host.getDialogId(), simulated, this);
-        if (host.getEditText() instanceof org.telegram.ui.Components.EditTextBoldCursor) {
-            ((org.telegram.ui.Components.EditTextBoldCursor) host.getEditText()).smoothCursorEnabled = true;
-        }
-        Log.d(TAG, "start simulated=" + simulated);
-        final DictationRecognizer r = recognizer;
-        final long startAt = SystemClock.uptimeMillis() + (simulated || embedded ? 120 : 420);
-        final Runnable beginCapture = () -> {
-            if (recognizer != r || state != LISTENING) return;
-            // Never open a second AudioRecord while the outgoing voice recorder owns the mic.
-            // Capture immediately after release; the recogniser can replay this audio after the morph.
-            r.prepareCapture();
-            AndroidUtilities.runOnUIThread(() -> {
-                if (recognizer == r && state == LISTENING) r.start();
-            }, Math.max(0L, startAt - SystemClock.uptimeMillis()));
-        };
-        if (simulated || embedded) {
-            beginCapture.run();
+        final DictationRecognizer next = new DictationRecognizer(context, host.getCurrentAccount(), host.getDialogId(), simulated, this);
+        recognizer = next;
+        if (waitForVoiceRecorder && !simulated) {
+            MediaController.getInstance().runAfterVoiceRecorderReleased(() -> {
+                if (recognizer == next && state == LISTENING) next.start();
+            });
         } else {
-            MediaController.getInstance().runAfterVoiceRecorderReleased(beginCapture);
+            next.start();
         }
     }
 
@@ -630,7 +672,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     public void onText(String full, int stable) {
         if (!isListening()) return;
         lastTextTime = SystemClock.uptimeMillis(); // text activity delays the plane, but is not "speech" (no flip back)
-        if (full == null) full = "";
+        if (stable >= 0 && !dictatedPrefix.isEmpty()) stable += dictatedPrefix.length() + 1;
+        full = withDictatedPrefix(full);
         final String part = regionPart(full);
         // [DICT-DRAFT] the region is full's tail: the final chars in it are what's left of the stable prefix
         final int regionStable = stable < 0 ? -1 : Math.max(0, Math.min(part.length(), stable - (full.length() - part.length())));
@@ -643,7 +686,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     public void onStopped(String full, String error) {
         if (!isListening()) return;
         if (!TextUtils.isEmpty(full)) {
-            final String part = regionPart(full);
+            final String part = regionPart(withDictatedPrefix(full));
             if (fullConsumed <= 0 || !part.isEmpty()) {
                 selfEdit = true;
                 textAnimator.setRegionText(regionStart, part);
@@ -656,11 +699,25 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null && etR != null) imm.restartInput(etR);
         recognizer = null;
-        if (error != null) { // the recogniser's error is for the logs only (finish() logs it too): no toast
+        if (error != null) {
             Log.d(TAG, "stopped with error: " + error);
+            android.widget.Toast.makeText(context, LocaleController.getString(R.string.GlassgramVoiceInputUnavailable),
+                android.widget.Toast.LENGTH_SHORT).show();
+        }
+        if (pauseRequested) {
+            pauseRequested = false;
+            setState(PAUSED);
+            controls.setPaused(true);
+            controls.setLevel(0f);
+            updatePausedSendButton();
+            host.setListeningHint(LocaleController.getString(R.string.GlassgramVoiceInputPaused));
+            setGlow(false);
+            level = 0;
+            host.onActiveChanged();
+            return;
         }
         if (regionLength() > 0 || fullConsumed > 0 && host.getEditText().getText().toString().trim().length() > 0) { // [DICT-MANUAL-EDIT]
-            state = READY;
+            setState(READY);
             host.onActiveChanged(); // listening is over: what waited for it (page-down button, emoji suggestions) returns
             // the AI styles work on the whole message, including what was typed before dictating
             regionStart = 0;
@@ -686,7 +743,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             }
             // the ■ island folds back into the button while Enhance enters in its own slot (different places → no morph)
             AndroidUtilities.runOnUIThread(() -> {
-                if (state == READY || state == BUSY) overlay.setIsland(true);
+                if ((state == READY || state == BUSY) && aiAllowed()) overlay.setIsland(true);
             }, 90);
         } else {
             endListening();
@@ -695,7 +752,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             overlay.setSettings(false);
             overlay.setStopMode(false);
             setListReserve(false);
-            state = IDLE;
+            setState(IDLE);
             host.onActiveChanged();
         }
     }
@@ -749,7 +806,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     @Override
     public void onCancel() {
-        if (!isListening()) return;
+        if (!isListening() && state != PAUSED) return;
+        pauseRequested = false;
         if (recognizer != null) recognizer.cancel();
         recognizer = null;
         final Editable e = host.getEditText().getText();
@@ -766,7 +824,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         overlay.setSettings(false);
         overlay.setStopMode(false);
         setListReserve(false);
-        state = IDLE;
+        setState(IDLE);
         host.onActiveChanged();
     }
 
@@ -780,10 +838,44 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     }
 
     @Override
+    public void onPauseButton() {
+        if (state == PAUSED) {
+            dictatedPrefix = lastFull;
+            lastCounter = null;
+            setState(LISTENING);
+            controls.setPaused(false);
+            controls.setRightMode(inlineControls ? DictationControlsView.RIGHT_DOTS : DictationControlsView.RIGHT_STOP);
+            host.onActiveChanged();
+            updateListeningHint(true);
+            setGlow(true);
+            lastLoudTime = lastTextTime = modeSince = SystemClock.uptimeMillis();
+            loudSince = 0;
+            AndroidUtilities.runOnUIThread(quietChecker, 300);
+            // The first recognizer may have been paused while waiting for the voice recorder.
+            startRecognition(true);
+        } else {
+            pauseIfListening();
+        }
+    }
+
+    public void pauseIfListening() {
+        if (embedded || state != LISTENING) return;
+        pauseRequested = true;
+        setState(FINISHING);
+        AndroidUtilities.cancelRunOnUIThread(quietChecker);
+        recognizer.stop();
+    }
+
+    private void updatePausedSendButton() {
+        final Editable text = host.getEditText().getText();
+        controls.setRightMode(TextUtils.getTrimmedLength(text) > 0
+            ? DictationControlsView.RIGHT_SEND : DictationControlsView.RIGHT_DOTS);
+    }
+
     public void onStop() {
         if (state != LISTENING) return;
         AndroidUtilities.cancelRunOnUIThread(quietChecker);
-        state = FINISHING;
+        setState(FINISHING);
         controls.setStopIsland(false);
         controls.setRightMode(DictationControlsView.RIGHT_DOTS);
         controls.setCancelShown(false);
@@ -799,6 +891,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             if (controls.getRightMode() == DictationControlsView.RIGHT_SEND || e != null && (regionLength() > 0 || fullConsumed > 0) && e.toString().trim().length() > 0) {
                 sendNow();
             }
+        } else if (state == PAUSED && controls.getRightMode() == DictationControlsView.RIGHT_SEND) {
+            sendNow();
         } else if (state == READY) {
             // tapped during the hand-off: it already is the send button
             host.send();
@@ -821,7 +915,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         overlay.setStopMode(false);
         setListReserve(false);
         setFadingEdge(false);
-        state = IDLE;
+        setState(IDLE);
         // our button shows the native plane in the native place → the native send button takes over invisibly
         hiddenT = 0f;
         if (hideAnimator != null) hideAnimator.cancel();
@@ -1121,7 +1215,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             String name = null;
             try {
                 if (p[i].matches("[A-Za-z]{4}")) {
-                    name = new java.util.Locale.Builder().setScript(p[i]).build().getDisplayScript(ui);
+                    name = scriptName(p[0], p[i], ui);
                 } else if (p[i].matches("[A-Za-z]{2}|[0-9]{3}")) {
                     name = new java.util.Locale.Builder().setRegion(p[i]).build().getDisplayCountry(ui);
                 }
@@ -1137,6 +1231,31 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             raw.append(capital(p[i]));
         }
         return known ? system.toString() : raw.toString();
+    }
+
+    /** A script's name as it reads next to its language ("Simplified"), not on its own ("Simplified Han", which is
+     *  what getDisplayScript gives): the bracketed part of the system's name for language + script ("Chinese
+     *  (Simplified)"); getDisplayScript when that name has no brackets. */
+    private static String scriptName(String language, String script, java.util.Locale ui) {
+        final java.util.Locale locale = new java.util.Locale.Builder().setLanguage(language).setScript(script).build();
+        // ICU's name, not Locale.getDisplayName: Android builds that one from getDisplayScript itself ("Simplified Han")
+        String full = null;
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            try {
+                full = android.icu.util.ULocale.forLocale(locale).getDisplayName(android.icu.util.ULocale.forLocale(ui));
+            } catch (Exception ignore) {
+                // falls back to getDisplayScript below
+            }
+        }
+        if (full != null) {
+            final int open = Math.max(full.lastIndexOf('('), full.lastIndexOf('（'));
+            final int close = Math.max(full.lastIndexOf(')'), full.lastIndexOf('）'));
+            if (open >= 0 && close > open + 1) {
+                final String inner = full.substring(open + 1, close).trim();
+                if (!inner.isEmpty()) return inner;
+            }
+        }
+        return locale.getDisplayScript(ui);
     }
 
     /** A base language as the dictation shows it: with its variant in use when its model has several ("Uzbek (Latin)"). */
@@ -1155,6 +1274,28 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     private static String capital(String s) {
         return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + s.substring(1).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Debugging: tinylid's verdict as the overlay's lines — the speech it heard, then its 5 likeliest languages. */
+    @Override
+    public void onDetected(String[] langs, float[] probs, int speechMs) {
+        if (overlay != null) overlay.setDetected(detectedLines(langs, probs, speechMs));
+    }
+
+    public static final String[] NO_VERDICT = {"tinylid: no verdict yet"};
+
+    public static String[] detectedLines(String[] langs, float[] probs, int speechMs) {
+        if (langs == null || probs == null || langs.length != probs.length) return NO_VERDICT;
+        final Integer[] order = new Integer[probs.length];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, (x, y) -> Float.compare(probs[y], probs[x]));
+        final int n = Math.min(5, order.length);
+        final String[] lines = new String[n + 1];
+        lines[0] = "tinylid: " + (speechMs < 1000 ? speechMs + " ms" : String.format(java.util.Locale.US, "%.1f s", speechMs / 1000f)) + " of speech";
+        for (int i = 0; i < n; i++) {
+            lines[i + 1] = String.format(java.util.Locale.US, "%-6s %5.1f%%", langs[order[i]], probs[order[i]] * 100f);
+        }
+        return lines;
     }
 
     @Override
@@ -1191,6 +1332,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         // there comes back through the same rebuild path (wave, master window, glow fade, undo).
         menu.addRow(new AllStylesRow(context, textColor, Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, rp)), 44,
             () -> host.openAiEditor(regionText(), this::applyExternal));
+        addTranslateRow(menu, textColor);
         final ArrayList<DictationAi.Style> list = ai.styles();
         list.add(DictationAi.ENHANCE);
         for (DictationAi.Style st : list) {
@@ -1201,7 +1343,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         menu.setFocusableInTouchMode(true);
         menu.setOnKeyListener((v, keyCode, event) -> {
             if (keyCode != android.view.KeyEvent.KEYCODE_BACK) return false;
-            if (event.getAction() == android.view.KeyEvent.ACTION_UP) menu.close(null);
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP && !menu.closePage()) menu.close(null);
             return true;
         });
         menu.requestFocus();
@@ -1210,6 +1352,47 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             if (et != null) et.requestFocus();
         });
         menu.open();
+    }
+
+    /** [AI-INLINE] "Translate ›": a second page of languages (the last one used first, then the suggested ones, then all),
+     *  a pick translates the text in place like a style (rebuild wave, undo kept). */
+    private void addTranslateRow(GiftMarketMorphMenu menu, int textColor) {
+        String current = translateLang;
+        if (current == null) current = org.telegram.ui.Components.TranslateAlert2.getToLanguage();
+        if (current == null) current = org.telegram.messenger.TranslateController.currentLanguage();
+        final String cur = current;
+        final DictationAi.Style rowStyle = DictationAi.Style.translate(cur);
+        final StyleRow row = new StyleRow(context, rowStyle, textColor, host.getCurrentAccount(), false);
+        row.setTitle(LocaleController.getString(R.string.AIEditorTabTranslate), rowStyle.title());
+        menu.addRow(row, 44, null);
+        row.setOnClickListener(v -> {
+            final java.util.ArrayList<View> rows = new java.util.ArrayList<>();
+            final java.util.ArrayList<Runnable> actions = new java.util.ArrayList<>();
+            final java.util.HashSet<String> seen = new java.util.HashSet<>();
+            final java.util.ArrayList<String> codes = new java.util.ArrayList<>();
+            final java.util.ArrayList<String> names = new java.util.ArrayList<>();
+            if (!TextUtils.isEmpty(cur)) {
+                seen.add(cur);
+                codes.add(cur);
+                names.add(rowStyle.title());
+            }
+            for (org.telegram.messenger.TranslateController.Language l : org.telegram.messenger.TranslateController.getSuggestedLanguages(null)) {
+                if (l != null && seen.add(l.code)) { codes.add(l.code); names.add(l.displayName); }
+            }
+            for (org.telegram.messenger.TranslateController.Language l : org.telegram.messenger.TranslateController.getLanguages()) {
+                if (l != null && seen.add(l.code)) { codes.add(l.code); names.add(l.displayName); }
+            }
+            final boolean applied = lastStyle != null && lastStyle.translateLang != null && original != null;
+            for (int i = 0; i < codes.size(); i++) {
+                final String code = codes.get(i);
+                rows.add(new CheckRow(context, names.get(i), textColor, applied && code.equals(lastStyle.translateLang)));
+                actions.add(() -> {
+                    translateLang = code;
+                    apply(DictationAi.Style.translate(code));
+                });
+            }
+            menu.openPage(rows, actions, 44);
+        });
     }
 
     // ---------------------------------------------------------------- [VOICE-LIVE-AI] hand-over from the live transcript
@@ -1231,7 +1414,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final GiftMarketMorphMenu menu = new GiftMarketMorphMenu(context, anchor, rp, backdrop);
         final int[] a = new int[2];
         anchor.getLocationInWindow(a);
-        menu.setGrowUp(a[1] > AndroidUtilities.displaySize.y / 2).setMinWidth(220).setAnchorFill(0)
+        menu.setGrowUp(a[1] > AndroidUtilities.displaySize.y / 2).setGrowFromAnchor(true).setMinWidth(220)
+            .setAnchorFill(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, rp), .74f)) // [MENU-FROM-ANCHOR] starts as the pill's plate (it started empty: a hole, then a white flash)
             .setMaxHeight(6 + 286); // user 11-14: the top padding + 6.5 rows of 44 dp — the half row shows the list scrolls
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp);
         for (DictationAi.Style st : styleList()) {
@@ -1260,16 +1444,21 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         });
     }
 
+    /** Secret chats: no Enhance / AI styles (the text would leave the device for the server). */
+    private boolean aiAllowed() {
+        return !org.telegram.messenger.DialogObject.isEncryptedDialog(host.getDialogId());
+    }
+
     /** The field already holds the text (put there by the live transcript): enter the READY state as after dictation —
      *  the Enhance island with its menu and undo — and apply {@code style} right away (null = just offer it). */
     public void adopt(DictationAi.Style style) {
-        if (state == LISTENING || state == FINISHING) return;
+        if (state == LISTENING || state == FINISHING || !aiAllowed()) return;
         if (state == BUSY && ai != null) ai.cancel();
         ensureViews();
         original = null;
         lastStyle = DictationAi.ENHANCE;
         regionStart = 0;
-        state = READY;
+        setState(READY);
         host.onActiveChanged();
         overlay.setStopMode(false);
         overlay.setLabel(DictationAi.ENHANCE.title(), false);
@@ -1277,7 +1466,15 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (style != null) apply(style);
     }
 
-    /** A text styled outside (the standard AI editor): applied like a style — rebuild wave + glow fade, undo kept. */
+    /** [AI-INLINE] the send button's long-press: the Enhance island on the text typed in the field — Enhance (Fix), the
+     *  styles and Translate under ⌃, undo ↶ — without leaving the chat for the AI editor sheet. */
+    public void adoptTyped() {
+        if (state == LISTENING || state == FINISHING) return;
+        adopt(null);
+        typedSource = true;
+    }
+
+        /** A text styled outside (the standard AI editor): applied like a style — rebuild wave + glow fade, undo kept. */
     private void applyExternal(CharSequence styled) {
         if (styled == null || state != READY) return;
         final String text = styled.toString();
@@ -1315,7 +1512,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             if (!hadOriginal) original = null;
             return;
         }
-        state = BUSY;
+        setState(BUSY);
         applyFadeStart = 0; // a new apply: the busy glow takes over from any running tail
         busyStart = SystemClock.uptimeMillis();
         overlay.setLabel(style.enhance ? LocaleController.getString(R.string.SpeechToTextEnhancing) : LocaleController.formatString(R.string.SpeechToTextApplyingStyle, style.title()), true);
@@ -1326,11 +1523,11 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (container != null) container.invalidate();
         final DictationAi.Style previousStyle = lastStyle;
         lastStyle = style;
-        ai.apply(style, src, (text, error) -> {
+        ai.apply(typedSource && style.enhance ? DictationAi.ENHANCE_TEXT : style, src, (text, error) -> {
             if (state != BUSY) return;
             if (text == null) {
                 // nothing to rebuild: the text stays, the island goes back to what it showed before
-                state = READY;
+                setState(READY);
                 lastStyle = previousStyle;
                 textAnimator.setShimmer(false);
                 endBusyButton(0, 240);
@@ -1345,7 +1542,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             final long wait = Math.max(0, busyStart + MIN_THINK - SystemClock.uptimeMillis());
             AndroidUtilities.runOnUIThread(() -> {
                 if (state != BUSY) return;
-                state = READY;
+                setState(READY);
                 rebuildTo(text);
                 overlay.setLabel(style.title(), false);
                 overlay.setRevert(true);
@@ -1548,13 +1745,12 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     /** Island off, everything back to idle (text stays). */
     public void finishAll() {
-        if (host.getEditText() instanceof org.telegram.ui.Components.EditTextBoldCursor) {
-            ((org.telegram.ui.Components.EditTextBoldCursor) host.getEditText()).smoothCursorEnabled = false;
-        }
         if (recognizer != null) recognizer.cancel();
         recognizer = null;
         if (ai != null) ai.cancel();
-        if (isListening()) endListening();
+        if (isListening() || state == PAUSED) endListening();
+        pauseRequested = false;
+        dictatedPrefix = "";
         if (overlay != null) {
             overlay.closeMenu();
             overlay.setIsland(false);
@@ -1562,7 +1758,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             overlay.setSettings(false);
         }
         original = null;
-        state = IDLE;
+        typedSource = false;
+        setState(IDLE);
         setGlow(false);
         if (rebuild != null) rebuild.cancel();
         host.setLineAnimation(0, 0, null);
@@ -1764,6 +1961,9 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 emoji = AnimatedEmojiDrawable.make(account, AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD, st.emojiId);
                 emojiDocId = st.emojiId;
                 emojiAccount = account;
+            } else if (st.iconRes != 0) { // [AI-INLINE] Translate: the AI editor's tab icon
+                aiIcon = context.getResources().getDrawable(st.iconRes).mutate();
+                aiIcon.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), android.graphics.PorterDuff.Mode.SRC_IN));
             } else if (st.enhance) {
                 // the Ai glyph (as on the island / composer AI button), in the menu's primary text colour
                 aiIcon = new org.telegram.ui.Components.AiButtonDrawable(context);
@@ -1781,6 +1981,18 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             checkPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
             checkPaint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
             checkPaint.setColor(textColor); // primary menu text colour: black in Light, white in Dark
+        }
+
+        /** [AI-INLINE] "Translate  English ›": the title, then the current choice in the secondary colour and a chevron */
+        void setTitle(CharSequence main, CharSequence value) {
+            final android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(main);
+            if (!TextUtils.isEmpty(value)) {
+                b.append("  ");
+                final int st = b.length();
+                b.append(value);
+                b.setSpan(new android.text.style.ForegroundColorSpan(Theme.multAlpha(title.getCurrentTextColor(), .5f)), st, b.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            title.setText(b);
         }
 
         @Override

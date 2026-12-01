@@ -569,7 +569,7 @@ public class LiquidPanelDrawable extends Drawable {
                 afterDecor = true;
             } else if (afterDecor && view.isAttachedToWindow() && view.getVisibility() == View.VISIBLE
                 && view.getWidth() > 0 && view.getHeight() > 0 && view.getAlpha() > 0
-                && !(view instanceof PipRoundVideoView.PipFrameLayout)
+                && !org.telegram.utils.pip.PipCoordinator.isFloatingWindow(view)
                 && AndroidUtilities.findActivity(view.getContext()) == activity) {
                 windowsBelow.add(view);
             }

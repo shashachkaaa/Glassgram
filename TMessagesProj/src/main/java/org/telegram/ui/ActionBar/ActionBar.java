@@ -3494,6 +3494,18 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private boolean doNotDrawChild;
 
+    /**
+     * The visible glass pill of the title (the chat's avatar and name) as last drawn, in this bar's coordinates: what a
+     * screen opened from the title grows out of (BotProfileWidgetActivity). False when the bar draws none.
+     */
+    public boolean getCenterGlassRect(Rect out) {
+        if (glassDrawable == null || glassOnlyBack || !drawGlassTitle) {
+            return false;
+        }
+        glassDrawable.getBoundsWithPaddingInset(out);
+        return out.width() > 0 && out.height() > 0;
+    }
+
     public void setSkipDrawChild(boolean skip) {
         if (!skip) {
             skipDrawChildBackAlpha = 0f;

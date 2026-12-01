@@ -355,7 +355,7 @@ public final class GlassgramApiUi {
         final AlertDialog progress = progress(fragment);
         Utilities.globalQueue.postRunnable(() -> {
             final Context context = ApplicationLoader.applicationContext;
-            final int size = GlassgramConfig.roundVideoSize(MessagesController.getInstance(account).roundVideoSize);
+            final int size = GlassgramConfig.roundVideoSize();
             final JSONObject body = GlassgramApi.json(
                     "comment", comment,
                     "app", GlassgramStats.app(),
