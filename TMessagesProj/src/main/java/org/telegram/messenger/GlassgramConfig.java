@@ -229,6 +229,37 @@ public class GlassgramConfig {
     public static int proxyMode = GlassgramProxy.MODE_AUTO;
     public static boolean sendStats = true;
 
+    /** The size video messages are recorded at with high quality. */
+    public static final int ROUND_HIGH_QUALITY_SIZE = 640;
+
+    /** The cameras video messages can start on, in the order they're offered; ASK picks one of the others each time. */
+    public static final int ROUND_CAMERA_MAIN = 0, ROUND_CAMERA_FRONT = 1, ROUND_CAMERA_WIDE = 2, ROUND_CAMERA_ASK = 3;
+
+    /** Whether video messages use the camera options above, which only Camera2 has. */
+    public static boolean roundCameraTweaks() {
+        // the ultra-wide lens is a zoom of Camera2's below 1x, and asking may pick it
+        return roundFps60 || roundStabilization || roundWideCamera || roundHighQuality
+                || roundCamera == ROUND_CAMERA_WIDE || roundCamera == ROUND_CAMERA_ASK;
+    }
+
+    /** The camera the video message being started is on: the one picked when asked, else the setting; never ASK. */
+    public static int takeRoundCamera() {
+        int camera = roundCameraNext >= 0 ? roundCameraNext : roundCamera;
+        roundCameraNext = -1;
+        if (camera < ROUND_CAMERA_MAIN || camera > ROUND_CAMERA_WIDE) {
+            // asked nowhere, as when the recording started some other way: Telegram's own front camera
+            camera = ROUND_CAMERA_FRONT;
+        } else if (camera == ROUND_CAMERA_WIDE && !roundWideAllowed()) {
+            camera = ROUND_CAMERA_MAIN;
+        }
+        return camera;
+    }
+
+    /** Whether video messages may go onto the ultra-wide lens here: the team turns it off on phones it breaks. */
+    public static boolean roundWideAllowed() {
+        return !GlassgramRemoteConfig.isForced("roundWideCamera");
+    }
+
     /** Resolution used by the video message recorder. */
     public static int roundVideoSize() {
         final int defaultSize = SharedSettings.roundVideoOutputResolution.get().getSize();

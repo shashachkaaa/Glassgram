@@ -71,9 +71,10 @@ public final class ProfileMusicBeat {
             private boolean analyzing;
 
             @Override
-            public void configure(Format format, int bufferSize, @Nullable int[] channels) throws ConfigurationException {
-                super.configure(format, bufferSize, channels);
-                detector.configure(format);
+            public void configure(AudioSink.AudioSinkConfig config) throws ConfigurationException {
+                super.configure(config);
+                pending = null;
+                detector.configure(config.format);
             }
 
             @Override
