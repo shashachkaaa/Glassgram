@@ -9544,12 +9544,25 @@ public class ChatActivityEnterView extends FrameLayout implements
     private org.telegram.ui.Components.voice.VoiceRimWaves rimWaves;
     private final RectF rimRect = new RectF();
 
+    /** The split recording's rim must not outlive the recording island. */
+    private void clearVoiceRim() {
+        if (recordCircle != null) {
+            recordCircle.rimK = 0f;
+            recordCircle.rimFrameMs = 0L;
+            recordCircle.rimStartMs = 0L;
+            recordCircle.rimCancelFrom = -1f;
+        }
+        if (rimWaves != null) rimWaves.reset(SystemClock.uptimeMillis());
+        final org.telegram.ui.Components.chat.ChatInputViewsContainer c = findInputViewsContainer();
+        if (c != null) c.invalidate();
+    }
+
     private org.telegram.ui.Components.voice.VoiceRimWaves ensureRimDrawer(org.telegram.ui.Components.chat.ChatInputViewsContainer c) {
         if (rimWaves == null) rimWaves = new org.telegram.ui.Components.voice.VoiceRimWaves();
         if (c.voiceRimDrawer == null) {
             c.voiceRimDrawer = (canvas, island) -> {
                 final RecordCircle rc = recordCircle;
-                if (rc == null || rimWaves == null) return;
+                if (rc == null || rimWaves == null || glassgramVoiceCancel) return;
                 final long now = SystemClock.uptimeMillis();
                 if (rc.rimK <= .003f || now - rc.rimFrameMs > 100) return; // not recording: no shader, no invalidate
                 final float level = rc.bigWaveDrawable.amplitude; // = the record waves' smoothed level
@@ -14671,6 +14684,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         recordIsCanceled = true;
         glassgramVoiceCancel = !toDictation;
         glassgramVoiceCancelProgress = 0f;
+        clearVoiceRim();
         if (toDictation) {
             // Dictation controls already have the outgoing circle and dot's positions.
             recordDot.setAlpha(0f);
@@ -14764,6 +14778,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void cancelRecordInterfaceInternal() {
+        clearVoiceRim();
         final boolean wasVoiceCancel = glassgramVoiceCancel;
         glassgramVoiceMotion = false;
         glassgramVoiceCancel = false;

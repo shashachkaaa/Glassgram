@@ -502,13 +502,15 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         computeIslandRect(tmpRect);
 
         blurredBackgroundDrawable.setBounds(tmpRect);
+        boolean splitBackground = false;
         if (pullHintVisible) {
             blurredBackgroundDrawable.draw(canvas);
         } else if (drawInputBackground) {
             // The channel layout already draws this pill. Leaving the generic island behind it
             // makes a second, stationary glass surface visible when the pill is stretched.
             final float channelAlpha = getChannelControlsAlpha();
-            if (channelAlpha < 1f && !drawGlassgramSegments(canvas, tmpRect)) {
+            splitBackground = channelAlpha < 1f && drawGlassgramSegments(canvas, tmpRect);
+            if (channelAlpha < 1f && !splitBackground) {
                 if (channelAlpha <= 0f) {
                     blurredBackgroundDrawable.draw(canvas);
                 } else {
@@ -525,8 +527,19 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (dictationDrawer != null && drawInputBackground) { // [DICTATION] glow above the island's glass, under its content
             dictationDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
         }
-        if (voiceRimDrawer != null && drawInputBackground) { // [VOICE-RIM-WAVES] the same slot: above the glass, under the content
-            voiceRimDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        if (voiceRimDrawer != null && drawInputBackground && !pullHintVisible) {
+            // The generic island spans the whole composer. In split mode only the field
+            // is the recording island; never light the empty space or the other pieces.
+            if (splitBackground) {
+                final float left = glassgramSegments[SEGMENT_FIELD * 2];
+                final float right = glassgramSegments[SEGMENT_FIELD * 2 + 1];
+                if (left >= 0 && right - left >= dp(8)) {
+                    final BlurredBackgroundDrawable field = glassgramSegmentDrawables[SEGMENT_FIELD];
+                    if (field != null) voiceRimDrawer.draw(canvas, field.getPaddedBounds());
+                }
+            } else if (getChannelControlsAlpha() <= 0f) {
+                voiceRimDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+            }
         }
         if (aiGlowDrawer != null && drawInputBackground) { // [AI-ALWAYS]
             aiGlowDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
