@@ -22130,9 +22130,9 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
-    /** The Calls main tab takes the place of Settings: the user turned it on, and News are not there instead. */
+    /** Whether Calls is enabled in the Glassgram bottom capsule. */
     public boolean callsTabShown() {
-        return getUserConfig().showCallsTab && !newsFeedAllowed();
+        return GlassgramConfig.hasMainTab(GlassgramConfig.TAB_CALLS);
     }
 
     /** The speech_to_text app config: on-device speech recognition offered to this user. */

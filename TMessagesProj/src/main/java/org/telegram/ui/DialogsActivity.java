@@ -113,6 +113,7 @@ import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FeedTelemetry;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.FilesMigrationService;
+import org.telegram.messenger.GlassgramConfig;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
@@ -14411,7 +14412,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (getMessagesController().callsTabShown()) {
+        if (!GlassgramConfig.hasMainTab(GlassgramConfig.TAB_SETTINGS)) {
             io.add(R.drawable.msg_settings_old, getString(R.string.Settings), () -> {
                 presentFragment(new SettingsActivity());
             });

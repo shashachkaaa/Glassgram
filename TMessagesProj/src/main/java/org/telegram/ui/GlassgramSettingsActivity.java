@@ -494,7 +494,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                 if (tabsChanged) {
                     items.add(UItem.asButton(ID_TABS_APPLY, getString(R.string.GlassgramTabsApply)).accent());
                 }
-                if (!GlassgramConfig.mainTabs.isEmpty()) {
+                if (GlassgramConfig.hasCustomMainTabs()) {
                     items.add(UItem.asButton(ID_TABS_RESET, getString(R.string.GlassgramTabsReset)));
                 }
                 items.add(UItem.asShadow(null));
@@ -687,15 +687,9 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         items.add(UItem.asShadow(getString(R.string.GlassgramChatListInfo)));
 
         items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramAppearanceNavigation)));
-        int[] tabs = GlassgramConfig.mainTabs();
-        if (tabs == null) {
-            tabs = new int[]{GlassgramConfig.TAB_CHATS, GlassgramConfig.TAB_CONTACTS,
-                    getUserConfig().showCallsTab ? GlassgramConfig.TAB_CALLS : GlassgramConfig.TAB_SETTINGS,
-                    GlassgramConfig.TAB_PROFILE};
-        }
         ArrayList<Integer> tabKinds = new ArrayList<>();
         ArrayList<String> names = new ArrayList<>();
-        for (int tab : tabs) {
+        for (int tab : GlassgramConfig.mainTabs()) {
             tabKinds.add(tab);
             names.add(tabName(tab));
         }
@@ -2386,16 +2380,10 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         if (tabsOrder != null) {
             return;
         }
-        int[] shown = GlassgramConfig.mainTabs();
-        if (shown == null) {
-            // Telegram's own: chats, contacts, calls or settings, profile
-            shown = new int[]{GlassgramConfig.TAB_CHATS, GlassgramConfig.TAB_CONTACTS,
-                getUserConfig().showCallsTab ? GlassgramConfig.TAB_CALLS : GlassgramConfig.TAB_SETTINGS, GlassgramConfig.TAB_PROFILE};
-        }
         tabsOrder = new int[GlassgramConfig.TAB_KINDS];
         java.util.Arrays.fill(tabsOn, false);
         int count = 0;
-        for (int tab : shown) {
+        for (int tab : GlassgramConfig.mainTabs()) {
             tabsOrder[count++] = tab;
             tabsOn[tab] = true;
         }
@@ -2408,6 +2396,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
 
     private static String tabName(int tab) {
         switch (tab) {
+            case GlassgramConfig.TAB_NEWS: return getString(R.string.NewsTitle);
             case GlassgramConfig.TAB_CHATS: return getString(R.string.MainTabsChats);
             case GlassgramConfig.TAB_CONTACTS: return getString(R.string.MainTabsContacts);
             case GlassgramConfig.TAB_SETTINGS: return getString(R.string.Settings);
@@ -2417,8 +2406,8 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     }
 
     private String tabsSummary() {
-        final int[] shown = GlassgramConfig.mainTabs();
-        return shown == null ? getString(R.string.GlassgramTabsDefault) : String.valueOf(shown.length);
+        return GlassgramConfig.hasCustomMainTabs() ? String.valueOf(GlassgramConfig.mainTabs().length)
+                : getString(R.string.GlassgramTabsDefault);
     }
 
     private void toggleTab(int tab) {
@@ -2458,7 +2447,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         saveTabs(null);
     }
 
-    /** Writes the tabs shown in their order, or value as it is ("" for Telegram's own), and remakes the capsule under these pages with them. */
+    /** Saves the selected tabs, or the default layout when value is empty. */
     private void saveTabs(String value) {
         if (value == null) {
             final StringBuilder sb = new StringBuilder();
@@ -2469,9 +2458,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             }
             value = sb.toString();
         }
-        GlassgramConfig.mainTabs = value;
-        // written at once: the restart may follow right away
-        GlassgramConfig.putStringNow("mainTabs", value);
+        GlassgramConfig.setMainTabs(value);
         // where it can't be remade (tablets), the restart applies them
         tabsChanged = !MainTabsActivity.rebuildUnder(getParentLayout());
         if (listView != null) {

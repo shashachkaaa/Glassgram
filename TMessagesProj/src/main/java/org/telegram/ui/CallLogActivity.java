@@ -158,7 +158,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 	private static final int delete = 2;
 	private static final int delete_all = 3;
-	private static final int hide_calls_tab = 4;
+	private static final int configure_tabs = 4;
 
 	public CallLogActivity() {
 		this(null);
@@ -744,12 +744,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 					showDeleteAlert(false);
 				} else if (id == delete_all) {
 					showDeleteAlert(true);
-				} else if (id == hide_calls_tab) {
-					setCallsTabVisible(false);
-					final BulletinFactory factory = hasMainTabs ? BulletinFactory.global() : BulletinFactory.of(CallLogActivity.this);
-					factory.createSimpleBulletin(R.raw.contact_check, AndroidUtilities.replaceTags(getString(R.string.GroupCallTabWasHiddenTitle)), getString(R.string.UndoNoCaps), Bulletin.DURATION_PROLONG, true, () -> setCallsTabVisible(true))
-						.setDuration(Bulletin.DURATION_PROLONG)
-						.show();
+				} else if (id == configure_tabs) {
+					presentFragment(new GlassgramSettingsActivity(GlassgramSettingsActivity.PAGE_TABS));
 				}
 			}
 		});
@@ -757,8 +753,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 		SimpleActionBarMenu menu = simpleActionBar.createMenu();
 		otherItem = menu.addItem(10, R.drawable.ic_ab_other);
 		otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
-		otherItem.addSubItem(hide_calls_tab, R.drawable.msg_archive_hide, getString(R.string.HideCallTab));
-		otherItem.setSubItemShown(hide_calls_tab, getMessagesController().callsTabShown());
+		otherItem.addSubItem(configure_tabs, R.drawable.menu_add_tab_24, getString(R.string.GlassgramTabs));
+		otherItem.setSubItemShown(configure_tabs, getMessagesController().callsTabShown());
 		otherItem.addSubItem(delete_all, R.drawable.msg_delete, getString(R.string.DeleteAllCalls))
 			.setColors(getThemedColor(Theme.key_text_RedRegular), getThemedColor(Theme.key_text_RedRegular));
 
@@ -880,7 +876,7 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private final int ID_CREATE_CALL = 1;
-	private final int ID_SHOW_IN_MAIN_TABS = 2;
+	private final int ID_CONFIGURE_TABS = 2;
 
 	private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
 		final boolean hasActiveCalls = !activeGroupCalls.isEmpty();
@@ -888,8 +884,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 
 		if (hasActiveCalls || hasCalls) {
 			items.add(UItem.asButton(ID_CREATE_CALL, R.drawable.menu_call_create, getString(R.string.GroupCallCreate2)).accent());
-			if (!getUserConfig().showCallsTab && !getMessagesController().newsFeedAllowed()) { // with News there is no Calls tab to show
-				items.add(UItem.asButton(ID_SHOW_IN_MAIN_TABS, R.drawable.menu_add_tab_24, getString(R.string.GroupCallShowInMainTabs)).accent());
+			if (!getMessagesController().callsTabShown()) {
+				items.add(UItem.asButton(ID_CONFIGURE_TABS, R.drawable.menu_add_tab_24, getString(R.string.GlassgramTabs)).accent());
 			}
 			items.add(UItem.asShadow(null));
 		}
@@ -972,12 +968,8 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private void onClick(UItem item, View view, int position, float x, float y) {
-		if (item.id == ID_SHOW_IN_MAIN_TABS) {
-			setCallsTabVisible(true);
-			BulletinFactory.of(CallLogActivity.this)
-				.createSimpleBulletin(R.raw.contact_check, AndroidUtilities.replaceTags(getString(R.string.GroupCallTabWasShownTitle)), getString(R.string.UndoNoCaps), Bulletin.DURATION_PROLONG, true, () -> setCallsTabVisible(false))
-				.setDuration(Bulletin.DURATION_PROLONG)
-				.show();
+		if (item.id == ID_CONFIGURE_TABS) {
+			presentFragment(new GlassgramSettingsActivity(GlassgramSettingsActivity.PAGE_TABS));
 		} else if (item.id == ID_CREATE_CALL) {
 			openCreateCall();
 		} else if (item.object instanceof CallLogRow) {
@@ -1350,6 +1342,9 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	@Override
 	public void onResume() {
 		super.onResume();
+		if (otherItem != null) {
+			otherItem.setSubItemShown(configure_tabs, getMessagesController().callsTabShown());
+		}
 		if (listView != null) {
 			listView.adapter.update(true);
 		}
@@ -1855,20 +1850,6 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 			}
 		}));
 	}
-
-	private void setCallsTabVisible(boolean visible) {
-		if (visible == getUserConfig().showCallsTab) {
-			return;
-		}
-
-		getUserConfig().setShowCallsTab(visible);
-		listView.adapter.update(true);
-		if (otherItem != null) {
-			otherItem.setSubItemShown(hide_calls_tab, getMessagesController().callsTabShown());
-		}
-		NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.callTabsVisibleToggled);
-	}
-
 
 
 	/* Blur */

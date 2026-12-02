@@ -11707,7 +11707,7 @@
     <string name="GlassgramTabsHeader">Tabs</string>
     <string name="GlassgramTabsInfo">Tick the tabs to show and hold one to drag it to its place. Chats always stay. The bar changes as soon as you go back.</string>
     <string name="GlassgramTabsApply">Restart to apply</string>
-    <string name="GlassgramTabsReset">Reset to Telegram\'s tabs</string>
+    <string name="GlassgramTabsReset">Reset to default tabs</string>
     <string name="GlassgramTabsDefault">Standard</string>
     <string name="GlassgramTabsChatsStay">Chats always stay in the bar</string>
     <string name="GlassgramTabsSettingsStay">Settings or Profile stays in the bar: the settings are opened from there</string>

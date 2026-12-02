@@ -110,14 +110,47 @@ public class GlassgramConfig {
     /** The app's font (GlassgramFonts), taken at start. */
     public static String font = GlassgramFonts.SYSTEM;
     public static boolean hideFloatingButton;
-    // The tabs of the bottom capsule (TAB_*), as digits in their order; empty for Telegram's own
-    public static final int TAB_CHATS = 0, TAB_CONTACTS = 1, TAB_SETTINGS = 2, TAB_CALLS = 3, TAB_PROFILE = 4;
-    public static final int TAB_KINDS = 5;
-    public static String mainTabs = "";
+    // Keep the existing IDs stable: the capsule stores its tabs as digits in display order.
+    public static final int TAB_CHATS = 0, TAB_CONTACTS = 1, TAB_SETTINGS = 2, TAB_CALLS = 3, TAB_PROFILE = 4, TAB_NEWS = 5;
+    public static final int TAB_KINDS = 6;
+    private static final String MAIN_TABS_PREF = "mainTabsWithNews";
+    private static final int[] DEFAULT_MAIN_TABS = {TAB_NEWS, TAB_CHATS, TAB_SETTINGS, TAB_PROFILE};
+    private static String mainTabs = "";
 
-    /** The tabs of the bottom capsule in their order, chats always among them; null for Telegram's own. */
+    /** The tabs of the bottom capsule in their display order. */
     public static int[] mainTabs() {
-        return parseMainTabs(mainTabs);
+        final int[] tabs = parseMainTabs(mainTabs);
+        return tabs != null ? tabs : DEFAULT_MAIN_TABS.clone();
+    }
+
+    public static boolean hasCustomMainTabs() {
+        return parseMainTabs(mainTabs) != null;
+    }
+
+    public static boolean hasMainTab(int tab) {
+        for (int visibleTab : mainTabs()) {
+            if (visibleTab == tab) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void setMainTabs(String value) {
+        mainTabs = value;
+        putStringNow(MAIN_TABS_PREF, value);
+    }
+
+    private static String loadMainTabs(SharedPreferences preferences) {
+        final String saved = preferences.getString(MAIN_TABS_PREF, null);
+        if (saved != null) {
+            return saved;
+        }
+        final String legacy = preferences.getString("mainTabs", "");
+        if (parseMainTabs(legacy) == null) {
+            return "";
+        }
+        return Character.forDigit(TAB_NEWS, 10) + legacy;
     }
 
     public static int[] parseMainTabs(String value) {
@@ -378,7 +411,7 @@ public class GlassgramConfig {
         musicKeepPitch = p.getBoolean("musicKeepPitch", true);
         musicReverb = p.getBoolean("musicReverb", false);
         font = p.getString("font", GlassgramFonts.SYSTEM);
-        mainTabs = p.getString("mainTabs", "");
+        mainTabs = loadMainTabs(p);
         hideFloatingButton = p.getBoolean("hideFloatingButton", false);
         hideTimeOnStickers = p.getBoolean("hideTimeOnStickers", false);
         disableGreetingSticker = p.getBoolean("disableGreetingSticker", false);

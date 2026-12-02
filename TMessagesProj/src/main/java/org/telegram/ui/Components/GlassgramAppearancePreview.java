@@ -260,6 +260,7 @@ public final class GlassgramAppearancePreview extends View implements Theme.Colo
             if (!(obj instanceof Integer)) continue;
             int tab=(Integer)obj, drawable, name;
             switch(tab) {
+                case GlassgramConfig.TAB_NEWS: drawable=R.drawable.tabs_news_24; name=R.string.NewsTitle; break;
                 case GlassgramConfig.TAB_CHATS: drawable=R.drawable.msg_discussion; name=R.string.MainTabsChats; break;
                 case GlassgramConfig.TAB_CONTACTS: drawable=R.drawable.msg_contacts; name=R.string.MainTabsContacts; break;
                 case GlassgramConfig.TAB_CALLS: drawable=R.drawable.msg_calls; name=R.string.MainTabsCalls; break;

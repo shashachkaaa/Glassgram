@@ -412,8 +412,10 @@
     <string name="GlassgramTabsHeader">Вкладки</string>
     <string name="GlassgramTabsInfo">Отметь вкладки, которые нужны, и удерживай вкладку, чтобы перетащить её на своё место. Чаты остаются всегда. Панель изменится, как только вернёшься назад.</string>
     <string name="GlassgramTabsApply">Перезапустить и применить</string>
-    <string name="GlassgramTabsReset">Вернуть вкладки Telegram</string>
+    <string name="GlassgramTabsReset">Вернуть стандартные вкладки</string>
     <string name="GlassgramTabsDefault">Стандартные</string>
+    <string name="NewsTitle">Новости</string>
+    <string name="NewsForYou">Для вас</string>
     <string name="GlassgramTabsChatsStay">Чаты всегда остаются на панели</string>
     <string name="GlassgramTabsSettingsStay">На панели должны остаться Настройки или Профиль: через них открываются настройки</string>
     <string name="GlassgramTabsMin">На панели должно остаться минимум две вкладки</string>
