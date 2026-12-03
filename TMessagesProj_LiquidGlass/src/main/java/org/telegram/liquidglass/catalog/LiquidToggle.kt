@@ -175,27 +175,27 @@ fun LiquidToggle(
                             blur(lerp(3f, 1.5f, progress).dp.toPx())
                         }
                     },
-                    highlight = if (nativeLens) null else {
+                    highlight = if (nativeLens) null else ({
                         val progress = dampedDragAnimation.pressProgress
                         Highlight.Ambient.copy(
                             width = Highlight.Ambient.width / 1.5f,
                             blurRadius = Highlight.Ambient.blurRadius / 1.5f,
                             alpha = progress
                         )
-                    },
+                    }),
                     shadow = if (nativeLens) null else glassOuterShadow {
                         Shadow(
                             radius = 4f.dp,
                             color = Color.Black.copy(alpha = 0.05f)
                         )
                     },
-                    innerShadow = if (nativeLens) null else {
+                    innerShadow = if (nativeLens) null else ({
                         val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
                             radius = 4f.dp * progress,
                             alpha = progress
                         )
-                    },
+                    }),
                     layerBlock = {
                         scaleX = dampedDragAnimation.scaleX
                         scaleY = dampedDragAnimation.scaleY
