@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -223,7 +224,7 @@ class BackdropGlass {
             val blurRadius = highlight.blurRadius.toPx()
             if (blurRadius != highlightBlurRadius) {
                 highlightBlurRadius = blurRadius
-                highlightPaint.asFrameworkPaint().maskFilter =
+                highlightPaint.nativePaint.maskFilter =
                     if (blurRadius > 0f) BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL) else null
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
