@@ -872,27 +872,7 @@ public class ActionBarPopupWindow extends PopupWindow {
      * glass and items appear at once instead of unrolling row by row.
      */
     private static AnimatorSet glassgramSpringIn(View view, float pivotFractionX, float pivotFractionY) {
-        final android.animation.TimeInterpolator spring = org.telegram.ui.Components.GlasmioWindowMotion.MENU;
-        final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
-        animator.setInterpolator(null);
-        animator.addUpdateListener(anm -> {
-            final float t = anm.getAnimatedFraction();
-            final int w = view.getWidth() > 0 ? view.getWidth() : view.getMeasuredWidth();
-            final int h = view.getHeight() > 0 ? view.getHeight() : view.getMeasuredHeight();
-            view.setPivotX(w * pivotFractionX);
-            view.setPivotY(h * pivotFractionY);
-            final float progress = spring.getInterpolation(t);
-            view.setScaleX(AndroidUtilities.lerp(0.36f, 1f, progress));
-            view.setScaleY(AndroidUtilities.lerp(0.20f, 1f, progress));
-            view.setAlpha(Math.max(0f, Math.min(1f, (t - 0.04f) / 0.27f)));
-        });
-        view.setScaleX(0.36f);
-        view.setScaleY(0.20f);
-        view.setAlpha(0f);
-        final AnimatorSet set = new AnimatorSet();
-        set.playTogether(animator);
-        set.setDuration(480);
-        return set;
+        return org.telegram.liquidglass.GlasmioMenuAnimator.create(view, pivotFractionX, pivotFractionY, true);
     }
 
     /** glassGram: the menu's glass and items, shown whole for the spring. */
@@ -1178,6 +1158,9 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (outEmptyTime > 0) {
                 windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));
                 windowAnimatorSet.setDuration(outEmptyTime);
+            } else if (scaleOut && glassgramSpringMenus()) {
+                windowAnimatorSet = org.telegram.liquidglass.GlasmioMenuAnimator.create(viewGroup, 1f,
+                    content != null && content.shownFromBottom ? 1f : 0f, false);
             } else if (scaleOut) {
                 windowAnimatorSet.playTogether(
                         ObjectAnimator.ofFloat(viewGroup, View.SCALE_Y, 0.8f),

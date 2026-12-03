@@ -58,6 +58,9 @@ import io.github.neoruaa.glasmio.glass.navigationGlassBackground
 import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.NativeControlLensStyle
+import io.github.neoruaa.glasmio.glass.nativeControlLens
+import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
 import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
 import io.github.neoruaa.glasmio.glass.render.shadow.InnerShadow
 import io.github.neoruaa.glasmio.glass.render.shadow.Shadow
@@ -342,33 +345,18 @@ internal fun LiquidScrollTabs(
                     }
                     .then(interactiveHighlight.gestureModifier)
                     .then(dampedDragAnimation.modifier)
-                    .drawBackdrop(
-                        backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                    .drawPlainBackdrop(
+                        backdrop = if (refracts) backdrop else rememberCombinedBackdrop(backdrop, tabsBackdrop),
                         shape = { Capsule() },
                         effects = {
                             if (refracts) {
-                                val progress = dampedDragAnimation.pressProgress
-                                lens(
-                                    dropLensHeight.toPx() * progress,
-                                    dropLensAmount.toPx() * progress,
-                                    chromaticAberration = dropChromaticAberration
+                                nativeControlLens(
+                                    style = NativeControlLensStyle.SegmentedIndicator,
+                                    liftProgress = dampedDragAnimation.pressProgress.coerceAtLeast(0f),
+                                    isDark = !isLightTheme,
+                                    liftedContent = tabsBackdrop,
                                 )
                             }
-                        },
-                        highlight = {
-                            val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
-                        },
-                        shadow = glassOuterShadow {
-                            val progress = dampedDragAnimation.pressProgress
-                            Shadow(alpha = progress)
-                        },
-                        innerShadow = {
-                            val progress = dampedDragAnimation.pressProgress
-                            InnerShadow(
-                                radius = 8f.dp * progress,
-                                alpha = progress
-                            )
                         },
                         layerBlock = {
                             if (!dropGrowth.value.isNaN()) {
@@ -386,13 +374,9 @@ internal fun LiquidScrollTabs(
                             scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
                         },
                         onDrawSurface = {
-                            val progress = dampedDragAnimation.pressProgress
-                            drawRect(
-                                if (isLightTheme) Color.Black.copy(0.1f)
-                                else Color.White.copy(0.1f),
-                                alpha = 1f - progress
-                            )
-                            drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                            if (!refracts) {
+                                drawRect(if (isLightTheme) Color.Black.copy(alpha = .10f) else Color.White.copy(alpha = .10f))
+                            }
                         }
                     )
                     .layout { measurable, _ ->

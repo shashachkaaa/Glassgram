@@ -34,6 +34,7 @@ import java.util.List;
 
 import org.telegram.liquidglass.BackdropGlass;
 import org.telegram.liquidglass.GlassLayer;
+import org.telegram.liquidglass.GlasmioPanelView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.R;
@@ -74,6 +75,7 @@ public class LiquidPanelDrawable extends Drawable {
     private int alpha = 255;
 
     private Object glass;
+    private GlasmioPanelView nativePanel;
     private Object decorNode;
     private final int[] hostLocation = new int[2];
     private final int[] decorLocation = new int[2];
@@ -319,6 +321,16 @@ public class LiquidPanelDrawable extends Drawable {
             glassVersion = -1;
         }
         updateLiveNode(node, decor);
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (nativePanel == null) {
+                nativePanel = new GlasmioPanelView(host.getContext());
+            }
+            nativePanel.bind(host, () -> {
+                glassVersion = -1;
+                invalidateSelf();
+                host.invalidate();
+            });
+        }
 
         // Glasmio's material face supplies the neutral coating; retain only a small theme tint.
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
@@ -350,12 +362,17 @@ public class LiquidPanelDrawable extends Drawable {
                 // no blur here: what is under the panel comes blurred already (see updateLiveNode),
                 // and a menu or a dialog following its scale makes its glass anew in each frame of
                 // its opening and closing
-                ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
-                    dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
-                    0f,
-                    AndroidUtilities.dpf2(20), AndroidUtilities.dpf2(36),
-                    false, false, dark,
-                    backdrop, tint, dark ? 0.7f : 1f, 1f);
+                // The native Compose material owns its own optical filtering. Feed it
+                // the unblurred recording, not our legacy half-resolution blur node.
+                final boolean nativeDrawn = nativePanel != null && nativePanel.drawInto(
+                    gc, w, h, radius, Math.min(bottomRadius, Math.min(w, h) / 2f),
+                    dark, rawBackdrop);
+                if (!nativeDrawn) {
+                    ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
+                        dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
+                        0f, AndroidUtilities.dpf2(20), AndroidUtilities.dpf2(24),
+                        false, false, dark, backdrop, tint, dark ? 0.7f : 1f, 1f);
+                }
             } finally {
                 gn.endRecording();
             }
@@ -605,6 +622,15 @@ public class LiquidPanelDrawable extends Drawable {
 
     // a method, as the fields it reads are declared below and a lambda here may not read them
     private final GlassLayer.Backdrop backdrop = this::drawBackdrop;
+    private final GlassLayer.Backdrop rawBackdrop = this::drawRawBackdrop;
+
+    private void drawRawBackdrop(Canvas c) {
+        c.save();
+        if (backdropScaled) c.concat(backdropMatrix);
+        else c.translate(backdropDx, backdropDy);
+        if (decorNode != null) c.drawRenderNode((RenderNode) decorNode);
+        c.restore();
+    }
 
     private void drawBackdrop(Canvas c) {
         if (backdropScaled) {

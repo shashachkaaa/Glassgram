@@ -152,7 +152,7 @@ class BackdropGlass {
         scope.resetEffects()
 
         with(scope) {
-            if (colorMode != COLOR_NONE) vibrancy()
+            if (colorMode == COLOR_VIBRANCY) vibrancy(saturation = 1.05f)
             if (blurRadius > 0f) {
                 blur(blurRadius)
             }

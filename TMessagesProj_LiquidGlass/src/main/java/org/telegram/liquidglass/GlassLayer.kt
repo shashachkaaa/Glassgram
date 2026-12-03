@@ -6,12 +6,6 @@ import android.graphics.Path
 import android.graphics.RenderNode
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
-import io.github.neoruaa.glasmio.glass.drawNavigationGlassMaterial
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -36,7 +30,6 @@ class GlassLayer {
     private val glass = BackdropGlass()
     private val node = RenderNode("LiquidGlassLayer")
     private val clip = Path()
-    private val materialScope = CanvasDrawScope()
     private val radii = FloatArray(4)
 
     /**
@@ -92,28 +85,19 @@ class GlassLayer {
         clip.rewind()
         clip.addRoundRect(0f, 0f, width, height, r, r, Path.Direction.CW)
         canvas.clipPath(clip)
+        canvas.drawRenderNode(node)
+        // The View fallback must not replay Glasmio's design-only blend stack:
+        // Plus/Lighten on a bright chat can turn its colors into a solid neon fill.
         val themed = colorMode == BackdropGlass.COLOR_CONTROLS_DARK ||
             colorMode == BackdropGlass.COLOR_CONTROLS_LIGHT
         if (themed) {
-            // Use Glasmio's public ordered material fills on an isolated backdrop.
-            // These are its portable fallback, not the Compose atlas renderer.
-            val layer = canvas.saveLayer(0f, 0f, width, height, null)
-            canvas.drawRenderNode(node)
-            val panel = min(width, height) >= BackdropGlass.PanelMinSize * density
-            val tint = androidx.compose.ui.graphics.Color(surfaceColor)
-            materialScope.draw(Density(density), LayoutDirection.Ltr,
-                androidx.compose.ui.graphics.Canvas(canvas), Size(width, height)) {
-                drawNavigationGlassMaterial(
-                    containerColor = if (dark) androidx.compose.ui.graphics.Color(0xFF202020) else androidx.compose.ui.graphics.Color.White,
-                    isDark = dark,
-                    material = if (panel) NavigationGlassMaterial.RegularMedium else NavigationGlassMaterial.RegularSmall,
-                    materialTint = tint.copy(alpha = tint.alpha.coerceAtMost(0.10f)),
-                )
+            val tintAlpha = (Color.alpha(surfaceColor) / 255f).coerceIn(0f, .20f)
+            if (tintAlpha > 0f) {
+                val neutral = if (dark) 0x101010 else 0xFFFFFF
+                canvas.drawColor((kotlin.math.round(tintAlpha * 255).toInt() shl 24) or neutral)
             }
-            canvas.restoreToCount(layer)
-        } else {
-            canvas.drawRenderNode(node)
-            if (Color.alpha(surfaceColor) != 0) canvas.drawColor(surfaceColor)
+        } else if (Color.alpha(surfaceColor) != 0) {
+            canvas.drawColor(surfaceColor)
         }
         canvas.restore()
 
