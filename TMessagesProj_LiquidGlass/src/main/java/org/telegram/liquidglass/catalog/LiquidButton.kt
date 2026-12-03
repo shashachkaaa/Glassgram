@@ -10,12 +10,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.Backdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import org.telegram.liquidglass.glassOuterShadow
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
+import io.github.neoruaa.glasmio.glass.render.drawBackdrop
+import io.github.neoruaa.glasmio.glass.render.effects.blur
+import io.github.neoruaa.glasmio.glass.render.effects.lens
+import io.github.neoruaa.glasmio.glass.nativeControlGlass
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 import kotlin.math.abs
@@ -51,6 +53,7 @@ fun LiquidButton(
     hasBackdrop: () -> Boolean = { true }
 ) {
     val motion = remember { LiquidButtonMotion() }
+    val dark = isSystemInDarkTheme()
     Box(
         modifier
             .drawBackdrop(
@@ -62,9 +65,12 @@ fun LiquidButton(
                 },
                 effects = {
                     if (hasBackdrop()) {
-                        vibrancy()
-                        blur(2f.dp.toPx())
-                        lens(12f.dp.toPx(), 24f.dp.toPx())
+                        nativeControlGlass(isDark = dark, materialAlpha = 1f,
+                            material = NavigationGlassMaterial.RegularSmall) {
+                            blur(NavigationGlassMaterial.RegularSmall.frostRadius.toPx())
+                            lens(10f.dp.toPx(), 14f.dp.toPx(), outerRefractionHeight = 2f.dp.toPx(),
+                                outerRefractionAmount = 2f.dp.toPx())
+                        }
                     }
                 },
                 layerBlock = if (isInteractive) {

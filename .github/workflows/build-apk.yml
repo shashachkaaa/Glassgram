@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "glasmio-ui" ]
     tags: [ "*" ]
     # The badges list is read by the app at runtime, and the bot and the branding are not in the
     # app: editing them needs no new APK

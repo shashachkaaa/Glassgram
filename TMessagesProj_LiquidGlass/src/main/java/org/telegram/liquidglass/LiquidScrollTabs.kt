@@ -46,17 +46,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.drawBackdrop
+import io.github.neoruaa.glasmio.glass.render.effects.blur
+import io.github.neoruaa.glasmio.glass.render.effects.lens
+import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
+import io.github.neoruaa.glasmio.glass.nativeControlGlass
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
+import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
+import io.github.neoruaa.glasmio.glass.render.shadow.InnerShadow
+import io.github.neoruaa.glasmio.glass.render.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -242,11 +244,14 @@ internal fun LiquidScrollTabs(
                     shape = { Capsule() },
                     effects = {
                         if (blurs) {
-                            vibrancy()
-                            blur(8f.dp.toPx())
-                        }
-                        if (refracts) {
-                            lens(24f.dp.toPx(), 24f.dp.toPx(), depthEffect = true)
+                            nativeControlGlass(isDark = !isLightTheme, materialAlpha = 1f,
+                                material = NavigationGlassMaterial.RegularSmall) {
+                                blur(NavigationGlassMaterial.RegularSmall.frostRadius.toPx())
+                                if (refracts) lens(14f.dp.toPx(), 16f.dp.toPx(),
+                                    outerRefractionHeight = 3f.dp.toPx(), outerRefractionAmount = 3f.dp.toPx())
+                            }
+                        } else if (refracts) {
+                            lens(14f.dp.toPx(), 16f.dp.toPx())
                         }
                     },
                     layerBlock = {
@@ -255,7 +260,7 @@ internal fun LiquidScrollTabs(
                         scaleX = scale
                         scaleY = scale
                     },
-                    onDrawSurface = { drawRect(containerColor) }
+                    onDrawSurface = { if (!blurs) drawRect(containerColor) }
                 )
                 .then(interactiveHighlight.modifier)
                 .height(barHeight)

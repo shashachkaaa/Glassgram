@@ -7,7 +7,8 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.kyant0:backdrop:2.0.2'
+    // Glasmio owns backdrop capture, optics, native materials and control lenses.
+    implementation 'io.github.neoruaa.glasmio:glasmio-glass:0.1.6'
     // Capsule() of the catalog components
     implementation 'io.github.kyant0:shapes:1.2.1'
 
@@ -28,7 +29,7 @@ android {
     namespace 'org.telegram.liquidglass'
 
     defaultConfig {
-        minSdk 24
+        minSdk 31
     }
 
     buildFeatures {

@@ -45,7 +45,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.Backdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import com.kyant.shapes.Capsule
 import org.telegram.liquidglass.catalog.LiquidBottomTabs
 import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale

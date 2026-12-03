@@ -29,18 +29,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import org.telegram.liquidglass.glassOuterShadow
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
+import io.github.neoruaa.glasmio.glass.render.drawBackdrop
+import io.github.neoruaa.glasmio.glass.render.effects.blur
+import io.github.neoruaa.glasmio.glass.NativeControlLensStyle
+import io.github.neoruaa.glasmio.glass.nativeControlLens
+import androidx.compose.foundation.isSystemInDarkTheme
+import android.os.Build
+import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
+import io.github.neoruaa.glasmio.glass.render.shadow.InnerShadow
+import io.github.neoruaa.glasmio.glass.render.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 
@@ -64,6 +66,9 @@ fun LiquidToggle(
     animate: () -> Boolean = { true }
 ) {
     val density = LocalDensity.current
+    val nativeLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    // Telegram provides the light/dark track alpha; use the system only for custom opaque tracks.
+    val dark = if (trackColor.alpha in 0.1f..0.5f) trackColor.alpha > 0.28f else isSystemInDarkTheme()
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val dragWidth = with(density) { 20f.dp.toPx() }
     val animationScope = rememberCoroutineScope()
@@ -154,28 +159,23 @@ fun LiquidToggle(
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(
                         backdrop,
-                        rememberBackdrop(trackBackdrop) { drawBackdrop ->
-                            val progress = dampedDragAnimation.pressProgress
-                            val scaleX = lerp(2f / 3f, 0.75f, progress)
-                            val scaleY = lerp(0f, 0.75f, progress)
-                            scale(scaleX, scaleY) {
-                                drawBackdrop()
-                            }
-                        }
+                        trackBackdrop
                     ),
                     shape = { Capsule() },
                     effects = {
-                        val progress = dampedDragAnimation.pressProgress
-                        blur(8f.dp.toPx() * (1f - progress))
-                        // glassGram: bent at its edges more than the catalog's 5 and 10dp, which hardly
-                        // showed; with depth and 20dp, the dark around pulled in as a wide crescent
-                        lens(
-                            7f.dp.toPx() * progress,
-                            14f.dp.toPx() * progress,
-                            chromaticAberration = true
-                        )
+                        val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
+                        if (nativeLens) {
+                            nativeControlLens(
+                                style = NativeControlLensStyle.SwitchThumb,
+                                liftProgress = progress,
+                                isDark = dark,
+                                tint = accentColor,
+                            )
+                        } else {
+                            blur(lerp(3f, 1.5f, progress).dp.toPx())
+                        }
                     },
-                    highlight = {
+                    highlight = if (nativeLens) null else {
                         val progress = dampedDragAnimation.pressProgress
                         Highlight.Ambient.copy(
                             width = Highlight.Ambient.width / 1.5f,
@@ -183,13 +183,13 @@ fun LiquidToggle(
                             alpha = progress
                         )
                     },
-                    shadow = glassOuterShadow {
+                    shadow = if (nativeLens) null else glassOuterShadow {
                         Shadow(
                             radius = 4f.dp,
                             color = Color.Black.copy(alpha = 0.05f)
                         )
                     },
-                    innerShadow = {
+                    innerShadow = if (nativeLens) null else {
                         val progress = dampedDragAnimation.pressProgress
                         InnerShadow(
                             radius = 4f.dp * progress,
@@ -205,7 +205,7 @@ fun LiquidToggle(
                     },
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress
-                        drawRect(Color.White.copy(alpha = 1f - progress))
+                        if (!nativeLens) drawRect(Color.White.copy(alpha = 1f - progress))
                     }
                 )
                 .size(40f.dp, 24f.dp)

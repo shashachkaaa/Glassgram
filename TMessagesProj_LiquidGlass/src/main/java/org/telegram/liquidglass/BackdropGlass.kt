@@ -16,23 +16,17 @@ import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.asComposeShader
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
+import io.github.neoruaa.glasmio.glass.render.asComposeShader
+import io.github.neoruaa.glasmio.glass.render.effects.blur
+import io.github.neoruaa.glasmio.glass.render.effects.lens
+import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
+import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
 import kotlin.math.ceil
 import kotlin.math.min
 
 /**
- * Liquid Glass of one Telegram glass surface, built with Kyant0/AndroidLiquidGlass.
- *
- * The look follows shashachkaaa/ward: the backdrop gets the library's color controls
- * (contrast/saturation tuned per theme), blur and edge lens, and the outline gets the
- * library's ambient highlight. Small surfaces (bars, pills, buttons) refract with
- * dispersion; large ones (sheets, menus) use the wider, dispersion-free panel lens with
- * the depth effect, like ward's `glassPanel`.
+ * Glasmio optical renderer for Telegram's existing View/RenderNode surfaces.
+ * Uses the public effects API; Compose controls use the full native material pipeline.
  *
  * The caller owns the RenderNodes: it sets [renderEffect] on the node that records the
  * content behind the glass, enlarges that node by [padding] on every side, and calls
@@ -40,7 +34,7 @@ import kotlin.math.min
  */
 class BackdropGlass {
 
-    private val scope: Any = GlassEffectScope.create()
+    private val scope = GlassEffectScope()
     private val drawScope = CanvasDrawScope()
     private val emptyCanvas = Canvas(android.graphics.Canvas())
 
@@ -98,10 +92,10 @@ class BackdropGlass {
             width, height, radii, density,
             if (dark) COLOR_CONTROLS_DARK else COLOR_CONTROLS_LIGHT,
             if (blur) (if (panel) PanelBlurRadius else BlurRadius) * density else 0f,
-            if (panel) refractionHeight * 2f else refractionHeight,
-            refractionAmount,
-            depthEffect = panel,
-            chromaticAberration = !panel,
+            if (panel) refractionHeight * 1.3f else refractionHeight,
+            refractionAmount * .65f,
+            depthEffect = false,
+            chromaticAberration = false,
             dark = dark
         )
     }
@@ -152,29 +146,24 @@ class BackdropGlass {
         shape = AbsoluteRoundedCornerShape(radii[0], radii[1], radii[2], radii[3])
         val size = Size(width, height)
         drawScope.draw(Density(density), LayoutDirection.Ltr, emptyCanvas, size) {
-            GlassEffectScope.update(scope, this)
+            scope.update(this)
         }
-        GlassEffectScope.setShape(scope, shape)
-        GlassEffectScope.reset(scope)
+        scope.shape = shape
+        scope.resetEffects()
 
-        with(GlassEffectScope.asScope(scope)) {
-            // Under the glass there is the app's own background: on dark themes the blurred
-            // copy turns into a flat grey, so lift and stretch it; on light ones tone it
-            // down, otherwise the glass washes out to white.
-            when (colorMode) {
-                COLOR_CONTROLS_DARK -> colorControls(brightness = 0.03f, contrast = 1.12f, saturation = 1.15f)
-                COLOR_CONTROLS_LIGHT -> colorControls(brightness = -0.03f, contrast = 1.06f, saturation = 1.5f)
-                COLOR_VIBRANCY -> vibrancy()
-            }
+        with(scope) {
+            if (colorMode != COLOR_NONE) vibrancy()
             if (blurRadius > 0f) {
                 blur(blurRadius)
             }
             if (lensHeight > 0f && lensAmount > 0f) {
-                lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration)
+                lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration,
+                    outerRefractionHeight = lensHeight * .20f,
+                    outerRefractionAmount = lensAmount * .18f)
             }
         }
 
-        val scopeApi = GlassEffectScope.asScope(scope)
+        val scopeApi = scope
         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             scopeApi.renderEffect?.asAndroidRenderEffect()
         } else {
@@ -227,9 +216,9 @@ class BackdropGlass {
                 highlightPaint.nativePaint.maskFilter =
                     if (blurRadius > 0f) BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL) else null
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 highlightPaint.shader = with(highlight.style) {
-                    createShader(shape, GlassEffectScope.asShaderCache(scope))?.asComposeShader()
+                    createShader(shape, scope)?.asComposeShader()
                 }
             }
 
@@ -251,10 +240,10 @@ class BackdropGlass {
 
     companion object {
         /** Blur radius under bars, pills and buttons, dp. */
-        const val BlurRadius = 8f
+        const val BlurRadius = 5f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
-        const val PanelBlurRadius = 6f
+        const val PanelBlurRadius = 5f
 
         /** Surfaces at least this tall and wide are treated as panels, dp. */
         const val PanelMinSize = 120f
@@ -270,7 +259,7 @@ class BackdropGlass {
 
         /** Alpha of the tint over the glass, so the backdrop stays visible like in ward. */
         @JvmStatic
-        fun tintAlpha(dark: Boolean): Float = if (dark) 0.35f else 0.45f
+        fun tintAlpha(dark: Boolean): Float = if (dark) 0.22f else 0.28f
     }
 }
 

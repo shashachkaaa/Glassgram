@@ -181,8 +181,7 @@ android {
 
     defaultConfig {
         // Chaquopy requires API 24.
-        minSdk 24
-
+        minSdk 31
         ndk {
             abiFilters(*rootProject.glassgramAbis)
         }
