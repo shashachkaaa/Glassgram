@@ -19,7 +19,7 @@ object GlasmioMenuAnimator {
     @JvmStatic
     fun create(view: View, pivotX: Float, pivotY: Float, opening: Boolean): AnimatorSet {
         val clock = ValueAnimator.ofFloat(0f, 1f)
-        clock.duration = 650L
+        clock.duration = 900L
         clock.interpolator = LinearInterpolator()
         var motion: LiquidMenuMorphMotion? = null
         var lastTime = 0L
@@ -69,7 +69,7 @@ object GlasmioMenuAnimator {
             view.translationX = baseX + frame.bounds.center.x - w / 2f
             view.translationY = baseY + frame.bounds.center.y - h / 2f
             view.alpha = frame.contentProgress.coerceIn(0f, 1f)
-            if (opening && m.isExpandedSettled) clock.end()
+            if (opening && m.isExpandedSettled && now < clock.duration) clock.end()
         }
         clock.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationCancel(animation: Animator) { canceled = true }

@@ -2,6 +2,9 @@ package org.telegram.liquidglass
 
 import android.app.Activity
 import android.graphics.RenderNode
+import android.graphics.Rect as AndroidRect
+import android.graphics.drawable.Drawable
+import androidx.compose.foundation.layout.size
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
@@ -31,19 +34,40 @@ import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
  * Glasmio owns acquisition, the two-lobe morph, window synchronization and dismissal.
  */
 object GlasmioChoiceMenu {
+    class Session internal constructor() {
+        internal var expanded by mutableStateOf(true)
+        internal var mounted = false
+        internal var disposal: (() -> Unit)? = null
+        internal var finish: (() -> Unit)? = null
+
+        fun close() {
+            if (mounted) expanded = false else finish?.invoke()
+        }
+
+        /** Immediate cleanup for a detached/replaced Telegram menu. */
+        fun dispose() { disposal?.invoke() }
+    }
+
     @JvmStatic
     fun show(activity: Activity, anchor: View, labels: Array<String>, selected: Int,
-             dark: Boolean, accent: Int, callback: GlasmioStatisticsDialog.OnSelect): Boolean {
-        val root = activity.window.decorView as? FrameLayout ?: return false
+             dark: Boolean, accent: Int, callback: GlasmioStatisticsDialog.OnSelect): Boolean =
+        openRows(activity, anchor, labels, arrayOfNulls<Drawable>(labels.size),
+            BooleanArray(labels.size) { true }, selected, dark, accent, null, callback) != null
+
+    @JvmStatic
+    fun openRows(activity: Activity, anchor: View, labels: Array<String>, icons: Array<Drawable?>,
+                 enabled: BooleanArray, selected: Int, dark: Boolean, accent: Int,
+                 onClosed: Runnable?, callback: GlasmioStatisticsDialog.OnSelect): Session? {
+        val root = activity.window.decorView as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
-            anchor.width <= 0 || anchor.height <= 0 || labels.isEmpty() || root.width <= 0 || root.height <= 0) return false
-        if (anchor.rootView !== root.rootView) return false
+            anchor.width <= 0 || anchor.height <= 0 || labels.isEmpty() || root.width <= 0 || root.height <= 0) return null
+        if (anchor.rootView !== root.rootView) return null
 
         val origin = IntArray(2).also { root.getLocationOnScreen(it) }
         val location = IntArray(2).also { anchor.getLocationOnScreen(it) }
         val x = location[0] - origin[0]
         val y = location[1] - origin[1]
-        if (x < 0 || y < 0 || x + anchor.width > root.width || y + anchor.height > root.height) return false
+        if (x < 0 || y < 0 || x + anchor.width > root.width || y + anchor.height > root.height) return null
         val w = anchor.width
         val h = anchor.height
         val source = RenderNode("GlasmioChoiceBackdrop")
@@ -55,7 +79,7 @@ object GlasmioChoiceMenu {
             try { root.draw(bg) } finally { source.endRecording() }
             val fg = picture.beginRecording()
             try { anchor.draw(fg) } finally { picture.endRecording() }
-        } catch (_: RuntimeException) { return false }
+        } catch (_: RuntimeException) { return null }
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
             override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
@@ -73,6 +97,26 @@ object GlasmioChoiceMenu {
             }
         }
         val host = ComposeView(activity)
+        val session = Session()
+        val previousAlpha = anchor.alpha
+        var finished = false
+        var selectedIndex = -1
+        fun dispose(notify: Boolean) {
+            if (finished) return
+            finished = true
+            session.disposal = null
+            session.finish = null
+            anchor.alpha = previousAlpha
+            root.post {
+                root.removeView(host)
+                if (notify && !activity.isFinishing && !activity.isDestroyed) {
+                    onClosed?.run()
+                    if (selectedIndex >= 0) callback.select(selectedIndex)
+                }
+            }
+        }
+        session.disposal = { dispose(false) }
+        session.finish = { dispose(true) }
         host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         // The platform view is only a window/anchor host, not a second menu renderer.
         root.addView(host, FrameLayout.LayoutParams(w, h).apply {
@@ -82,32 +126,26 @@ object GlasmioChoiceMenu {
         })
         ComposeOwners.install(host)
         host.setContent {
-            var expanded by remember { mutableStateOf(true) }
-            var choice by remember { mutableIntStateOf(-1) }
-            val previousAlpha = remember { anchor.alpha }
             DisposableEffect(Unit) {
+                session.mounted = true
                 anchor.alpha = 0f
-                onDispose { anchor.alpha = previousAlpha }
+                onDispose {
+                    session.mounted = false
+                    anchor.alpha = previousAlpha
+                }
             }
             GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
                 appearance = GlasmioAppearanceStore.appearance(activity)) {
                 GlasmioMenu(
-                    expanded = expanded,
-                    onExpandedChange = { expanded = it },
+                    expanded = session.expanded,
+                    onExpandedChange = { session.expanded = it },
                     itemCount = labels.size,
                     modifier = Modifier.fillMaxSize(),
                     backdrop = backdrop,
                     morphFromAnchor = true,
                     alignToAnchorStart = false,
                     menuWidth = 240.dp,
-                    onClosed = {
-                        val index = choice
-                        root.post {
-                            anchor.alpha = previousAlpha
-                            root.removeView(host)
-                            if (index >= 0 && !activity.isFinishing && !activity.isDestroyed) callback.select(index)
-                        }
-                    },
+                    onClosed = { dispose(true) },
                     anchor = {
                         Canvas(Modifier.fillMaxSize()) {
                             drawIntoCanvas {
@@ -118,15 +156,30 @@ object GlasmioChoiceMenu {
                     }
                 ) { childBackdrop, close ->
                     labels.forEachIndexed { index, label ->
-                        GlasmioMenuItem(title = label, checked = index == selected,
-                            backdrop = childBackdrop, onClick = {
-                                choice = index
+                        val artwork = icons.getOrNull(index)
+                        GlasmioMenuItem(title = label,
+                            checked = if (selected >= 0) index == selected else null,
+                            backdrop = childBackdrop,
+                            enabled = enabled.getOrElse(index) { true },
+                            icon = artwork?.let { drawable ->
+                                { Canvas(Modifier.size(24.dp)) {
+                                    drawIntoCanvas {
+                                        val bounds = AndroidRect(drawable.bounds)
+                                        try {
+                                            drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                                            drawable.draw(it.nativeCanvas)
+                                        } finally { drawable.bounds = bounds }
+                                    }
+                                } }
+                            },
+                            onClick = {
+                                selectedIndex = index
                                 close()
                             })
                     }
                 }
             }
         }
-        return true
+        return session
     }
 }

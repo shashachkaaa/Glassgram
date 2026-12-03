@@ -164,6 +164,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     private final Paint dimPaint = new Paint();
 
     private boolean opened;
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session nativeMenu;
+    private long nativeMenuGeneration;
     private boolean startFromPill;
     private boolean trackingOutside;
     private long openedAt;
@@ -199,12 +201,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     /** Whether the menu is on screen, opening, open or closing. */
     public boolean isShown(ActionBarMenuItem item) {
-        return this.item == item && (opened || animating);
+        return this.item == item && (opened || animating || nativeMenu != null);
     }
 
     /** Whether the menu of a host without menu items (a pill of its own) is on screen, opening, open or closing. */
     public boolean isShown(MenuOverlayHost host) {
-        return bar == host && item == null && (opened || animating);
+        return bar == host && item == null && (opened || animating || nativeMenu != null);
     }
 
     /** Opens the menu of a host that is a pill of its own, without menu items: the whole pill grows into the menu. */
@@ -216,7 +218,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         if (opened && this.bar == bar && this.item == item) {
             return;
         }
-        if (this.bar != null && (this.bar != bar || this.item != item)) {
+        if (this.bar != null && (this.bar != bar || this.item != item || nativeMenu != null)) {
             finish();
         }
         this.bar = bar;
@@ -232,6 +234,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             }
             this.content = content;
         }
+        if (tryOpenNative(bar, item, content, anchor, bounds)) return;
         prepareContent(content);
         if (content.getParent() != this) {
             AndroidUtilities.removeFromParent(content);
@@ -276,8 +279,73 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
     }
 
+    /**
+     * Native Glasmio owns the full menu surface and two-contour transition for flat action menus.
+     * Retain Telegram's complex swipe pages and custom cells until they have equivalent native UI.
+     */
+    private boolean tryOpenNative(MenuOverlayHost bar, ActionBarMenuItem item,
+                                  ActionBarPopupWindow.ActionBarPopupWindowLayout content,
+                                  View anchor, RectF bounds) {
+        if (!org.telegram.messenger.GlassgramConfig.iosTransitions || item == null
+                || (content.getSwipeBack() != null && content.getSwipeBack().getChildCount() > 1)) return false;
+        final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null) return false;
+        final ArrayList<ActionBarMenuSubItem> rows = new ArrayList<>();
+        for (int i = 0; i < content.getItemsCount(); i++) {
+            final View child = content.getItemAt(i);
+            if (child.getVisibility() != VISIBLE) continue;
+            if (!(child instanceof ActionBarMenuSubItem) || !child.hasOnClickListeners()) return false;
+            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
+            if (row.getCheckView() != null
+                    || row.getSubtextView() != null && row.getSubtextView().getVisibility() == VISIBLE
+                    || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE) return false;
+            rows.add(row);
+        }
+        if (rows.isEmpty() || rows.size() > 8) return false;
+        ThemeBind.updateTree(content, false);
+        final String[] labels = new String[rows.size()];
+        final Drawable[] icons = new Drawable[rows.size()];
+        final boolean[] enabled = new boolean[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            final ActionBarMenuSubItem row = rows.get(i);
+            labels[i] = row.getTextView().getText().toString();
+            enabled[i] = row.isEnabled();
+            final Drawable icon = row.getImageView() == null ? null : row.getImageView().getDrawable();
+            if (icon != null) {
+                icons[i] = icon.getConstantState() == null ? icon : icon.getConstantState().newDrawable().mutate();
+                if (icons[i] != icon) icons[i].setColorFilter(row.getImageView().getColorFilter());
+            }
+        }
+        final View source = anchor != null ? anchor
+                : bar.getMenuItemGlassRect(item, tmpRect) ? bar.getMenuView() : item;
+        if (source == null) return false;
+        // An explicitly cropped anchor must keep its exact original geometry.
+        if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
+                || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
+        final long generation = ++nativeMenuGeneration;
+        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openRows(activity, source, labels, icons,
+                enabled, -1, Theme.isCurrentThemeDark(),
+                Theme.getColor(Theme.key_dialogButton, bar.getMenuResourcesProvider()),
+                () -> {
+                    if (nativeMenuGeneration == generation && nativeMenu != null) finish();
+                }, which -> {
+                    if (which >= 0 && which < rows.size()) rows.get(which).performClick();
+                });
+        if (nativeMenu == null) return false;
+        opened = true;
+        openedAt = SystemClock.uptimeMillis();
+        reportShown(true);
+        bar.setMenuOverlay(this, item);
+        return true;
+    }
+
     /** Closes the menu: animated pours it back into the button, otherwise it disappears at once. */
     public void close(boolean animated) {
+        if (nativeMenu != null) {
+            opened = false;
+            if (animated) nativeMenu.close(); else finish();
+            return;
+        }
         if (!opened && !animating) {
             return;
         }
@@ -296,7 +364,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
      * (the keyboard opening or closing under the message field) takes the menu along, its height follows the room left.
      */
     public void updateMenuPosition() {
-        if (bar == null || content == null || content.getParent() != this || getWidth() == 0) {
+        if (nativeMenu != null || bar == null || content == null || content.getParent() != this || getWidth() == 0) {
             return;
         }
         onMeasure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
@@ -324,6 +392,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     private void finish() {
+        if (nativeMenu != null) {
+            final org.telegram.liquidglass.GlasmioChoiceMenu.Session session = nativeMenu;
+            nativeMenu = null;
+            nativeMenuGeneration++;
+            session.dispose();
+        }
         if (glass != null) {
             glass.clearReservedBounds();
         }
@@ -944,7 +1018,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        if (opened || animating) {
+        if (opened || animating || nativeMenu != null) {
             finish();
         }
     }
