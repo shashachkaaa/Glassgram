@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.asComposeShader
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -27,9 +28,11 @@ import kotlin.math.min
 /**
  * Liquid Glass of one Telegram glass surface, built with Kyant0/AndroidLiquidGlass.
  *
- * The material is tuned toward iOS-style clear controls and regular, frosted panels.
- * Small controls use a restrained edge lens; larger panels soften content for legibility.
- * These are visual approximations, not private Apple material constants.
+ * The look follows shashachkaaa/ward: the backdrop gets the library's color controls
+ * (contrast/saturation tuned per theme), blur and edge lens, and the outline gets the
+ * library's ambient highlight. Small surfaces (bars, pills, buttons) refract with
+ * dispersion; large ones (sheets, menus) use the wider, dispersion-free panel lens with
+ * the depth effect, like ward's `glassPanel`.
  *
  * The caller owns the RenderNodes: it sets [renderEffect] on the node that records the
  * content behind the glass, enlarges that node by [padding] on every side, and calls
@@ -70,7 +73,7 @@ class BackdropGlass {
 
     /**
      * Glass surface preset (bars, pills, buttons, sheets): color controls for the theme,
-     * blur and an edge lens, with a different material for large panels.
+     * blur and an edge lens, following ward's `glassBackground` / `glassPanel`.
      *
      * @param radii corner radii in px: top-left, top-right, bottom-right, bottom-left
      * @param refractionHeight width of the refracting band at the edge, px
@@ -95,10 +98,10 @@ class BackdropGlass {
             width, height, radii, density,
             if (dark) COLOR_CONTROLS_DARK else COLOR_CONTROLS_LIGHT,
             if (blur) (if (panel) PanelBlurRadius else BlurRadius) * density else 0f,
-            min(if (panel) refractionHeight * 2f else refractionHeight, (if (panel) PanelLensHeight else ControlLensHeight) * density),
-            min(refractionAmount * 0.55f, (if (panel) PanelLensAmount else ControlLensAmount) * density),
-            depthEffect = false,
-            chromaticAberration = false,
+            if (panel) refractionHeight * 2f else refractionHeight,
+            refractionAmount,
+            depthEffect = panel,
+            chromaticAberration = !panel,
             dark = dark
         )
     }
@@ -155,17 +158,19 @@ class BackdropGlass {
         GlassEffectScope.reset(scope)
 
         with(GlassEffectScope.asScope(scope)) {
-            if (colorMode == COLOR_VIBRANCY) vibrancy()
+            // Under the glass there is the app's own background: on dark themes the blurred
+            // copy turns into a flat grey, so lift and stretch it; on light ones tone it
+            // down, otherwise the glass washes out to white.
+            when (colorMode) {
+                COLOR_CONTROLS_DARK -> colorControls(brightness = 0.03f, contrast = 1.12f, saturation = 1.15f)
+                COLOR_CONTROLS_LIGHT -> colorControls(brightness = -0.03f, contrast = 1.06f, saturation = 1.5f)
+                COLOR_VIBRANCY -> vibrancy()
+            }
             if (blurRadius > 0f) {
                 blur(blurRadius)
             }
             if (lensHeight > 0f && lensAmount > 0f) {
                 lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration)
-            }
-            // Compress only the tones that conflict with foreground text, after the optics.
-            when (colorMode) {
-                COLOR_CONTROLS_DARK -> readableGlassTone(dark = true)
-                COLOR_CONTROLS_LIGHT -> readableGlassTone(dark = false)
             }
         }
 
@@ -246,20 +251,10 @@ class BackdropGlass {
 
     companion object {
         /** Blur radius under bars, pills and buttons, dp. */
-        const val BlurRadius = 3f
-        const val ClearBlurRadius = 2f
-        const val NavigationBlurRadius = 4f
-        // Kyant's circular falloff concentrates displacement at the rim. Use a wider
-        // band so the optical edge remains visible without deforming the center.
-        const val ControlLensHeight = 7f
-        const val ControlLensAmount = 8f
-        const val NavigationLensHeight = 10f
-        const val NavigationLensAmount = 8f
-        const val PanelLensHeight = 12f
-        const val PanelLensAmount = 10f
+        const val BlurRadius = 8f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
-        const val PanelBlurRadius = 4f
+        const val PanelBlurRadius = 6f
 
         /** Surfaces at least this tall and wide are treated as panels, dp. */
         const val PanelMinSize = 120f
@@ -273,12 +268,9 @@ class BackdropGlass {
         const val COLOR_CONTROLS_LIGHT = 2
         const val COLOR_VIBRANCY = 3
 
-        /** Surface tint for regular controls; panels use a separate readable material. */
+        /** Alpha of the tint over the glass, so the backdrop stays visible like in ward. */
         @JvmStatic
-        fun tintAlpha(dark: Boolean): Float = if (dark) 0.16f else 0.20f
-
-        @JvmStatic
-        fun panelTintAlpha(dark: Boolean): Float = if (dark) 0.12f else 0.16f
+        fun tintAlpha(dark: Boolean): Float = if (dark) 0.35f else 0.45f
     }
 }
 

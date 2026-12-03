@@ -51,10 +51,9 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import org.telegram.liquidglass.BackdropGlass
-import org.telegram.liquidglass.readableGlassTone
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -243,12 +242,12 @@ internal fun LiquidScrollTabs(
                     shape = { Capsule() },
                     effects = {
                         if (blurs) {
-                            blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
+                            vibrancy()
+                            blur(8f.dp.toPx())
                         }
                         if (refracts) {
-                            lens(BackdropGlass.NavigationLensHeight.dp.toPx(), BackdropGlass.NavigationLensAmount.dp.toPx())
+                            lens(24f.dp.toPx(), 24f.dp.toPx(), depthEffect = true)
                         }
-                        if (blurs) readableGlassTone(dark = !isLightTheme)
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -285,15 +284,16 @@ internal fun LiquidScrollTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             if (blurs) {
-                                    blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
+                                vibrancy()
+                                blur(8f.dp.toPx())
                             }
                             if (refracts) {
                                 lens(
-                                    BackdropGlass.NavigationLensHeight.dp.toPx() * progress,
-                                    BackdropGlass.NavigationLensAmount.dp.toPx() * progress
+                                    24f.dp.toPx() * progress,
+                                    24f.dp.toPx() * progress,
+                                    depthEffect = true
                                 )
                             }
-                            if (blurs) readableGlassTone(dark = !isLightTheme)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress

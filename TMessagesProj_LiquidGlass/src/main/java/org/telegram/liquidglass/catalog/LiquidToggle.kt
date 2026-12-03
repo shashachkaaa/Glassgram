@@ -165,11 +165,15 @@ fun LiquidToggle(
                     ),
                     shape = { Capsule() },
                     effects = {
-                        val progress = dampedDragAnimation.pressProgress.fastCoerceIn(0f, 1f)
-                        blur(lerp(3f, 1.5f, progress).dp.toPx())
-                        if (progress > 0f) {
-                            lens(4f.dp.toPx() * progress, 6f.dp.toPx() * progress)
-                        }
+                        val progress = dampedDragAnimation.pressProgress
+                        blur(8f.dp.toPx() * (1f - progress))
+                        // glassGram: bent at its edges more than the catalog's 5 and 10dp, which hardly
+                        // showed; with depth and 20dp, the dark around pulled in as a wide crescent
+                        lens(
+                            7f.dp.toPx() * progress,
+                            14f.dp.toPx() * progress,
+                            chromaticAberration = true
+                        )
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress

@@ -11,11 +11,11 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
-import org.telegram.liquidglass.BackdropGlass
 import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 import kotlin.math.abs
@@ -62,8 +62,9 @@ fun LiquidButton(
                 },
                 effects = {
                     if (hasBackdrop()) {
-                        blur(BackdropGlass.ClearBlurRadius.dp.toPx())
-                        lens(BackdropGlass.ControlLensHeight.dp.toPx(), BackdropGlass.ControlLensAmount.dp.toPx())
+                        vibrancy()
+                        blur(2f.dp.toPx())
+                        lens(12f.dp.toPx(), 24f.dp.toPx())
                     }
                 },
                 layerBlock = if (isInteractive) {
@@ -87,17 +88,11 @@ fun LiquidButton(
                     val tintColor = tint()
                     val surface = surfaceColor()
                     if (tintColor.isSpecified) {
-                        if (hasBackdrop()) {
-                            drawRect(tintColor.copy(alpha = tintColor.alpha * 0.35f), blendMode = BlendMode.Hue)
-                            drawRect(tintColor.copy(alpha = tintColor.alpha * 0.35f))
-                        } else {
-                            drawRect(tintColor, blendMode = BlendMode.Hue)
-                            drawRect(tintColor.copy(alpha = 0.75f))
-                        }
+                        drawRect(tintColor, blendMode = BlendMode.Hue)
+                        drawRect(tintColor.copy(alpha = 0.75f))
                     }
                     if (surface.isSpecified) {
-                        // Preserve explicitly opaque controls and the no-backdrop fallback.
-                        drawRect(if (hasBackdrop() && surface.alpha < 1f) surface.copy(alpha = surface.alpha.coerceAtMost(0.20f)) else surface)
+                        drawRect(surface)
                     }
                 }
             )

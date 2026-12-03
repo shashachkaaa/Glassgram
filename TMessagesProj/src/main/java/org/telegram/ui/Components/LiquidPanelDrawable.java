@@ -42,7 +42,7 @@ import java.util.function.IntSupplier;
 
 /**
  * Background of menus, dialogs and sheets as Liquid Glass, like ward's {@code glassPanel}:
- * the app window behind is softly blurred, with restrained edge refraction,
+ * the app window behind is blurred (6dp), refracted by a wide depth lens without dispersion,
  * toned and outlined with the library's highlight.
  * <p>
  * These live in their own windows, so the backdrop is the activity's window, recorded from
@@ -318,12 +318,11 @@ public class LiquidPanelDrawable extends Drawable {
             backdropScaled = scaled;
             glassVersion = -1;
         }
-        updateLiveNode(node, decor, dark);
+        updateLiveNode(node, decor);
 
-        // The window uses a little more tint than controls; the cached blur provides legibility.
+        // ward's glassPanel: the window is denser than in-screen glass so text stays readable
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
-        // The dark OLED backdrop already provides the dark material; avoid painting it black again.
-        final int tint = ColorUtils.setAlphaComponent(baseColor, Math.round(255 * (dark ? 0.10f : 0.12f)));
+        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (dark ? 0.62f : 0.68f)));
 
         // The finished glass is kept as a texture: the lens is worked out again only when the panel
         // moved, the screen under it drew, or its shape or color changed, not whenever the panel's
@@ -354,8 +353,8 @@ public class LiquidPanelDrawable extends Drawable {
                 ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
                     dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
                     0f,
-                    AndroidUtilities.dpf2(BackdropGlass.PanelLensHeight), AndroidUtilities.dpf2(BackdropGlass.PanelLensAmount),
-                    false, false, dark,
+                    AndroidUtilities.dpf2(24), AndroidUtilities.dpf2(24),
+                    true, false, dark,
                     backdrop, tint, dark ? 0.7f : 1f, 1f);
             } finally {
                 gn.endRecording();
@@ -409,7 +408,6 @@ public class LiquidPanelDrawable extends Drawable {
     private static final int LIVE_SCALE = 2;
     private static final int LIVE_MARGIN_DP = 48;
     private Object liveNode;
-    private float liveBlurRadius = -1f;
     private final RectF liveArea = new RectF();
     private final RectF liveLastArea = new RectF();
     private final RectF liveDrawnArea = new RectF();
@@ -489,7 +487,7 @@ public class LiquidPanelDrawable extends Drawable {
      * What lies under the panel, from the recorded window, at half size and blurred: drawn again
      * in each frame the window behind drew (its views drawn anew), so the glass is made anew too.
      */
-    private void updateLiveNode(RenderNode decorNode, View decor, boolean dark) {
+    private void updateLiveNode(RenderNode decorNode, View decor) {
         final float margin = AndroidUtilities.dp(LIVE_MARGIN_DP);
         // The panel's place in the window behind, by its layout: a menu or a dialog scaled as it
         // opens shows what is under it from the same place; what is off the screen is left out
@@ -499,18 +497,10 @@ public class LiquidPanelDrawable extends Drawable {
         }
         if (liveNode == null) {
             liveNode = new RenderNode("LiquidPanelLive");
-            liveBlurRadius = -1f;
+            final float blur = AndroidUtilities.dpf2(BackdropGlass.PanelBlurRadius) / LIVE_SCALE;
+            ((RenderNode) liveNode).setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
         }
         final RenderNode ln = (RenderNode) liveNode;
-        // Clear glass retains the backdrop's recognizable shapes; the tonal filter
-        // in GlassLayer protects foreground readability instead of a broad Gaussian.
-        final float blur = AndroidUtilities.dpf2(dark ? 2.5f : 3.5f) / LIVE_SCALE;
-        if (liveBlurRadius != blur) {
-            liveBlurRadius = blur;
-            ln.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
-            liveDirty = true;
-            backdropVersion++;
-        }
         final boolean still = liveArea.equals(liveLastArea);
         liveLastArea.set(liveArea);
         boolean area = !ln.hasDisplayList();

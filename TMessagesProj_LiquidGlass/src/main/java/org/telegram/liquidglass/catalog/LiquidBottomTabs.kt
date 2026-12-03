@@ -43,12 +43,11 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import org.telegram.liquidglass.BackdropGlass
-import org.telegram.liquidglass.readableGlassTone
 import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -78,9 +77,9 @@ fun LiquidBottomTabs(
     // How much the pressed drop grows on each axis; unspecified is the catalog's 78/56 scale,
     // made for icons: a drop as wide as a word would grow by tens of dp sideways
     dropGrowth: Dp = Dp.Unspecified,
-    dropLensHeight: Dp = 4f.dp,
-    dropLensAmount: Dp = 6f.dp,
-    dropChromaticAberration: Boolean = false,
+    dropLensHeight: Dp = 10f.dp,
+    dropLensAmount: Dp = 14f.dp,
+    dropChromaticAberration: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     val indicatorHeight = barHeight - 8f.dp
@@ -94,8 +93,8 @@ fun LiquidBottomTabs(
     @Suppress("NAME_SHADOWING")
     val containerColor =
         if (containerColor.isSpecified) containerColor
-        else if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = if (blurs) 0.18f else 0.4f)
-        else Color(0xFF121212).copy(alpha = if (blurs) 0.16f else 0.4f)
+        else if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
+        else Color(0xFF121212).copy(0.4f)
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -205,13 +204,16 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         if (blurs) {
-                            blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
+                            vibrancy()
+                            blur(8f.dp.toPx())
                         }
                         if (refracts) {
-                            // Refraction stays near the rim, without a magnifying depth shift.
-                            lens(BackdropGlass.NavigationLensHeight.dp.toPx(), BackdropGlass.NavigationLensAmount.dp.toPx())
+                            // depthEffect подмешивает в преломление сдвиг от середины,
+                            // а не только по нормали к краю. Стекло от этого читается
+                            // толстым: то, что под ним, чуть выпучивается, как под
+                            // каплей, а не только заворачивается у кромки
+                            lens(24f.dp.toPx(), 24f.dp.toPx(), depthEffect = true)
                         }
-                        if (blurs) readableGlassTone(dark = !isLightTheme)
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -249,15 +251,16 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             if (blurs) {
-                                    blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
+                                vibrancy()
+                                blur(8f.dp.toPx())
                             }
                             if (refracts) {
                                 lens(
-                                    BackdropGlass.NavigationLensHeight.dp.toPx() * progress,
-                                    BackdropGlass.NavigationLensAmount.dp.toPx() * progress
+                                    24f.dp.toPx() * progress,
+                                    24f.dp.toPx() * progress,
+                                    depthEffect = true
                                 )
                             }
-                            if (blurs) readableGlassTone(dark = !isLightTheme)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
