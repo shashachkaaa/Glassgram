@@ -50,7 +50,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * LiquidSlider from the Kyant0/AndroidLiquidGlass catalog, unchanged in look and motion.
+ * LiquidSlider from the Kyant0/AndroidLiquidGlass catalog with a gentler thumb lens.
  *
  * Differences, for Telegram's sliders: the colors come from the caller (the theme instead of
  * the system's); the value is a fraction of the track, which lies [trackInset] in from the
@@ -223,13 +223,17 @@ fun LiquidSlider(
                         backdrop = thumbBackdrop,
                         shape = { Capsule() },
                         effects = {
-                            val progress = dampedDragAnimation.pressProgress
-                            blur(lerp(8f, 3f, progress).dp.toPx(), edgeTreatment = TileMode.Decal)
-                            lens(
-                                11f.dp.toPx() * progress,
-                                18f.dp.toPx() * progress,
-                                chromaticAberration = true
-                            )
+                            val progress = dampedDragAnimation.pressProgress.fastCoerceIn(0f, 1f)
+                            // Keep small settings thumbs translucent without smearing the track
+                            // or pulling distant content into the lens during a drag.
+                            blur(lerp(3f, 1.5f, progress).dp.toPx(), edgeTreatment = TileMode.Decal)
+                            if (progress > 0f) {
+                                lens(
+                                    4f.dp.toPx() * progress,
+                                    6f.dp.toPx() * progress,
+                                    chromaticAberration = false
+                                )
+                            }
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
