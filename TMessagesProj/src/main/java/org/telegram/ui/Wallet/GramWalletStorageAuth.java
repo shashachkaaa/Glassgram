@@ -1,15 +1,18 @@
 package org.telegram.ui.Wallet;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.CancellationSignal;
-import android.os.Handler;
-import android.os.Looper;
-import android.hardware.fingerprint.FingerprintManager;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.fragment.app.Fragment;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -20,7 +23,7 @@ import org.telegram.ui.LaunchActivity;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Owns platform callbacks directly; never replaces AndroidX Biometric's activity-wide callback. */
+/** Keeps wallet authentication callbacks separate from the activity-wide biometric callback. */
 public final class GramWalletStorageAuth {
     // Reserved wallet result range. Distinct codes prevent a late result from a timed-out
     // credential screen from completing a subsequent request on the same activity.
@@ -96,6 +99,17 @@ public final class GramWalletStorageAuth {
         }
     }
 
+    public static final class BiometricHost extends Fragment {
+        @Override
+        public void onCreate(@Nullable Bundle state) {
+            super.onCreate(state);
+            // A restored fragment has no live wallet request to finish.
+            if (state != null) {
+                getParentFragmentManager().beginTransaction().remove(this).commitAllowingStateLoss();
+            }
+        }
+    }
+
     private static final class Request {
         final CountDownLatch latch = new CountDownLatch(1);
         volatile boolean expired;
@@ -105,7 +119,8 @@ public final class GramWalletStorageAuth {
         boolean credentialStarted;
         int credentialCode;
         CancellationSignal cancellation;
-        AlertDialog fingerprintDialog;
+        Fragment biometricHost;
+        BiometricPrompt legacyPrompt;
 
         void finish(String error) {
             if (latch.getCount() == 0) return;
@@ -140,37 +155,30 @@ public final class GramWalletStorageAuth {
                             });
         }
 
-        // On M-Q, own the FingerprintManager callback rather than sharing AndroidX 1.1.0's
-        // activity ViewModel with BotBiometry. No Cipher crosses the framework/OEM boundary.
-        @SuppressWarnings("deprecation")
+        // On M-Q, the prompt uses its own fragment and ViewModel so its result stays with this request.
         private void fingerprints() {
-            FingerprintManager manager = (FingerprintManager) activity.getSystemService(Context.FINGERPRINT_SERVICE);
-            if (manager == null || !manager.isHardwareDetected() || !manager.hasEnrolledFingerprints()) {
+            if (BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    != BiometricManager.BIOMETRIC_SUCCESS) {
                 credentials();
                 return;
             }
-            cancellation = new CancellationSignal();
-            fingerprintDialog = new AlertDialog.Builder(activity)
-                    .setTitle(LocaleController.getString(R.string.WalletUnlock))
-                    .setMessage(LocaleController.getString(R.string.WalletTouchFingerprint))
-                    .setNegativeButton(LocaleController.getString(R.string.Cancel), (dialog, which) -> finish("AUTH_CANCELED"))
-                    .setPositiveButton(LocaleController.getString(R.string.WalletUseDevicePasscode), (dialog, which) -> credentials())
-                    .setOnCancelListener(dialog -> finish("AUTH_CANCELED"))
-                    .show();
-            manager.authenticate(null, cancellation, 0, new FingerprintManager.AuthenticationCallback() {
-                @Override public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult result) { if (!credentialStarted) finish(null); }
-                @Override public void onAuthenticationFailed() {
-                    if (waiting() && fingerprintDialog != null) fingerprintDialog.setMessage(LocaleController.getString(R.string.WalletFingerprintRetry));
+            biometricHost = new BiometricHost();
+            activity.getSupportFragmentManager().beginTransaction().add(biometricHost, null).commitNow();
+            legacyPrompt = new BiometricPrompt(biometricHost, new BiometricPrompt.AuthenticationCallback() {
+                @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                    if (waiting() && !credentialStarted) finish(null);
                 }
-                @Override public void onAuthenticationHelp(int code, CharSequence message) {
-                    if (waiting() && fingerprintDialog != null) fingerprintDialog.setMessage(message);
-                }
-                @Override public void onAuthenticationError(int code, CharSequence message) {
+                @Override public void onAuthenticationError(int code, @NonNull CharSequence message) {
                     if (!waiting() || credentialStarted) return;
-                    if (code == FingerprintManager.FINGERPRINT_ERROR_CANCELED) finish("AUTH_CANCELED");
+                    if (code == BiometricPrompt.ERROR_USER_CANCELED || code == BiometricPrompt.ERROR_CANCELED) finish("AUTH_CANCELED");
                     else credentials();
                 }
-            }, new Handler(Looper.getMainLooper()));
+            });
+            legacyPrompt.authenticate(new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(LocaleController.getString(R.string.WalletUnlock))
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .setNegativeButtonText(LocaleController.getString(R.string.WalletUseDevicePasscode))
+                    .build());
         }
 
         private boolean waiting() { return !expired && latch.getCount() != 0; }
@@ -193,8 +201,14 @@ public final class GramWalletStorageAuth {
 
         private void stopBiometrics() {
             try { if (cancellation != null) cancellation.cancel(); } catch (Exception e) { FileLog.e(e); }
-            try { if (fingerprintDialog != null) fingerprintDialog.dismiss(); } catch (Exception e) { FileLog.e(e); }
-            fingerprintDialog = null;
+            try { if (legacyPrompt != null) legacyPrompt.cancelAuthentication(); } catch (Exception e) { FileLog.e(e); }
+            legacyPrompt = null;
+            if (biometricHost != null) {
+                if (biometricHost.isAdded()) {
+                    biometricHost.getParentFragmentManager().beginTransaction().remove(biometricHost).commitAllowingStateLoss();
+                }
+                biometricHost = null;
+            }
         }
 
     }
