@@ -320,7 +320,7 @@ public class LiquidPanelDrawable extends Drawable {
         }
         updateLiveNode(node, decor);
 
-        // ward's glassPanel: the window is denser than in-screen glass so text stays readable
+        // The window uses a little more tint than controls; the cached blur provides legibility.
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
         final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * BackdropGlass.panelTintAlpha(dark)));
 

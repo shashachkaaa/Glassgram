@@ -285,11 +285,18 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 val stiffness = 320f
                 val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 val refracts = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                val containerColor = if (containerColorState != 0) Color(containerColorState) else Color.Unspecified
+                val requestedColor = if (containerColorState != 0) Color(containerColorState)
+                    else if (lightState) Color(0xFFFAFAFA).copy(alpha = 0.4f)
+                    else Color(0xFF121212).copy(alpha = 0.4f)
+                // A caller's dense theme tint must not hide a live backdrop.
+                // Keep the original fill when there is no backdrop or blur support.
+                val containerColor = if (blurs && source != null) {
+                    requestedColor.copy(alpha = requestedColor.alpha.coerceAtMost(if (lightState) 0.18f else 0.16f))
+                } else requestedColor
                 val barGrowth = if (textTabsState) 8f.dp else 16f.dp
                 val dropGrowth = if (textTabsState) 12f.dp else Dp.Unspecified
-                val dropLensHeight = if (textTabsState) 4f.dp else 6f.dp
-                val dropLensAmount = if (textTabsState) 6f.dp else 9f.dp
+                val dropLensHeight = if (textTabsState) 3f.dp else 4f.dp
+                val dropLensAmount = if (textTabsState) 4f.dp else 6f.dp
                 val tabsContent: @Composable RowScope.() -> Unit = {
                     tabs.forEachIndexed { index, view ->
                         ViewTab(

@@ -405,7 +405,7 @@ public class ProfileHeaderGlass {
             dark || photo >= 0.5f ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
             // Over the photo the mirror under the glass is blurred more: sharp, it showed what the
             // gallery's blur around hides, like the edge of a round picture on a white ground
-            AndroidUtilities.lerp(veil ? BackdropGlass.ClearBlurRadius : BackdropGlass.BlurRadius, 8f, photo) * density,
+            AndroidUtilities.lerp(veil ? BackdropGlass.ClearBlurRadius : BackdropGlass.BlurRadius, 12f, photo) * density,
             Math.max(1, Math.min(dpf2(BackdropGlass.ControlLensHeight), Math.min(rect.width(), rect.height()) / 4)), dpf2(BackdropGlass.ControlLensAmount),
             false, false, dark, source,
             tint, AndroidUtilities.lerp(veil ? 0.8f : 1f, 1f, photo), AndroidUtilities.lerp(1f, 1.8f, photo));

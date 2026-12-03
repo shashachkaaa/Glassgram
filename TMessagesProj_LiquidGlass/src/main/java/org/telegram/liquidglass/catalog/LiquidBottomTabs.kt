@@ -48,7 +48,6 @@ import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -78,8 +77,8 @@ fun LiquidBottomTabs(
     // How much the pressed drop grows on each axis; unspecified is the catalog's 78/56 scale,
     // made for icons: a drop as wide as a word would grow by tens of dp sideways
     dropGrowth: Dp = Dp.Unspecified,
-    dropLensHeight: Dp = 6f.dp,
-    dropLensAmount: Dp = 9f.dp,
+    dropLensHeight: Dp = 4f.dp,
+    dropLensAmount: Dp = 6f.dp,
     dropChromaticAberration: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
@@ -94,8 +93,8 @@ fun LiquidBottomTabs(
     @Suppress("NAME_SHADOWING")
     val containerColor =
         if (containerColor.isSpecified) containerColor
-        else if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
-        else Color(0xFF121212).copy(0.4f)
+        else if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = if (blurs) 0.18f else 0.4f)
+        else Color(0xFF121212).copy(alpha = if (blurs) 0.16f else 0.4f)
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -205,7 +204,6 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         if (blurs) {
-                            vibrancy()
                             blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
                         }
                         if (refracts) {
@@ -249,8 +247,7 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             if (blurs) {
-                                vibrancy()
-                                blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
+                                    blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
                             }
                             if (refracts) {
                                 lens(

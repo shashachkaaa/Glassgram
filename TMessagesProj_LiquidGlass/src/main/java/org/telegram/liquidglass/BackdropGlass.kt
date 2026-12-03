@@ -156,12 +156,10 @@ class BackdropGlass {
         GlassEffectScope.reset(scope)
 
         with(GlassEffectScope.asScope(scope)) {
-            // Under the glass there is the app's own background: on dark themes the blurred
-            // copy turns into a flat grey, so lift and stretch it; on light ones tone it
-            // down, otherwise the glass washes out to white.
+            // Preserve the backdrop's natural tones; legibility comes from blur, not a milky overlay.
             when (colorMode) {
-                COLOR_CONTROLS_DARK -> colorControls(brightness = 0.015f, contrast = 1.04f, saturation = 1.08f)
-                COLOR_CONTROLS_LIGHT -> colorControls(brightness = 0.015f, contrast = 1.02f, saturation = 1.12f)
+                COLOR_CONTROLS_DARK -> colorControls(brightness = 0f, contrast = 1.02f, saturation = 1.05f)
+                COLOR_CONTROLS_LIGHT -> colorControls(brightness = 0f, contrast = 1.01f, saturation = 1.03f)
                 COLOR_VIBRANCY -> vibrancy()
             }
             if (blurRadius > 0f) {
@@ -249,18 +247,18 @@ class BackdropGlass {
 
     companion object {
         /** Blur radius under bars, pills and buttons, dp. */
-        const val BlurRadius = 6f
-        const val ClearBlurRadius = 3f
-        const val NavigationBlurRadius = 10f
-        const val ControlLensHeight = 8f
-        const val ControlLensAmount = 10f
-        const val NavigationLensHeight = 12f
-        const val NavigationLensAmount = 12f
-        const val PanelLensHeight = 16f
-        const val PanelLensAmount = 12f
+        const val BlurRadius = 12f
+        const val ClearBlurRadius = 6f
+        const val NavigationBlurRadius = 14f
+        const val ControlLensHeight = 4f
+        const val ControlLensAmount = 5f
+        const val NavigationLensHeight = 6f
+        const val NavigationLensAmount = 6f
+        const val PanelLensHeight = 6f
+        const val PanelLensAmount = 7f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
-        const val PanelBlurRadius = 14f
+        const val PanelBlurRadius = 18f
 
         /** Surfaces at least this tall and wide are treated as panels, dp. */
         const val PanelMinSize = 120f
@@ -276,10 +274,10 @@ class BackdropGlass {
 
         /** Surface tint for regular controls; panels use a separate readable material. */
         @JvmStatic
-        fun tintAlpha(dark: Boolean): Float = if (dark) 0.30f else 0.34f
+        fun tintAlpha(dark: Boolean): Float = if (dark) 0.16f else 0.20f
 
         @JvmStatic
-        fun panelTintAlpha(dark: Boolean): Float = if (dark) 0.58f else 0.62f
+        fun panelTintAlpha(dark: Boolean): Float = if (dark) 0.24f else 0.28f
     }
 }
 
