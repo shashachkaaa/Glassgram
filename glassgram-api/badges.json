@@ -68,7 +68,10 @@
   },
   "peers": {
     "7262597406": "owner",
-    "7091172883": "supporter",
+    "7091172883": {
+      "badge": "developer",
+      "text": "Техническая поддержка glassGram."
+    },
     "8037199101": "tester",
     "6188761199": {
       "badge": "developer",
