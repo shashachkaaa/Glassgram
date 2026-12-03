@@ -55,6 +55,8 @@ dependencies {
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
     testImplementation 'junit:junit:4.13.2'
+    // Declare Activity directly so javac and the packaged APK use compatible APIs.
+    implementation 'androidx.activity:activity:1.13.0'
     implementation 'androidx.core:core:1.16.0'
     implementation 'androidx.core:core-ktx:1.16.0'
     // Used directly (MutableIntList etc.). Since AGP 9 the compile classpath is no longer aligned
@@ -66,7 +68,8 @@ dependencies {
     implementation "androidx.sharetarget:sharetarget:1.2.0"
     implementation 'androidx.interpolator:interpolator:1.0.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.0.0'
-    implementation 'androidx.biometric:biometric:1.1.0'
+    // The last 1.4 build with a minimum SDK of 23.
+    implementation 'androidx.biometric:biometric:1.4.0-alpha07'
     implementation 'androidx.webkit:webkit:1.14.0'
 
     implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
@@ -142,7 +145,7 @@ dependencies {
 }
 
 android {
-    compileSdk 36
+    compileSdk 37
     buildToolsVersion '36.0.0'
     ndkVersion "27.2.12479018"
 
