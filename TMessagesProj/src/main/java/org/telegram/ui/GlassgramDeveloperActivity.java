@@ -13,6 +13,7 @@ import org.json.JSONObject;
 import org.telegram.messenger.GlassgramApi;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -340,16 +341,15 @@ public class GlassgramDeveloperActivity extends GlassgramPreferencesFragment {
             final JSONArray row = list.optJSONArray(i);
             items[i] = row == null ? "" : valueName(BREAKDOWNS[index], row.opt(0)) + " — " + share(row.optInt(1));
         }
-        new AlertDialog.Builder(context)
-                .setTitle(getString(BREAKDOWN_NAMES[index]))
-                .setItems(items, models ? (d, which) -> {
+        org.telegram.liquidglass.GlasmioStatisticsDialog.show(
+                context, getString(BREAKDOWN_NAMES[index]), items, getString(R.string.Close),
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                models ? which -> {
                     final JSONArray row = list.optJSONArray(which);
                     if (row != null && !row.isNull(0)) {
                         showDevices(row.optString(0));
                     }
-                } : null)
-                .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                } : null);
     }
 
     private void showDaily() {

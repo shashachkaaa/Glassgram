@@ -15,10 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import org.telegram.liquidglass.catalog.LiquidToggle
+import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import androidx.compose.runtime.key
 
 /**
- * The catalog's [LiquidToggle] as a View. The toggle is 64x28dp; the view is larger by
+ * Glasmio's native switch hosted in an Android view. The toggle is 64x28dp; the view is larger by
  * [OVERFLOW_DP] on every side so the swelling thumb is not cut off.
  */
 class LiquidToggleView(context: Context) : AbstractComposeView(context) {
@@ -89,15 +92,17 @@ class LiquidToggleView(context: Context) : AbstractComposeView(context) {
     @Composable
     override fun Content() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LiquidToggle(
-                selected = { checkedState },
-                onSelect = { listener?.onToggle(it) },
-                backdrop = sourceBackdrop,
-                accentColor = Color(accentColorState),
-                trackColor = Color(trackColorState),
-                syncTick = { syncTickState },
-                animate = { animateState }
-            )
+            val dark = Color(trackColorState).alpha > .28f
+            GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accentColorState))) {
+                key(syncTickState) {
+                    GlasmioSwitch(
+                        checked = checkedState,
+                        onCheckedChange = { listener?.onToggle(it) },
+                        backdrop = sourceBackdrop,
+                        onTintColor = Color(accentColorState),
+                    )
+                }
+            }
         }
     }
 

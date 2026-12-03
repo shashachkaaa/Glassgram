@@ -13,10 +13,10 @@ import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import org.telegram.liquidglass.glassOuterShadow
 import io.github.neoruaa.glasmio.glass.render.drawBackdrop
-import io.github.neoruaa.glasmio.glass.render.effects.blur
-import io.github.neoruaa.glasmio.glass.render.effects.lens
-import io.github.neoruaa.glasmio.glass.navigationGlassBackground
-import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
@@ -61,7 +61,6 @@ fun LiquidButton(
     val surface = surfaceColor()
     val tintColor = tint()
     val useMaterial = hasSource && (!surface.isSpecified || surface.alpha < 0.99f)
-    val innerShadows = rememberNavigationInnerShadows(useMaterial)
     val glassShape: () -> Shape = {
         val radius = cornerRadius()
         if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)
@@ -76,24 +75,20 @@ fun LiquidButton(
             scaleY = motion.scaleY
         }
     } else null
-    val background = if (useMaterial) {
-        Modifier.navigationGlassBackground(
-            backdrop = backdrop,
-            shape = glassShape,
-            containerColor = if (dark) Color(0xFF202020) else Color.White,
-            navigationMaterial = true,
-            innerShadows = innerShadows,
-            isDark = dark,
-            material = NavigationGlassMaterial.RegularSmall,
-            prominentTint = tintColor.takeIf { it.isSpecified },
-            overlayColorProvider = {
-                surfaceColor().let { if (it.isSpecified) it.copy(alpha = it.alpha.coerceAtMost(0.16f)) else Color.Transparent }
-            },
-            layerBlock = transform,
-            shadowAlpha = if (glassOuterShadow() == null) 0f else 1f,
-        )
+    if (useMaterial) {
+        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, tintColor.takeIf { it.isSpecified } ?: Color(0xFF0088FF))) {
+            GlassSurface(
+                modifier = modifier.then(if (transform != null) Modifier.graphicsLayer(block = transform) else Modifier),
+                backdrop = backdrop,
+                shape = glassShape(),
+                material = NavigationGlassMaterial.RegularSmall,
+                sampleBackdrop = true,
+                preserveBackdropColors = true,
+                content = {},
+            )
+        }
     } else {
-        Modifier.drawBackdrop(
+        Box(modifier.drawBackdrop(
             backdrop = backdrop,
             shape = glassShape,
             effects = {},
@@ -105,9 +100,8 @@ fun LiquidButton(
                 if (fill.isSpecified) drawRect(fill)
                 else if (tintFill.isSpecified) drawRect(tintFill)
             },
-        )
+        ))
     }
-    Box(modifier.then(background).then(if (isInteractive) interactiveHighlight.modifier else Modifier))
 }
 
 /**

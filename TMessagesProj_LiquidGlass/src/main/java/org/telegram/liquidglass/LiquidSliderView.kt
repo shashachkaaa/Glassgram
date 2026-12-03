@@ -16,6 +16,20 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.LayoutDirection
 import org.telegram.liquidglass.catalog.LiquidSlider
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.remember
 
 /**
  * The catalog's [LiquidSlider] as a View. Its track lies [setTrackInset] in from the view's
@@ -119,7 +133,42 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
         val density = LocalDensity.current
         // Telegram's sliders go left to right in every language
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            LiquidSlider(
+            // Buffered and bipolar tracks are Telegram-specific, not supplied by Glasmio.
+            if (stepsState <= 1 && minValueState <= 0f && !twoSidedState && bufferedState <= 0f) {
+                val dark = Color(trackColorState).alpha > .28f
+                val accent = Color(accentColorState)
+                val latest = remember { mutableFloatStateOf(valueState) }
+                GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent)) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = with(density) { trackInsetState.toDp() }),
+                        contentAlignment = Alignment.Center) {
+                        GlasmioSlider(
+                                value = valueState.coerceIn(0f, 1f),
+                                onValueChange = { value ->
+                                    latest.floatValue = value
+                                    listener?.onValueChange(value, false)
+                                },
+                                onValueChangeFinished = { listener?.onValueChange(latest.floatValue, true) },
+                                backdrop = sourceBackdrop,
+                                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        latest.floatValue = valueState
+                                        listener?.onPressedChange(true)
+                                        try {
+                                            var pressed: Boolean
+                                            do {
+                                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                                pressed = event.changes.any { it.pressed }
+                                            } while (pressed)
+                                        } finally {
+                                            listener?.onPressedChange(false)
+                                        }
+                                    }
+                                },
+                        )
+                    }
+                }
+            } else LiquidSlider(
                 value = { valueState },
                 onValueChange = { value, stop -> listener?.onValueChange(value, stop) },
                 onPressedChange = { pressed -> listener?.onPressedChange(pressed) },
