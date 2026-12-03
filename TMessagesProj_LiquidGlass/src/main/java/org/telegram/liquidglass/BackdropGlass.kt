@@ -28,11 +28,9 @@ import kotlin.math.min
 /**
  * Liquid Glass of one Telegram glass surface, built with Kyant0/AndroidLiquidGlass.
  *
- * The look follows shashachkaaa/ward: the backdrop gets the library's color controls
- * (contrast/saturation tuned per theme), blur and edge lens, and the outline gets the
- * library's ambient highlight. Small surfaces (bars, pills, buttons) refract with
- * dispersion; large ones (sheets, menus) use the wider, dispersion-free panel lens with
- * the depth effect, like ward's `glassPanel`.
+ * The material is tuned toward iOS-style clear controls and regular, frosted panels.
+ * Small controls use a restrained edge lens; larger panels soften content for legibility.
+ * These are visual approximations, not private Apple material constants.
  *
  * The caller owns the RenderNodes: it sets [renderEffect] on the node that records the
  * content behind the glass, enlarges that node by [padding] on every side, and calls
@@ -73,7 +71,7 @@ class BackdropGlass {
 
     /**
      * Glass surface preset (bars, pills, buttons, sheets): color controls for the theme,
-     * blur and an edge lens, following ward's `glassBackground` / `glassPanel`.
+     * blur and an edge lens, with a different material for large panels.
      *
      * @param radii corner radii in px: top-left, top-right, bottom-right, bottom-left
      * @param refractionHeight width of the refracting band at the edge, px
@@ -98,10 +96,10 @@ class BackdropGlass {
             width, height, radii, density,
             if (dark) COLOR_CONTROLS_DARK else COLOR_CONTROLS_LIGHT,
             if (blur) (if (panel) PanelBlurRadius else BlurRadius) * density else 0f,
-            if (panel) refractionHeight * 2f else refractionHeight,
-            refractionAmount,
-            depthEffect = panel,
-            chromaticAberration = !panel,
+            min(if (panel) refractionHeight * 2f else refractionHeight, (if (panel) PanelLensHeight else ControlLensHeight) * density),
+            min(refractionAmount * 0.55f, (if (panel) PanelLensAmount else ControlLensAmount) * density),
+            depthEffect = false,
+            chromaticAberration = false,
             dark = dark
         )
     }
@@ -162,8 +160,8 @@ class BackdropGlass {
             // copy turns into a flat grey, so lift and stretch it; on light ones tone it
             // down, otherwise the glass washes out to white.
             when (colorMode) {
-                COLOR_CONTROLS_DARK -> colorControls(brightness = 0.03f, contrast = 1.12f, saturation = 1.15f)
-                COLOR_CONTROLS_LIGHT -> colorControls(brightness = -0.03f, contrast = 1.06f, saturation = 1.5f)
+                COLOR_CONTROLS_DARK -> colorControls(brightness = 0.015f, contrast = 1.04f, saturation = 1.08f)
+                COLOR_CONTROLS_LIGHT -> colorControls(brightness = 0.015f, contrast = 1.02f, saturation = 1.12f)
                 COLOR_VIBRANCY -> vibrancy()
             }
             if (blurRadius > 0f) {
@@ -251,10 +249,18 @@ class BackdropGlass {
 
     companion object {
         /** Blur radius under bars, pills and buttons, dp. */
-        const val BlurRadius = 8f
+        const val BlurRadius = 6f
+        const val ClearBlurRadius = 3f
+        const val NavigationBlurRadius = 10f
+        const val ControlLensHeight = 8f
+        const val ControlLensAmount = 10f
+        const val NavigationLensHeight = 12f
+        const val NavigationLensAmount = 12f
+        const val PanelLensHeight = 16f
+        const val PanelLensAmount = 12f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
-        const val PanelBlurRadius = 6f
+        const val PanelBlurRadius = 14f
 
         /** Surfaces at least this tall and wide are treated as panels, dp. */
         const val PanelMinSize = 120f
@@ -268,9 +274,12 @@ class BackdropGlass {
         const val COLOR_CONTROLS_LIGHT = 2
         const val COLOR_VIBRANCY = 3
 
-        /** Alpha of the tint over the glass, so the backdrop stays visible like in ward. */
+        /** Surface tint for regular controls; panels use a separate readable material. */
         @JvmStatic
-        fun tintAlpha(dark: Boolean): Float = if (dark) 0.35f else 0.45f
+        fun tintAlpha(dark: Boolean): Float = if (dark) 0.30f else 0.34f
+
+        @JvmStatic
+        fun panelTintAlpha(dark: Boolean): Float = if (dark) 0.58f else 0.62f
     }
 }
 

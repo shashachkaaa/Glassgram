@@ -288,8 +288,8 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 val containerColor = if (containerColorState != 0) Color(containerColorState) else Color.Unspecified
                 val barGrowth = if (textTabsState) 8f.dp else 16f.dp
                 val dropGrowth = if (textTabsState) 12f.dp else Dp.Unspecified
-                val dropLensHeight = if (textTabsState) 6f.dp else 10f.dp
-                val dropLensAmount = if (textTabsState) 8f.dp else 14f.dp
+                val dropLensHeight = if (textTabsState) 4f.dp else 6f.dp
+                val dropLensAmount = if (textTabsState) 6f.dp else 9f.dp
                 val tabsContent: @Composable RowScope.() -> Unit = {
                     tabs.forEachIndexed { index, view ->
                         ViewTab(
@@ -325,7 +325,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         dropGrowth = dropGrowth,
                         dropLensHeight = dropLensHeight,
                         dropLensAmount = dropLensAmount,
-                        dropChromaticAberration = !textTabsState,
+                        dropChromaticAberration = false,
                         content = tabsContent
                     )
                 } else {
@@ -346,7 +346,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         dropGrowth = dropGrowth,
                         dropLensHeight = dropLensHeight,
                         dropLensAmount = dropLensAmount,
-                        dropChromaticAberration = !textTabsState,
+                        dropChromaticAberration = false,
                         content = tabsContent
                     )
                 }

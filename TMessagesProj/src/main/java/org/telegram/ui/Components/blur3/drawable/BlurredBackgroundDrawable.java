@@ -1034,17 +1034,18 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         final int width = r.width(), height = r.height();
         final float density = AndroidUtilities.density;
         final boolean dark = ColorUtils.calculateLuminance(backgroundColor | 0xFF000000) < 0.5f;
-        // The same lens as the render node glass (BackdropGlass.update): sheets and menus get the
-        // wide panel lens with depth, bars and buttons the narrow one with dispersion
+        // Match the regular and panel materials in BackdropGlass.update.
         final boolean panel = Math.min(width, height) >= BackdropGlass.PanelMinSize * density;
         final int thickness = Math.max(Math.min(
             boundProps.liquidThickness <= 0 ? dp(12) : boundProps.liquidThickness,
             Math.min(width, height) / 4), 1);
-        final float lensHeight = panel ? thickness * 2f : thickness;
-        final float lensAmount = dp(24) * boundProps.liquidIntensity / 0.75f;
+        final float lensHeight = Math.min(panel ? thickness * 2f : thickness,
+            (panel ? BackdropGlass.PanelLensHeight : BackdropGlass.ControlLensHeight) * density);
+        final float lensAmount = Math.min(dp(24) * boundProps.liquidIntensity / 0.75f * 0.55f,
+            (panel ? BackdropGlass.PanelLensAmount : BackdropGlass.ControlLensAmount) * density);
         // A tint as light as on the other glass, or a dense one hides what the lens bends; menus
         // keep it as dense as the glass menus in their own windows (LiquidPanelDrawable) for their text
-        final float maxTint = panel ? (dark ? 0.62f : 0.68f) : BackdropGlass.tintAlpha(dark);
+        final float maxTint = panel ? BackdropGlass.panelTintAlpha(dark) : BackdropGlass.tintAlpha(dark);
         final float tintAlpha = Math.min(Color.alpha(backgroundColor) / 255f, maxTint);
         final int tint = ColorUtils.setAlphaComponent(backgroundColor, (int) (tintAlpha * 255));
 
@@ -1054,7 +1055,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             : canvas.save();
         canvas.translate(r.left, r.top);
         ((GlassLayer) glassLayer).draw(canvas, width, height, boundProps.radii[0], density,
-            BackdropGlass.COLOR_NONE, 0f, lensHeight, lensAmount, panel, !panel, dark,
+            BackdropGlass.COLOR_NONE, 0f, lensHeight, lensAmount, false, false, dark,
             backdrop, tint, drawRim ? (dark ? 0.7f : 1f) : 0f, 1f);
         canvas.restoreToCount(saveCount);
         backdropSource = null;
@@ -1610,7 +1611,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                     body.left - b.left, body.top - b.top,
                     boundProps.shaderRadii[0], boundProps.shaderRadii[2], boundProps.shaderRadii[4], boundProps.shaderRadii[6],
                     thickness,
-                    boundProps.liquidIntensity,
+                    boundProps.liquidIntensity * 0.65f,
                     boundProps.liquidIndex,
                     backgroundColor,
                     originX - sL, originY - sT,

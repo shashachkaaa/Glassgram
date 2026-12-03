@@ -43,6 +43,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import org.telegram.liquidglass.BackdropGlass
 import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -77,9 +78,9 @@ fun LiquidBottomTabs(
     // How much the pressed drop grows on each axis; unspecified is the catalog's 78/56 scale,
     // made for icons: a drop as wide as a word would grow by tens of dp sideways
     dropGrowth: Dp = Dp.Unspecified,
-    dropLensHeight: Dp = 10f.dp,
-    dropLensAmount: Dp = 14f.dp,
-    dropChromaticAberration: Boolean = true,
+    dropLensHeight: Dp = 6f.dp,
+    dropLensAmount: Dp = 9f.dp,
+    dropChromaticAberration: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val indicatorHeight = barHeight - 8f.dp
@@ -205,14 +206,11 @@ fun LiquidBottomTabs(
                     effects = {
                         if (blurs) {
                             vibrancy()
-                            blur(8f.dp.toPx())
+                            blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
                         }
                         if (refracts) {
-                            // depthEffect подмешивает в преломление сдвиг от середины,
-                            // а не только по нормали к краю. Стекло от этого читается
-                            // толстым: то, что под ним, чуть выпучивается, как под
-                            // каплей, а не только заворачивается у кромки
-                            lens(24f.dp.toPx(), 24f.dp.toPx(), depthEffect = true)
+                            // Refraction stays near the rim, without a magnifying depth shift.
+                            lens(BackdropGlass.NavigationLensHeight.dp.toPx(), BackdropGlass.NavigationLensAmount.dp.toPx())
                         }
                     },
                     layerBlock = {
@@ -252,13 +250,12 @@ fun LiquidBottomTabs(
                             val progress = dampedDragAnimation.pressProgress
                             if (blurs) {
                                 vibrancy()
-                                blur(8f.dp.toPx())
+                                blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
                             }
                             if (refracts) {
                                 lens(
-                                    24f.dp.toPx() * progress,
-                                    24f.dp.toPx() * progress,
-                                    depthEffect = true
+                                    BackdropGlass.NavigationLensHeight.dp.toPx() * progress,
+                                    BackdropGlass.NavigationLensAmount.dp.toPx() * progress
                                 )
                             }
                         },

@@ -51,6 +51,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
+import org.telegram.liquidglass.BackdropGlass
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
@@ -243,10 +244,10 @@ internal fun LiquidScrollTabs(
                     effects = {
                         if (blurs) {
                             vibrancy()
-                            blur(8f.dp.toPx())
+                            blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
                         }
                         if (refracts) {
-                            lens(24f.dp.toPx(), 24f.dp.toPx(), depthEffect = true)
+                            lens(BackdropGlass.NavigationLensHeight.dp.toPx(), BackdropGlass.NavigationLensAmount.dp.toPx())
                         }
                     },
                     layerBlock = {
@@ -285,13 +286,12 @@ internal fun LiquidScrollTabs(
                             val progress = dampedDragAnimation.pressProgress
                             if (blurs) {
                                 vibrancy()
-                                blur(8f.dp.toPx())
+                                blur(BackdropGlass.NavigationBlurRadius.dp.toPx())
                             }
                             if (refracts) {
                                 lens(
-                                    24f.dp.toPx() * progress,
-                                    24f.dp.toPx() * progress,
-                                    depthEffect = true
+                                    BackdropGlass.NavigationLensHeight.dp.toPx() * progress,
+                                    BackdropGlass.NavigationLensAmount.dp.toPx() * progress
                                 )
                             }
                         },

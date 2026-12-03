@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import org.telegram.liquidglass.BackdropGlass
 import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -63,8 +64,8 @@ fun LiquidButton(
                 effects = {
                     if (hasBackdrop()) {
                         vibrancy()
-                        blur(2f.dp.toPx())
-                        lens(12f.dp.toPx(), 24f.dp.toPx())
+                        blur(BackdropGlass.ClearBlurRadius.dp.toPx())
+                        lens(BackdropGlass.ControlLensHeight.dp.toPx(), BackdropGlass.ControlLensAmount.dp.toPx())
                     }
                 },
                 layerBlock = if (isInteractive) {

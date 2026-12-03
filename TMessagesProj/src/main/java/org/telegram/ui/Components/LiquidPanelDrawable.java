@@ -42,7 +42,7 @@ import java.util.function.IntSupplier;
 
 /**
  * Background of menus, dialogs and sheets as Liquid Glass, like ward's {@code glassPanel}:
- * the app window behind is blurred (6dp), refracted by a wide depth lens without dispersion,
+ * the app window behind is softly blurred, with restrained edge refraction,
  * toned and outlined with the library's highlight.
  * <p>
  * These live in their own windows, so the backdrop is the activity's window, recorded from
@@ -322,7 +322,7 @@ public class LiquidPanelDrawable extends Drawable {
 
         // ward's glassPanel: the window is denser than in-screen glass so text stays readable
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
-        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (dark ? 0.62f : 0.68f)));
+        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * BackdropGlass.panelTintAlpha(dark)));
 
         // The finished glass is kept as a texture: the lens is worked out again only when the panel
         // moved, the screen under it drew, or its shape or color changed, not whenever the panel's
@@ -353,8 +353,8 @@ public class LiquidPanelDrawable extends Drawable {
                 ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
                     dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
                     0f,
-                    AndroidUtilities.dpf2(24), AndroidUtilities.dpf2(24),
-                    true, false, dark,
+                    AndroidUtilities.dpf2(BackdropGlass.PanelLensHeight), AndroidUtilities.dpf2(BackdropGlass.PanelLensAmount),
+                    false, false, dark,
                     backdrop, tint, dark ? 0.7f : 1f, 1f);
             } finally {
                 gn.endRecording();

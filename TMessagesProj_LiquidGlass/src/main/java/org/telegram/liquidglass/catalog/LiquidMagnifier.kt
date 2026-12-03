@@ -13,8 +13,8 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.shapes.Capsule
 
 /**
- * The magnifier of the Kyant0/AndroidLiquidGlass catalog (its MagnifierContent), unchanged in look:
- * a glass capsule with a deep lens and a rainbow fringe at its edge, an inner shadow, showing what
+ * The magnifier of the Kyant0/AndroidLiquidGlass catalog (its MagnifierContent), with a clear lens:
+ * a glass capsule with gentle edge refraction and an inner shadow, showing what
  * lies [MAGNIFIER_OFFSET_DP] below it at 1.5x.
  *
  * Differences: it is the magnifier alone, sized by its caller, over the text being selected
@@ -32,13 +32,11 @@ fun LiquidMagnifier(
             shape = { Capsule() },
             effects = {
                 lens(
-                    8f.dp.toPx(),
-                    24f.dp.toPx(),
-                    depthEffect = true,
-                    chromaticAberration = true
+                    5f.dp.toPx(),
+                    8f.dp.toPx()
                 )
             },
-            innerShadow = { InnerShadow(radius = 16f.dp) },
+            innerShadow = { InnerShadow(radius = 8f.dp) },
             onDrawBackdrop = { drawBackdrop ->
                 val offset = MAGNIFIER_OFFSET_DP.dp.toPx()
                 withTransform(
