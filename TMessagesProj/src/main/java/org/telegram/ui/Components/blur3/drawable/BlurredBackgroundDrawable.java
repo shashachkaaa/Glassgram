@@ -1055,7 +1055,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             : canvas.save();
         canvas.translate(r.left, r.top);
         ((GlassLayer) glassLayer).draw(canvas, width, height, boundProps.radii[0], density,
-            BackdropGlass.COLOR_NONE, 0f, lensHeight, lensAmount, false, false, dark,
+            dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
+            0f, lensHeight, lensAmount, false, false, dark,
             backdrop, tint, drawRim ? (dark ? 0.7f : 1f) : 0f, 1f);
         canvas.restoreToCount(saveCount);
         backdropSource = null;

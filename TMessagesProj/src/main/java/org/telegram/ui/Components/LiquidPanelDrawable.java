@@ -323,7 +323,7 @@ public class LiquidPanelDrawable extends Drawable {
         // The window uses a little more tint than controls; the cached blur provides legibility.
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
         // The dark OLED backdrop already provides the dark material; avoid painting it black again.
-        final int tint = ColorUtils.setAlphaComponent(baseColor, Math.round(255 * (dark ? 0.12f : 0.18f)));
+        final int tint = ColorUtils.setAlphaComponent(baseColor, Math.round(255 * (dark ? 0.10f : 0.12f)));
 
         // The finished glass is kept as a texture: the lens is worked out again only when the panel
         // moved, the screen under it drew, or its shape or color changed, not whenever the panel's
@@ -502,9 +502,9 @@ public class LiquidPanelDrawable extends Drawable {
             liveBlurRadius = -1f;
         }
         final RenderNode ln = (RenderNode) liveNode;
-        // A broad Gaussian on a near-black screen averages the few bright details into
-        // black. Keep a narrower blur in dark mode so the background still reads as glass.
-        final float blur = AndroidUtilities.dpf2(dark ? 8f : 12f) / LIVE_SCALE;
+        // Clear glass retains the backdrop's recognizable shapes; the tonal filter
+        // in GlassLayer protects foreground readability instead of a broad Gaussian.
+        final float blur = AndroidUtilities.dpf2(dark ? 2.5f : 3.5f) / LIVE_SCALE;
         if (liveBlurRadius != blur) {
             liveBlurRadius = blur;
             ln.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));

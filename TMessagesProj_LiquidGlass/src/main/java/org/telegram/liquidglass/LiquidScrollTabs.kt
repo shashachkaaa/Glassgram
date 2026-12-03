@@ -52,6 +52,7 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import org.telegram.liquidglass.BackdropGlass
+import org.telegram.liquidglass.readableGlassTone
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
@@ -247,6 +248,7 @@ internal fun LiquidScrollTabs(
                         if (refracts) {
                             lens(BackdropGlass.NavigationLensHeight.dp.toPx(), BackdropGlass.NavigationLensAmount.dp.toPx())
                         }
+                        if (blurs) readableGlassTone(dark = !isLightTheme)
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -291,6 +293,7 @@ internal fun LiquidScrollTabs(
                                     BackdropGlass.NavigationLensAmount.dp.toPx() * progress
                                 )
                             }
+                            if (blurs) readableGlassTone(dark = !isLightTheme)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress

@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.asComposeShader
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -156,17 +155,17 @@ class BackdropGlass {
         GlassEffectScope.reset(scope)
 
         with(GlassEffectScope.asScope(scope)) {
-            // Preserve the backdrop's natural tones; legibility comes from blur, not a milky overlay.
-            when (colorMode) {
-                COLOR_CONTROLS_DARK -> colorControls(brightness = 0f, contrast = 1.02f, saturation = 1.05f)
-                COLOR_CONTROLS_LIGHT -> colorControls(brightness = 0f, contrast = 1.01f, saturation = 1.03f)
-                COLOR_VIBRANCY -> vibrancy()
-            }
+            if (colorMode == COLOR_VIBRANCY) vibrancy()
             if (blurRadius > 0f) {
                 blur(blurRadius)
             }
             if (lensHeight > 0f && lensAmount > 0f) {
                 lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration)
+            }
+            // Compress only the tones that conflict with foreground text, after the optics.
+            when (colorMode) {
+                COLOR_CONTROLS_DARK -> readableGlassTone(dark = true)
+                COLOR_CONTROLS_LIGHT -> readableGlassTone(dark = false)
             }
         }
 
@@ -247,18 +246,18 @@ class BackdropGlass {
 
     companion object {
         /** Blur radius under bars, pills and buttons, dp. */
-        const val BlurRadius = 12f
-        const val ClearBlurRadius = 6f
-        const val NavigationBlurRadius = 14f
+        const val BlurRadius = 3f
+        const val ClearBlurRadius = 2f
+        const val NavigationBlurRadius = 4f
         const val ControlLensHeight = 4f
         const val ControlLensAmount = 5f
-        const val NavigationLensHeight = 6f
-        const val NavigationLensAmount = 6f
-        const val PanelLensHeight = 6f
-        const val PanelLensAmount = 7f
+        const val NavigationLensHeight = 4f
+        const val NavigationLensAmount = 4f
+        const val PanelLensHeight = 4f
+        const val PanelLensAmount = 4f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
-        const val PanelBlurRadius = 18f
+        const val PanelBlurRadius = 4f
 
         /** Surfaces at least this tall and wide are treated as panels, dp. */
         const val PanelMinSize = 120f
@@ -277,7 +276,7 @@ class BackdropGlass {
         fun tintAlpha(dark: Boolean): Float = if (dark) 0.16f else 0.20f
 
         @JvmStatic
-        fun panelTintAlpha(dark: Boolean): Float = if (dark) 0.24f else 0.28f
+        fun panelTintAlpha(dark: Boolean): Float = if (dark) 0.12f else 0.16f
     }
 }
 

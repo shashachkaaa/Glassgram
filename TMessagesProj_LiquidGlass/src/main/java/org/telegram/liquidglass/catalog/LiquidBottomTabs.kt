@@ -44,6 +44,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.telegram.liquidglass.BackdropGlass
+import org.telegram.liquidglass.readableGlassTone
 import org.telegram.liquidglass.glassOuterShadow
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -210,6 +211,7 @@ fun LiquidBottomTabs(
                             // Refraction stays near the rim, without a magnifying depth shift.
                             lens(BackdropGlass.NavigationLensHeight.dp.toPx(), BackdropGlass.NavigationLensAmount.dp.toPx())
                         }
+                        if (blurs) readableGlassTone(dark = !isLightTheme)
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -255,6 +257,7 @@ fun LiquidBottomTabs(
                                     BackdropGlass.NavigationLensAmount.dp.toPx() * progress
                                 )
                             }
+                            if (blurs) readableGlassTone(dark = !isLightTheme)
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
