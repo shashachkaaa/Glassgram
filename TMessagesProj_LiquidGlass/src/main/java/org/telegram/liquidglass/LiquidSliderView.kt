@@ -138,7 +138,7 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
                 val dark = Color(trackColorState).alpha > .28f
                 val accent = Color(accentColorState)
                 val latest = remember { mutableFloatStateOf(valueState) }
-                GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent)) {
+                GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent), appearance = GlasmioAppearanceStore.appearance(context)) {
                     Box(Modifier.fillMaxSize().padding(horizontal = with(density) { trackInsetState.toDp() }),
                         contentAlignment = Alignment.Center) {
                         GlasmioSlider(

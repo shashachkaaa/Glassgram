@@ -49,6 +49,18 @@ import io.github.neoruaa.glasmio.glass.render.Backdrop
 import com.kyant.shapes.Capsule
 import org.telegram.liquidglass.catalog.LiquidBottomTabs
 import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.height
+import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
+import io.github.neoruaa.glasmio.ui.GlasmioTabItem
+import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import android.view.GestureDetector
+import android.view.MotionEvent
 
 /**
  * Telegram's bottom tab bar drawn by LiquidBottomTabs, as in shashachkaaa/ward: the glass
@@ -63,6 +75,30 @@ import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale
  * the capsule under the same drop ([LiquidScrollTabs]).
  */
 class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
+
+    /** Data and badge/avatar drawing from Telegram, not a second glass renderer. */
+    interface NativeTab {
+        fun isNativeMainTab(): Boolean
+        fun nativeLabel(): String
+        fun nativeSymbol(): String
+        fun drawNativeAccessories(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float)
+    }
+
+    private val nativeBounds = mutableMapOf<Int, Rect>()
+    private var nativeLongPressed = false
+    private val nativeGesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+        override fun onLongPress(e: MotionEvent) {
+            val location = IntArray(2)
+            getLocationInWindow(location)
+            val point = Offset(location[0] + e.x, location[1] + e.y)
+            val index = nativeBounds.entries.firstOrNull { it.value.contains(point) }?.key ?: return
+            nativeLongPressed = true
+            listener?.onTabLongPress(index)
+        }
+    })
+    private fun useNativeNavigation() = !textTabsState && tabWidthsState == null &&
+        tabsState.isNotEmpty() && tabsState.all { it is NativeTab && it.isNativeMainTab() }
 
     interface Source {
         fun getSourceView(): View?
@@ -112,6 +148,10 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
         }
+        if (useNativeNavigation()) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) nativeLongPressed = false
+            nativeGesture.onTouchEvent(event)
+        }
         return super.dispatchTouchEvent(event)
     }
 
@@ -149,6 +189,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     fun setTabs(tabs: List<View>) {
         if (tabs != tabsState) {
+            nativeBounds.clear()
             tabsState = ArrayList(tabs)
         }
     }
@@ -263,6 +304,10 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         val density = LocalDensity.current
         val inset = with(density) { insetPx.toDp() }
 
+        if (useNativeNavigation()) {
+            NativeNavigation(tabs.map { it as NativeTab }, inset)
+            return
+        }
         val widths = tabWidthsState?.takeIf { it.size == tabs.size }
         BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
             val barHeight = maxHeight
@@ -350,6 +395,60 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         content = tabsContent
                     )
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun NativeNavigation(tabs: List<NativeTab>, inset: Dp) {
+        tabsTick
+        val dark = !lightState
+        val accent = if (accentColorState == 0) Color(0xFF0088FF) else Color(accentColorState)
+        val items = tabs.mapIndexed { index, tab ->
+            val symbol = when (tab.nativeSymbol()) {
+                "NEWS" -> SfSymbol.RadioWaves
+                "CALLS" -> SfSymbol.Microphone
+                "CONTACTS", "PROFILE" -> SfSymbol.PersonFilled
+                "SETTINGS" -> SfSymbol.Gearshape
+                else -> SfSymbol.SquareStack
+            }
+            GlasmioTabItem(index, tab.nativeLabel(), symbol)
+        }
+        val icons = remember(tabs.size) { mutableStateMapOf<Int, Rect>() }
+        var origin by remember { mutableStateOf(Offset.Zero) }
+        val compact = remember { mutableFloatStateOf(0f) }
+        val external = selectedIndexState.coerceIn(tabs.indices)
+        var selected by remember { mutableIntStateOf(external) }
+        LaunchedEffect(external, resetTick) { selected = external }
+        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent),
+            appearance = GlasmioAppearanceStore.appearance(context)) {
+            Box(Modifier.fillMaxSize().padding(inset).onGloballyPositioned { origin = it.positionInWindow() }
+                .drawWithContent {
+                    drawContent()
+                    tabsTick
+                    icons.forEach { (index, rect) ->
+                        if (index in tabs.indices) drawIntoCanvas {
+                            tabs[index].drawNativeAccessories(it.nativeCanvas,
+                                rect.left - origin.x, rect.top - origin.y,
+                                rect.right - origin.x, rect.bottom - origin.y)
+                        }
+                    }
+                }, contentAlignment = Alignment.Center) {
+                GlasmioNavigationBar(
+                    items = items, selectedKey = selected,
+                    onSelected = { index ->
+                        if (!nativeLongPressed) {
+                            selected = index
+                            if (index != external) listener?.onTabSelected(index)
+                        }
+                    },
+                    onReselect = { if (!nativeLongPressed) reselectListener?.onTabReselected(it) },
+                    onExpand = {}, compactProgress = compact, compactSize = 44.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    backdrop = backdrop,
+                    onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
+                    onItemIconBoundsChanged = { index, bounds -> icons[index] = bounds },
+                )
             }
         }
     }

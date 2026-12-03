@@ -52,7 +52,7 @@ import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable {
+public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable, org.telegram.liquidglass.LiquidTabBarView.NativeTab {
     private final TextView textView;
     private final RLottieImageView imageView;
     private BackupImageView backupImageView;
@@ -71,6 +71,40 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private int colorSelectedText;
     private int colorDefault;
     private boolean usePremiumCounter;
+    private boolean nativeMainTab;
+    private String nativeCounter;
+    private boolean nativeCounterError;
+
+    @Override public boolean isNativeMainTab() { return nativeMainTab; }
+    @Override public String nativeLabel() { return textView.getText().toString(); }
+    @Override public String nativeSymbol() {
+        return backupImageView != null ? "PROFILE" : tabAnimation != null ? tabAnimation.name() : "CHATS";
+    }
+
+    @Override public void drawNativeAccessories(Canvas canvas, float left, float top, float right, float bottom) {
+        if (right <= left || bottom <= top) return;
+        if (backupImageView != null && backupImageView.getWidth() > 0 && backupImageView.getHeight() > 0) {
+            canvas.save();
+            canvas.translate(left, top);
+            canvas.scale((right - left) / backupImageView.getWidth(), (bottom - top) / backupImageView.getHeight());
+            backupImageView.draw(canvas);
+            canvas.restore();
+        }
+        if (TextUtils.isEmpty(nativeCounter) && !usePremiumCounter) return;
+        final float height = dp(15), cx = right - dp(2), cy = top + dp(2);
+        final float width = Math.max(height, counter.getCurrentWidth() + dp(7));
+        tmpRectF.set(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f);
+        paintCounterBackground.setColor(Theme.getColor(nativeCounterError ? Theme.key_fill_RedNormal : Theme.key_telegram_color));
+        canvas.drawRoundRect(tmpRectF, height / 2f, height / 2f, paintCounterBackground);
+        if (usePremiumCounter) {
+            if (premiumStarDrawable == null) premiumStarDrawable = getContext().getResources().getDrawable(R.drawable.star).mutate();
+            premiumStarDrawable.setBounds((int) (cx - dp(7)), (int) (cy - dp(7)), (int) (cx + dp(7)), (int) (cy + dp(7)));
+            premiumStarDrawable.draw(canvas);
+        } else {
+            counter.setBounds(tmpRectF);
+            counter.draw(canvas);
+        }
+    }
 
     private TabAnimation tabAnimation;
     private TLRPC.TL_attachMenuBot tabAnimationBot;
@@ -235,6 +269,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private Drawable premiumStarDrawable;
 
     public void setCounter(String text, boolean isError, boolean animated) {
+        nativeCounter = text;
+        nativeCounterError = isError;
         counter.setText(text, animated);
         isHasCounterAnimator.setValue(!TextUtils.isEmpty(text), animated);
         isHasCounterErrorAnimator.setValue(isError, animated);
@@ -430,6 +466,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.nativeMainTab = true;
         tab.resourcesProvider = resourcesProvider;
         tab.tabAnimation = tabAnimation;
         tab.textView.setText(LocaleController.getString(stringRes));
@@ -444,6 +481,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.nativeMainTab = true;
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 

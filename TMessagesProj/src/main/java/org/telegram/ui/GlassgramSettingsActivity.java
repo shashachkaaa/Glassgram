@@ -224,6 +224,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_INLINE_MEASURE = 180;
     private static final int ID_FRAME_STATS = 181;
     private static final int ID_JANK_RECORD = 977;
+    private static final int ID_GLASMIO_MATERIAL = 978;
     private static final int ID_MUSIC_PLAYER = 182;
     private static final int ID_HIDE_HEADER_COUNTDOWN = 183;
     private static final int ID_CONVERSATION_STATS = 184;
@@ -708,6 +709,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         }
         items.add(UItem.asCheck(ID_SPLIT_INPUT, getString(R.string.GlassgramSplitInput)).setChecked(GlassgramConfig.splitInput));
         items.add(UItem.asCheck(ID_GLASS_PANELS, getString(R.string.GlassgramGlassPanels)).setChecked(GlassgramConfig.glassPanels));
+        items.add(UItem.asButton(ID_GLASMIO_MATERIAL, getString(R.string.GlasmioMaterialTitle)));
         items.add(UItem.asShadow(getString(R.string.GlassgramAppearanceGlassInfo)));
 
         items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramFontHeader)));
@@ -772,6 +774,14 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             return;
         }
         switch (item.id) {
+            case ID_GLASMIO_MATERIAL:
+                if (getParentActivity() != null) {
+                    org.telegram.liquidglass.GlasmioAppearanceSettings.show(getParentActivity(), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                            getString(R.string.GlasmioMaterialTitle), getString(R.string.GlasmioDiffusion), getString(R.string.GlasmioAdaptiveColor),
+                            getString(R.string.GlasmioReduceTransparency), getString(R.string.GlasmioClear), getString(R.string.GlasmioRegular),
+                            getString(R.string.GlasmioTinted), getString(R.string.Close));
+                }
+                return;
             case ID_GENERAL:
                 presentFragment(new GlassgramSettingsActivity(PAGE_GENERAL));
                 return;

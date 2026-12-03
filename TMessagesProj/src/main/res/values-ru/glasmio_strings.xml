@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GlasmioMaterialTitle">Материал стекла</string>
+    <string name="GlasmioDiffusion">Диффузия</string>
+    <string name="GlasmioAdaptiveColor">Адаптивные цвета</string>
+    <string name="GlasmioReduceTransparency">Уменьшить прозрачность</string>
+    <string name="GlasmioClear">Прозрачное</string>
+    <string name="GlasmioRegular">Обычное</string>
+    <string name="GlasmioTinted">Тонированное</string>
+</resources>

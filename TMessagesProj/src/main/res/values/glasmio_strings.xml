@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GlasmioMaterialTitle">Glass material</string>
+    <string name="GlasmioDiffusion">Diffusion</string>
+    <string name="GlasmioAdaptiveColor">Adaptive colors</string>
+    <string name="GlasmioReduceTransparency">Reduce transparency</string>
+    <string name="GlasmioClear">Clear</string>
+    <string name="GlasmioRegular">Regular</string>
+    <string name="GlasmioTinted">Tinted</string>
+</resources>

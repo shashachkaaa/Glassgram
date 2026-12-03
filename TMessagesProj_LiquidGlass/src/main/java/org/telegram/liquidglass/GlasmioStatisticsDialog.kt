@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -79,7 +81,7 @@ object GlasmioStatisticsDialog {
                     }
                 }
             }
-            GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent))) {
+            GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)), appearance = GlasmioAppearanceStore.appearance(LocalContext.current)) {
                 GlasmioAlertDialog(
                     title = title,
                     onDismissRequest = { visible = false },
@@ -89,16 +91,14 @@ object GlasmioStatisticsDialog {
                 ) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                         items.forEachIndexed { index, item ->
-                            Text(
-                                text = item.toString(),
-                                style = IosTypography.body,
-                                color = GlasmioTheme.colors.content,
-                                modifier = Modifier.fillMaxWidth().then(
-                                    if (onSelect != null) Modifier.clickable {
-                                        selected = index
-                                        visible = false
-                                    } else Modifier
-                                ).padding(vertical = 10.dp),
+                            GlasmioListRow(
+                                title = item.toString(),
+                                showTopSeparator = index != 0,
+                                showDisclosure = onSelect != null,
+                                onClick = if (onSelect == null) null else ({
+                                    selected = index
+                                    visible = false
+                                }),
                             )
                         }
                     }

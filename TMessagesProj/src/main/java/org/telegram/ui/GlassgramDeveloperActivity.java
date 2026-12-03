@@ -364,7 +364,7 @@ public class GlassgramDeveloperActivity extends GlassgramPreferencesFragment {
                 text.append(row.optString(0)).append("  ").append(row.optInt(1)).append('\n');
             }
         }
-        GlassgramApiUi.showText(this, getString(R.string.GlassgramApiDaily), text.toString());
+        if (getParentActivity() != null) org.telegram.liquidglass.GlasmioNativeWindows.report(getParentActivity(), getString(R.string.GlassgramApiDaily), text.toString(), getString(R.string.Close), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
     }
 
     private void showFeatures() {
@@ -378,8 +378,9 @@ public class GlassgramDeveloperActivity extends GlassgramPreferencesFragment {
             final String name = names.next();
             text.append(name).append(": ").append(share(features.optInt(name))).append('\n');
         }
-        GlassgramApiUi.showText(this, getString(R.string.GlassgramApiFeatures),
-                text.length() > 0 ? text.toString() : getString(R.string.GlassgramApiNothingYet));
+        if (getParentActivity() != null) org.telegram.liquidglass.GlasmioNativeWindows.report(getParentActivity(), getString(R.string.GlassgramApiFeatures),
+                text.length() > 0 ? text.toString() : getString(R.string.GlassgramApiNothingYet), getString(R.string.Close),
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
     }
 
     private void showCameras() {
@@ -407,13 +408,10 @@ public class GlassgramDeveloperActivity extends GlassgramPreferencesFragment {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = GlassgramApiUi.field(context, getString(R.string.GlassgramApiModelHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiFindModel))
-                .setView(GlassgramApiUi.wrap(context, field))
-                .setPositiveButton(getString(R.string.Search), (d, w) -> findModels(field.getText().toString().trim()))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.search(context,
+                getString(R.string.GlassgramApiFindModel), getString(R.string.GlassgramApiModelHint),
+                getString(R.string.Search), getString(R.string.Cancel), Theme.isCurrentThemeDark(),
+                Theme.getColor(Theme.key_dialogButton), this::findModels);
     }
 
     private void findModels(String query) {
@@ -440,16 +438,12 @@ public class GlassgramDeveloperActivity extends GlassgramPreferencesFragment {
                 final JSONArray row = models.optJSONArray(i);
                 items[i] = row == null ? "" : valueName("models", row.opt(0)) + " — " + row.optInt(1);
             }
-            new AlertDialog.Builder(getParentActivity())
-                    .setTitle(getString(R.string.GlassgramApiModels))
-                    .setItems(items, (d, which) -> {
+            org.telegram.liquidglass.GlasmioStatisticsDialog.show(getParentActivity(),
+                    getString(R.string.GlassgramApiModels), items, getString(R.string.Close),
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), which -> {
                         final JSONArray row = models.optJSONArray(which);
-                        if (row != null && !row.isNull(0)) {
-                            showDevices(row.optString(0));
-                        }
-                    })
-                    .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                        if (row != null && !row.isNull(0)) showDevices(row.optString(0));
+                    });
         });
     }
 

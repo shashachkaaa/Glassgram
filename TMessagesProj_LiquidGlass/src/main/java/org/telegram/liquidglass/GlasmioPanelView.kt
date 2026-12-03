@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.navigationGlassBackground
 import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
+import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 
 /** Hosts the real Glasmio material in Telegram's existing Drawable window background. */
@@ -117,8 +118,9 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
 
     @Composable
     override fun Content() {
-        val inner = rememberNavigationInnerShadows(true)
         val isDark = dark
+        GlasmioTheme(isDark = isDark, appearance = GlasmioAppearanceStore.appearance(context)) {
+        val inner = rememberNavigationInnerShadows(true)
         Box(Modifier.fillMaxSize().navigationGlassBackground(
             backdrop = raw,
             shape = { AbsoluteRoundedCornerShape(top, top, bottom, bottom) },
@@ -129,5 +131,6 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
             material = NavigationGlassMaterial.RegularMedium,
             shadowAlpha = 0f,
         ))
+        }
     }
 }

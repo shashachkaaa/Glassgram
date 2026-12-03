@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalContext
+import org.telegram.liquidglass.GlasmioAppearanceStore
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 import kotlin.math.abs
@@ -76,7 +78,7 @@ fun LiquidButton(
         }
     } else null
     if (useMaterial) {
-        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, tintColor.takeIf { it.isSpecified } ?: Color(0xFF0088FF))) {
+        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, tintColor.takeIf { it.isSpecified } ?: Color(0xFF0088FF)), appearance = GlasmioAppearanceStore.appearance(LocalContext.current)) {
             GlassSurface(
                 modifier = modifier.then(if (transform != null) Modifier.graphicsLayer(block = transform) else Modifier),
                 backdrop = backdrop,

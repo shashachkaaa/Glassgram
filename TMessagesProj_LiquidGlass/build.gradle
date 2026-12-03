@@ -48,3 +48,12 @@ kotlin {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
+
+// Reject accidental reintroduction of the old Kyant renderer, including transitive deps.
+configurations.configureEach {
+    resolutionStrategy.eachDependency { details ->
+        if (details.requested.group == 'io.github.kyant0' && details.requested.name == 'backdrop') {
+            throw new GradleException('Legacy Kyant backdrop is forbidden in the Glasmio branch')
+        }
+    }
+}

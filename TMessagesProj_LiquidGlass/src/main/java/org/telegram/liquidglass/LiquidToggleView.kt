@@ -93,7 +93,7 @@ class LiquidToggleView(context: Context) : AbstractComposeView(context) {
     override fun Content() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val dark = Color(trackColorState).alpha > .28f
-            GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accentColorState))) {
+            GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accentColorState)), appearance = GlasmioAppearanceStore.appearance(context)) {
                 key(syncTickState) {
                     GlasmioSwitch(
                         checked = checkedState,

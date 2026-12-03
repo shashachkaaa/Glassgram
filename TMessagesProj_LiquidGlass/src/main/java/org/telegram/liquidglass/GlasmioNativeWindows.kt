@@ -1,0 +1,184 @@
+package org.telegram.liquidglass
+
+import android.app.Activity
+import android.graphics.RenderNode
+import android.view.ViewGroup
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.ui.*
+import kotlinx.coroutines.delay
+
+/**
+ * Mount a Glasmio modal in the activity composition. No Android Dialog or Drawable supplies
+ * its layout/animation: those belong to Glasmio. Only the underlying Telegram content is captured.
+ */
+internal object GlasmioModalHost {
+    fun show(activity: Activity, dark: Boolean, accent: Int, exitMs: Long = 650,
+             content: @Composable (Backdrop, Boolean, (() -> Unit) -> Unit) -> Unit) {
+        val root = activity.window.decorView as? ViewGroup ?: return
+        if (activity.isFinishing || activity.isDestroyed || root.width <= 0 || root.height <= 0) return
+        val node = RenderNode("GlasmioModalSource")
+        node.setPosition(0, 0, root.width, root.height)
+        val canvas = node.beginRecording()
+        try { root.draw(canvas) } finally { node.endRecording() }
+        val origin = IntArray(2).also { root.getLocationOnScreen(it) }
+        val source = object : Backdrop {
+            override val isCoordinatesDependent = true
+            override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
+                layerBlock: (GraphicsLayerScope.() -> Unit)?) {
+                val point = coordinates?.takeIf { it.isAttached }?.localToScreen(Offset.Zero) ?: return
+                if (!point.x.isFinite() || !point.y.isFinite()) return
+                drawIntoCanvas {
+                    val c = it.nativeCanvas
+                    if (!c.isHardwareAccelerated) return@drawIntoCanvas
+                    c.save()
+                    c.translate(origin[0] - point.x, origin[1] - point.y)
+                    c.drawRenderNode(node)
+                    c.restore()
+                }
+            }
+        }
+        val host = ComposeView(activity)
+        host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        root.addView(host, ViewGroup.LayoutParams(1, 1))
+        ComposeOwners.install(host)
+        host.setContent {
+            var visible by remember { mutableStateOf(true) }
+            var completed by remember { mutableStateOf<(() -> Unit)?>(null) }
+            LaunchedEffect(visible) {
+                if (!visible) {
+                    delay(exitMs)
+                    val action = completed
+                    root.post {
+                        root.removeView(host)
+                        if (!activity.isFinishing && !activity.isDestroyed) action?.invoke()
+                    }
+                }
+            }
+            GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
+                appearance = GlasmioAppearanceStore.appearance(activity)) {
+                content(source, visible) { action ->
+                    if (visible) {
+                        completed = action
+                        visible = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+object GlasmioNativeWindows {
+    fun interface OnSearch { fun search(query: String) }
+
+    @JvmStatic
+    fun search(activity: Activity, title: String, hint: String, search: String, cancel: String,
+               dark: Boolean, accent: Int, callback: OnSearch) {
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            var query by remember { mutableStateOf(TextFieldValue()) }
+            GlasmioAlertDialog(
+                title = title, visible = visible, backdrop = backdrop,
+                onDismissRequest = { dismiss {} },
+                buttons = listOf(
+                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel),
+                    GlasmioAlertButtonSpec(search, { val value = query.text.trim(); dismiss { callback.search(value) } }),
+                )
+            ) {
+                GlasmioAlertFieldGroup {
+                    GlasmioAlertTextField(value = query, onValueChange = { query = it }, placeholder = hint)
+                }
+            }
+        }
+    }
+
+    @JvmStatic
+    fun report(activity: Activity, title: String, report: String, close: String, dark: Boolean, accent: Int) {
+        GlasmioModalHost.show(activity, dark, accent) { backdrop, visible, dismiss ->
+            GlasmioBottomSheet(
+                onDismissRequest = { dismiss {} }, backdrop = backdrop,
+                visible = visible, title = title, fitContent = true,
+                topBar = {
+                    GlasmioSheetTopToolbar(title = title, actions = {
+                        GlasmioSheetToolbarButton(onClick = { dismiss {} }) { Text(close) }
+                    })
+                }
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp).heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                    GlasmioGroupedList {
+                        report.lineSequence().filter { it.isNotBlank() }.forEachIndexed { index, text ->
+                            GlasmioListRow(title = text, showTopSeparator = index != 0, showDisclosure = false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+object GlasmioAppearanceSettings {
+    @JvmStatic
+    fun show(activity: Activity, dark: Boolean, accent: Int, title: String, diffusion: String,
+             adaptive: String, reduce: String, clear: String, regular: String, tinted: String, close: String) {
+        GlasmioModalHost.show(activity, dark, accent) { backdrop, visible, dismiss ->
+            val a = GlasmioAppearanceStore.appearance(activity)
+            GlasmioBottomSheet(
+                onDismissRequest = { GlasmioAppearanceStore.save(activity); dismiss {} },
+                backdrop = backdrop, visible = visible, fitContent = true, title = title,
+                topBar = {
+                    GlasmioSheetTopToolbar(title = title, actions = {
+                        GlasmioSheetToolbarButton(onClick = {
+                            GlasmioAppearanceStore.save(activity); dismiss {}
+                        }) { Text(close) }
+                    })
+                }
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
+                    GlasmioSectionTitle(diffusion)
+                    GlasmioAdaptiveSlider(
+                        value = a.glassDiffusion,
+                        onValueChange = { GlasmioAppearanceStore.update(activity, GlasmioAppearanceStore.appearance(activity).copy(glassDiffusion = it.coerceIn(0f, 1f)), false) },
+                        onValueChangeFinished = { GlasmioAppearanceStore.save(activity) },
+                        backdrop = backdrop,
+                        showLabels = true, labels = listOf(clear, regular, tinted),
+                        enabled = !a.reduceTransparency,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    GlasmioGroupedList {
+                        GlasmioListRow(title = adaptive, showTopSeparator = false, trailing = {
+                            GlasmioSwitch(checked = a.adaptiveColorScheme,
+                                onCheckedChange = { GlasmioAppearanceStore.update(activity, a.copy(adaptiveColorScheme = it)) },
+                                backdrop = backdrop)
+                        })
+                        GlasmioListRow(title = reduce, trailing = {
+                            GlasmioSwitch(checked = a.reduceTransparency,
+                                onCheckedChange = { GlasmioAppearanceStore.update(activity, a.copy(reduceTransparency = it)) },
+                                backdrop = backdrop)
+                        })
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+}
