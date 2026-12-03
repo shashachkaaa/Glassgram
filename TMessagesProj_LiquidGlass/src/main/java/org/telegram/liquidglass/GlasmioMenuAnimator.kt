@@ -19,7 +19,7 @@ object GlasmioMenuAnimator {
     @JvmStatic
     fun create(view: View, pivotX: Float, pivotY: Float, opening: Boolean): AnimatorSet {
         val clock = ValueAnimator.ofFloat(0f, 1f)
-        clock.duration = 900L
+        clock.duration = 650L
         clock.interpolator = LinearInterpolator()
         var motion: LiquidMenuMorphMotion? = null
         var lastTime = 0L
@@ -47,6 +47,7 @@ object GlasmioMenuAnimator {
                 }
                 m.retarget(opening)
                 motion = m
+                lastTime = a.currentPlayTime
                 baseX = view.translationX
                 baseY = view.translationY
                 view.pivotX = w / 2f
@@ -54,7 +55,13 @@ object GlasmioMenuAnimator {
             }
             val m = motion ?: return@addUpdateListener
             val now = a.currentPlayTime
-            m.advanceBy(((now - lastTime).coerceAtLeast(0L) / 1000f).coerceAtMost(.10f))
+            // Integrate in bounded spring steps instead of feeding a dropped frame as one giant step.
+            var remaining = ((now - lastTime).coerceAtLeast(0L) / 1000f).coerceAtMost(.10f)
+            while (remaining > 0.0001f) {
+                val step = minOf(remaining, 1f / 120f)
+                m.advanceBy(step)
+                remaining -= step
+            }
             lastTime = now
             val frame = m.frame
             view.scaleX = (frame.bounds.width / w).coerceIn(.02f, 1.2f)
@@ -62,6 +69,7 @@ object GlasmioMenuAnimator {
             view.translationX = baseX + frame.bounds.center.x - w / 2f
             view.translationY = baseY + frame.bounds.center.y - h / 2f
             view.alpha = frame.contentProgress.coerceIn(0f, 1f)
+            if (opening && m.isExpandedSettled) clock.end()
         }
         clock.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationCancel(animation: Animator) { canceled = true }

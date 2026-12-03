@@ -6,6 +6,8 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,8 +93,9 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
     fun drawInto(canvas: Canvas, width: Int, height: Int, topRadius: Float,
                  bottomRadius: Float, darkTheme: Boolean, backdrop: GlassLayer.Backdrop): Boolean {
         if (!isAttachedToWindow || !canvas.isHardwareAccelerated || width <= 0 || height <= 0) return false
-        top = topRadius
-        bottom = bottomRadius
+        val max = minOf(width, height) * 0.5f
+        top = topRadius.coerceIn(0f, max)
+        bottom = bottomRadius.coerceIn(0f, max)
         dark = darkTheme
         source = backdrop
         version++
@@ -121,9 +124,11 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
         val isDark = dark
         GlasmioTheme(isDark = isDark, appearance = GlasmioAppearanceStore.appearance(context)) {
         val inner = rememberNavigationInnerShadows(true)
-        Box(Modifier.fillMaxSize().navigationGlassBackground(
+        val density = LocalDensity.current
+        val shape = with(density) { AbsoluteRoundedCornerShape(top.toDp(), top.toDp(), bottom.toDp(), bottom.toDp()) }
+        Box(Modifier.fillMaxSize().clip(shape).navigationGlassBackground(
             backdrop = raw,
-            shape = { AbsoluteRoundedCornerShape(top, top, bottom, bottom) },
+            shape = { shape },
             containerColor = if (isDark) Color(0xFF202020) else Color.White,
             navigationMaterial = true,
             innerShadows = inner,

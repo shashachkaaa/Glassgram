@@ -92,6 +92,23 @@ object GlasmioNativeWindows {
     fun interface OnSearch { fun search(query: String) }
 
     @JvmStatic
+    fun input(activity: Activity, title: String, message: String?, hint: String, positive: String, cancel: String,
+              dark: Boolean, accent: Int, callback: OnSearch) {
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            var value by remember { mutableStateOf(TextFieldValue()) }
+            GlasmioAlertDialog(title = title, message = message, visible = visible, backdrop = backdrop,
+                onDismissRequest = { dismiss {} }, buttons = listOf(
+                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel),
+                    GlasmioAlertButtonSpec(positive, { val text = value.text.trim(); dismiss { callback.search(text) } })
+                )) {
+                GlasmioAlertFieldGroup {
+                    GlasmioAlertTextField(value = value, onValueChange = { value = it }, placeholder = hint)
+                }
+            }
+        }
+    }
+
+    @JvmStatic
     fun search(activity: Activity, title: String, hint: String, search: String, cancel: String,
                dark: Boolean, accent: Int, callback: OnSearch) {
         GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->

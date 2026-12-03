@@ -984,7 +984,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     public void startAnimation() {
         if (animationEnabled) {
-            if (windowAnimatorSet != null) {
+            if (windowAnimatorSet != null || glassgramContextSpring != null) {
                 return;
             }
 
@@ -1001,6 +1001,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     }
                 }
             }
+            if (content == null) return;
             content.setTranslationY(0);
             content.setAlpha(1.0f);
             if (glassgramSpringMenus()) {

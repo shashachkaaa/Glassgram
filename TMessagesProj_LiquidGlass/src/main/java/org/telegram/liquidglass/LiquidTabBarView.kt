@@ -57,6 +57,9 @@ import androidx.compose.foundation.layout.height
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
+import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import android.view.GestureDetector
@@ -415,6 +418,11 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             GlasmioTabItem(index, tab.nativeLabel(), symbol)
         }
         val icons = remember(tabs.size) { mutableStateMapOf<Int, Rect>() }
+        // Glasmio owns layout and liquid movement; Telegram supplies the original artwork.
+        val iconResolver = remember {
+            val empty = ImageVector.Builder("TelegramIconSlot", 24.dp, 24.dp, 24f, 24f).build()
+            GlasmioIconResolver { empty }
+        }
         var origin by remember { mutableStateOf(Offset.Zero) }
         val compact = remember { mutableFloatStateOf(0f) }
         val external = selectedIndexState.coerceIn(tabs.indices)
@@ -434,6 +442,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         }
                     }
                 }, contentAlignment = Alignment.Center) {
+                GlasmioIconProvider(resolver = iconResolver, symbolTypeface = null) {
                 GlasmioNavigationBar(
                     items = items, selectedKey = selected,
                     onSelected = { index ->
@@ -449,6 +458,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                     onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
                     onItemIconBoundsChanged = { index, bounds -> icons[index] = bounds },
                 )
+                }
             }
         }
     }

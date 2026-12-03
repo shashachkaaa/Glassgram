@@ -346,12 +346,13 @@ public class LiquidPanelDrawable extends Drawable {
         final RenderNode gn = (RenderNode) glassNode;
         final int w = (int) Math.ceil(rect.width()), h = (int) Math.ceil(rect.height());
         // (and when HWUI dropped its display list while the window was hidden: it would draw nothing)
-        if (glassVersion != backdropVersion || !gn.hasDisplayList() || gn.getWidth() != w || gn.getHeight() != h || glassRadius != radius
+        if (glassVersion != backdropVersion || !gn.hasDisplayList() || gn.getWidth() != w || gn.getHeight() != h || glassRadius != radius || glassBottomRadius != bottomRadius
                 || glassTint != tint || glassDark != dark || glassDx != backdropDx || glassDy != backdropDy
                 || backdropScaled && !glassMatrix.equals(backdropMatrix)) {
             glassVersion = backdropVersion;
             glassMatrix.set(backdropMatrix);
             glassRadius = radius;
+            glassBottomRadius = bottomRadius;
             glassTint = tint;
             glassDark = dark;
             glassDx = backdropDx;
@@ -379,6 +380,7 @@ public class LiquidPanelDrawable extends Drawable {
         }
         gn.setAlpha(alpha / 255f);
         canvas.save();
+        canvas.clipPath(path);
         canvas.translate(rect.left, rect.top);
         canvas.drawRenderNode(gn);
         canvas.restore();
@@ -388,7 +390,7 @@ public class LiquidPanelDrawable extends Drawable {
     private Object glassNode;
     private boolean backdropScaled;
     private int backdropVersion, glassVersion = -1;
-    private float glassRadius = -1, glassDx = Float.NaN, glassDy = Float.NaN;
+    private float glassRadius = -1, glassBottomRadius = -1, glassDx = Float.NaN, glassDy = Float.NaN;
     private int glassTint;
     private boolean glassDark;
     private boolean backdropRecorded;

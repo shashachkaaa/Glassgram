@@ -334,17 +334,11 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiReportHint), false, true);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiReportTitle))
-                .setMessage(getString(R.string.GlassgramApiReportInfo))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.GlassgramApiReportSend), (d, w) -> {
-                    final String comment = field.getText().toString().trim();
-                    withSession(fragment, () -> doSendReport(fragment, comment));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.input(context,
+                getString(R.string.GlassgramApiReportTitle), getString(R.string.GlassgramApiReportInfo),
+                getString(R.string.GlassgramApiReportHint), getString(R.string.GlassgramApiReportSend),
+                getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                comment -> withSession(fragment, () -> doSendReport(fragment, comment)));
     }
 
     private static void doSendReport(BaseFragment fragment, String comment) {
@@ -1909,18 +1903,16 @@ public final class GlassgramApiUi {
             if (fragment.getParentActivity() == null) {
                 return;
             }
-            new AlertDialog.Builder(fragment.getParentActivity())
-                    .setTitle(getString(R.string.GlassgramApiBans))
-                    .setItems(items, (d, which) -> {
+            org.telegram.liquidglass.GlasmioStatisticsDialog.show(fragment.getParentActivity(),
+                    getString(R.string.GlassgramApiBans), items, getString(R.string.Close),
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), which -> {
                         if (which == count) {
                             askBanTarget(fragment);
                         } else {
                             final long id = bans.optJSONObject(which).optLong("user_id");
                             GlassgramApi.loadBans(0, () -> toggleBan(fragment, id, String.valueOf(id)));
                         }
-                    })
-                    .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    });
         });
     }
 

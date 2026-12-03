@@ -83,11 +83,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override public void drawNativeAccessories(Canvas canvas, float left, float top, float right, float bottom) {
         if (right <= left || bottom <= top) return;
-        if (backupImageView != null && backupImageView.getWidth() > 0 && backupImageView.getHeight() > 0) {
+        // Render the actual existing animated icon/avatar in the library's measured icon slot.
+        final android.view.View artwork = backupImageView != null ? backupImageView : imageView;
+        if (artwork.getWidth() > 0 && artwork.getHeight() > 0) {
+            final float scale = Math.min(Math.min((right - left) / artwork.getWidth(),
+                    (bottom - top) / artwork.getHeight()), 1f);
             canvas.save();
-            canvas.translate(left, top);
-            canvas.scale((right - left) / backupImageView.getWidth(), (bottom - top) / backupImageView.getHeight());
-            backupImageView.draw(canvas);
+            canvas.translate((left + right - artwork.getWidth() * scale) / 2f,
+                    (top + bottom - artwork.getHeight() * scale) / 2f);
+            canvas.scale(scale, scale);
+            artwork.draw(canvas);
             canvas.restore();
         }
         if (TextUtils.isEmpty(nativeCounter) && !usePremiumCounter) return;
