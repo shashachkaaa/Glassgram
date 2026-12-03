@@ -761,6 +761,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        choiceAnchor = new java.lang.ref.WeakReference<>(view);
         final String feature = featureOf(item.id);
         if (feature != null && GlassgramRemoteConfig.isForced(feature)) {
             showForcedOff(this, feature);
@@ -2004,41 +2005,32 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         }
     }
 
+    private java.lang.ref.WeakReference<View> choiceAnchor;
+
     private void showChoice(CharSequence title, String[] names, int current, org.telegram.messenger.Utilities.Callback<Integer> onChoose) {
         showChoice(title, names, current, onChoose, true);
     }
 
     /** rebuild: the other screens are built again, for a choice they show. */
     private void showChoice(CharSequence title, String[] names, int current, org.telegram.messenger.Utilities.Callback<Integer> onChoose, boolean rebuild) {
-        if (getParentActivity() == null) {
+        if (getParentActivity() == null) return;
+        final View anchor = choiceAnchor == null ? null : choiceAnchor.get();
+        choiceAnchor = null;
+        final org.telegram.liquidglass.GlasmioStatisticsDialog.OnSelect select = which -> {
+            onChoose.run(which);
+            if (listView != null) listView.adapter.update(true);
+            if (rebuild && parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
+        };
+        final boolean dark = Theme.isCurrentThemeDark();
+        final int accent = Theme.getColor(Theme.key_dialogButton, getResourceProvider());
+        if (anchor != null && names.length <= 6 && org.telegram.liquidglass.GlasmioChoiceMenu.show(
+                getParentActivity(), anchor, names, current, dark, accent, select)) {
             return;
         }
-        final Context context = getParentActivity();
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
-        builder.setTitle(title);
-        final LinearLayout choices = new LinearLayout(context);
-        choices.setOrientation(LinearLayout.VERTICAL);
-        builder.setView(choices);
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        final AlertDialog picker = builder.create();
-        for (int i = 0; i < names.length; i++) {
-            final int which = i;
-            RadioColorCell row = new RadioColorCell(context, getResourceProvider());
-            row.setTextAndValue(names[i], i == current);
-            row.setBackground(Theme.getSelectorDrawable(false));
-            row.setOnClickListener(v -> {
-                picker.dismiss();
-                onChoose.run(which);
-                if (listView != null) {
-                    listView.adapter.update(true);
-                }
-                if (rebuild && parentLayout != null) {
-                    parentLayout.rebuildAllFragmentViews(false, false);
-                }
-            });
-            choices.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        }
-        showDialog(picker);
+        final CharSequence[] labels = new CharSequence[names.length];
+        for (int i = 0; i < names.length; i++) labels[i] = (i == current ? "✓  " : "") + names[i];
+        org.telegram.liquidglass.GlasmioStatisticsDialog.show(getParentActivity(), title.toString(),
+                labels, getString(R.string.Cancel), dark, accent, select);
     }
 
     /** The team's proxy settings, in GlassgramProxy's modes' order. */
