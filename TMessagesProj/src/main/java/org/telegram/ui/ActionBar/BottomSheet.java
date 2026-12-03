@@ -1983,7 +1983,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             currentSheetAnimation.setInterpolator(openInterpolator);
             if (!transitionFromRight && openInterpolator == CubicBezierInterpolator.EASE_OUT_QUINT && org.telegram.messenger.GlassgramConfig.iosTransitions) {
                 // glassGram: the sheet comes up on a spring that settles without a visible bounce, like on iOS
-                currentSheetAnimation.setInterpolator(new GlassgramSpringInterpolator(0.9f));
+                currentSheetAnimation.setDuration(506);
+                currentSheetAnimation.setInterpolator(org.telegram.ui.Components.GlasmioWindowMotion.SHEET);
             }
             int finalAccount = currentAccount;
             notificationsLocker.lock();
@@ -2273,8 +2274,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentSheetAnimation.setDuration(200);
                     currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    currentSheetAnimation.setDuration(duration = 250);
-                    currentSheetAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                    currentSheetAnimation.setDuration(duration = org.telegram.messenger.GlassgramConfig.iosTransitions ? 506 : 250);
+                    currentSheetAnimation.setInterpolator(org.telegram.messenger.GlassgramConfig.iosTransitions ? org.telegram.ui.Components.GlasmioWindowMotion.SHEET : CubicBezierInterpolator.EASE_OUT);
                 }
                 currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override

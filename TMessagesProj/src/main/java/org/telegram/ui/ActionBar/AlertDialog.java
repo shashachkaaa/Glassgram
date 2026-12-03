@@ -267,6 +267,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private float aspectRatio;
     private boolean dimEnabled = true;
     private float dimAlpha = 0.5f;
+    private boolean explicitDimAlpha;
+
+    private float effectiveDimAlpha() {
+        if (!explicitDimAlpha && glassgramIosAlert() && LiquidPanelDrawable.isSupported() && !blurredBackground) {
+            return AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f ? 0.08f : 0.01f;
+        }
+        return dimAlpha;
+    }
     private boolean dimCustom = false;
     private final Theme.ResourcesProvider resourcesProvider;
     private boolean topAnimationAutoRepeat = true;
@@ -400,6 +408,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
         glassgramDimAnimator = android.animation.ValueAnimator.ofFloat(from, to);
         glassgramDimAnimator.setDuration(duration);
+        glassgramDimAnimator.setInterpolator(org.telegram.ui.Components.GlasmioWindowMotion.ALERT);
         glassgramDimAnimator.addUpdateListener(a -> {
             try {
                 window.setDimAmount((float) a.getAnimatedValue());
@@ -420,14 +429,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
         super.show();
         if (glassgramIos && containerView != null) {
-            // as an iOS alert: a little larger, coming to its size on a soft spring as it shows
-            containerView.setScaleX(1.12f);
-            containerView.setScaleY(1.12f);
+            // Glasmio's critically damped alert motion, adapted to Telegram's window lifecycle.
+            containerView.setScaleX(1.2f);
+            containerView.setScaleY(1.2f);
             containerView.setAlpha(0f);
-            containerView.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(380)
-                .setInterpolator(new org.telegram.ui.Components.GlassgramSpringInterpolator(0.86f))
+            containerView.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(404)
+                .setInterpolator(org.telegram.ui.Components.GlasmioWindowMotion.ALERT)
                 .setListener(null).start();
-            glassgramAnimateDim(0f, dimAlpha, 250);
+            glassgramAnimateDim(0f, effectiveDimAlpha(), 404);
         }
         if (progressViewContainer != null && progressViewStyle == ALERT_TYPE_SPINNER) {
             progressViewContainer.setScaleX(0);
@@ -1479,7 +1488,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             params.width = WindowManager.LayoutParams.MATCH_PARENT;
         } else {
             if (dimEnabled && !dimCustom) {
-                params.dimAmount = dimAlpha;
+                params.dimAmount = effectiveDimAlpha();
                 params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
             } else {
                 params.dimAmount = 0f;
@@ -1770,8 +1779,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 && (owner == null || !owner.isFinishing())) {
             // glassGram: it fades and shrinks a little, and the window goes once it has
             containerView.animate().cancel();
-            containerView.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(180)
-                .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT)
+            containerView.animate().alpha(0f).setDuration(404)
+                .setInterpolator(org.telegram.ui.Components.GlasmioWindowMotion.ALERT)
                 .setListener(new android.animation.AnimatorListenerAdapter() {
                     private boolean done;
                     @Override
@@ -1783,7 +1792,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                         }
                     }
                 }).start();
-            glassgramAnimateDim(dimAlpha, 0f, 180);
+            glassgramAnimateDim(effectiveDimAlpha(), 0f, 404);
             return;
         }
         finishDismiss();
@@ -2244,6 +2253,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
         public Builder setDimAlpha(float dimAlpha) {
             alertDialog.dimAlpha = dimAlpha;
+            alertDialog.explicitDimAlpha = true;
             return this;
         }
 

@@ -48,7 +48,9 @@ import io.github.neoruaa.glasmio.glass.render.drawBackdrop
 import io.github.neoruaa.glasmio.glass.render.effects.blur
 import io.github.neoruaa.glasmio.glass.render.effects.lens
 import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
-import io.github.neoruaa.glasmio.glass.nativeControlGlass
+import io.github.neoruaa.glasmio.glass.navigationGlassBackground
+import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
 import io.github.neoruaa.glasmio.glass.render.shadow.InnerShadow
@@ -98,6 +100,8 @@ fun LiquidBottomTabs(
         else if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
         else Color(0xFF121212).copy(0.4f)
 
+    val outerShadows = rememberNavigationInnerShadows(blurs)
+    val overlayShadows = rememberNavigationInnerShadows(blurs)
     val tabsBackdrop = rememberLayerBackdrop()
 
     BoxWithConstraints(
@@ -200,30 +204,36 @@ fun LiquidBottomTabs(
                 .graphicsLayer {
                     translationX = panelOffset
                 }
-                .drawBackdrop(
+                .then(if (blurs) Modifier.navigationGlassBackground(
                     backdrop = backdrop,
-                    shadow = glassOuterShadow(),
                     shape = { Capsule() },
-                    effects = {
-                        if (blurs) {
-                            nativeControlGlass(isDark = !isLightTheme, materialAlpha = 1f,
-                                material = NavigationGlassMaterial.RegularSmall) {
-                                blur(NavigationGlassMaterial.RegularSmall.frostRadius.toPx())
-                                if (refracts) lens(14f.dp.toPx(), 16f.dp.toPx(),
-                                    outerRefractionHeight = 3f.dp.toPx(), outerRefractionAmount = 3f.dp.toPx())
-                            }
-                        } else if (refracts) {
-                            lens(14f.dp.toPx(), 16f.dp.toPx())
-                        }
-                    },
+                    containerColor = containerColor,
+                    navigationMaterial = true,
+                    innerShadows = outerShadows,
+                    isDark = !isLightTheme,
+                    material = NavigationGlassMaterial.RegularSmall,
+                    refractionHeight = if (refracts) Dp.Unspecified else 0.dp,
+                    refractionAmount = if (refracts) Dp.Unspecified else 0.dp,
+                    shadowAlpha = if (glassOuterShadow() == null) 0f else 1f,
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
                         val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
                         scaleX = scale
                         scaleY = scale
                     },
-                    onDrawSurface = { if (!blurs) drawRect(containerColor) }
-                )
+                ) else Modifier.drawBackdrop(
+                    backdrop = backdrop, shape = { Capsule() }, effects = {
+                        if (refracts) lens(14.dp.toPx(), 16.dp.toPx())
+                    },
+                    shadow = glassOuterShadow(),
+                    layerBlock = {
+                        val progress = dampedDragAnimation.pressProgress
+                        val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                    onDrawSurface = { drawRect(containerColor) },
+                ))
                 .then(interactiveHighlight.modifier)
                 .height(barHeight)
                 .fillMaxWidth()
@@ -245,30 +255,23 @@ fun LiquidBottomTabs(
                     .graphicsLayer {
                         translationX = panelOffset
                     }
-                    .drawBackdrop(
+                    .then(if (blurs) Modifier.navigationGlassBackground(
                         backdrop = backdrop,
-                        shadow = glassOuterShadow(),
                         shape = { Capsule() },
-                        effects = {
-                            val progress = dampedDragAnimation.pressProgress
-                            if (blurs) {
-                                vibrancy()
-                                blur(8f.dp.toPx())
-                            }
-                            if (refracts) {
-                                lens(
-                                    24f.dp.toPx() * progress,
-                                    24f.dp.toPx() * progress,
-                                    depthEffect = true
-                                )
-                            }
+                        containerColor = containerColor,
+                        navigationMaterial = true,
+                        innerShadows = overlayShadows,
+                        isDark = !isLightTheme,
+                        material = NavigationGlassMaterial.RegularSmall,
+                        refractionHeight = if (refracts) Dp.Unspecified else 0.dp,
+                        refractionAmount = if (refracts) Dp.Unspecified else 0.dp,
+                        shadowAlpha = if (glassOuterShadow() == null) 0f else 1f,
+                    ) else Modifier.drawBackdrop(
+                        backdrop = backdrop, shape = { Capsule() }, effects = {
+                            if (refracts) lens(14.dp.toPx(), 16.dp.toPx())
                         },
-                        highlight = {
-                            val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = progress)
-                        },
-                        onDrawSurface = { drawRect(containerColor) }
-                    )
+                        onDrawSurface = { drawRect(containerColor) },
+                    ))
                     .then(interactiveHighlight.modifier)
                     .height(indicatorHeight)
                     .fillMaxWidth()

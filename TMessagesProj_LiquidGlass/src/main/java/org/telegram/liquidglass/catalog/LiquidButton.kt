@@ -15,7 +15,10 @@ import org.telegram.liquidglass.glassOuterShadow
 import io.github.neoruaa.glasmio.glass.render.drawBackdrop
 import io.github.neoruaa.glasmio.glass.render.effects.blur
 import io.github.neoruaa.glasmio.glass.render.effects.lens
-import io.github.neoruaa.glasmio.glass.nativeControlGlass
+import io.github.neoruaa.glasmio.glass.navigationGlassBackground
+import io.github.neoruaa.glasmio.glass.rememberNavigationInnerShadows
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Shape
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.kyant.shapes.Capsule
@@ -54,62 +57,57 @@ fun LiquidButton(
 ) {
     val motion = remember { LiquidButtonMotion() }
     val dark = isSystemInDarkTheme()
-    Box(
-        modifier
-            .drawBackdrop(
-                backdrop = backdrop,
-                shadow = glassOuterShadow(),
-                shape = {
-                    val radius = cornerRadius()
-                    if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)
-                },
-                effects = {
-                    if (hasBackdrop()) {
-                        nativeControlGlass(isDark = dark, materialAlpha = 1f,
-                            material = NavigationGlassMaterial.RegularSmall) {
-                            blur(NavigationGlassMaterial.RegularSmall.frostRadius.toPx())
-                            lens(10f.dp.toPx(), 14f.dp.toPx(), outerRefractionHeight = 2f.dp.toPx(),
-                                outerRefractionAmount = 2f.dp.toPx())
-                        }
-                    }
-                },
-                layerBlock = if (isInteractive) {
-                    {
-                        motion.update(
-                            size.width,
-                            size.height,
-                            4f.dp.toPx(),
-                            interactiveHighlight.pressProgress,
-                            interactiveHighlight.offset
-                        )
-                        translationX = motion.translationX
-                        translationY = motion.translationY
-                        scaleX = motion.scaleX
-                        scaleY = motion.scaleY
-                    }
-                } else {
-                    null
-                },
-                onDrawSurface = {
-                    val tintColor = tint()
-                    val surface = surfaceColor()
-                    if (tintColor.isSpecified) {
-                        drawRect(tintColor, blendMode = BlendMode.Hue)
-                        drawRect(tintColor.copy(alpha = 0.75f))
-                    }
-                    if (surface.isSpecified) {
-                        drawRect(surface)
-                    }
-                }
-            )
-            .then(
-                if (isInteractive) {
-                    interactiveHighlight.modifier
-                } else {
-                    Modifier
-                }
-            )
-    )
+    val hasSource = hasBackdrop()
+    val surface = surfaceColor()
+    val tintColor = tint()
+    val useMaterial = hasSource && (!surface.isSpecified || surface.alpha < 0.99f)
+    val innerShadows = rememberNavigationInnerShadows(useMaterial)
+    val glassShape: () -> Shape = {
+        val radius = cornerRadius()
+        if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)
+    }
+    val transform: (GraphicsLayerScope.() -> Unit)? = if (isInteractive) {
+        {
+            motion.update(size.width, size.height, 4f.dp.toPx(),
+                interactiveHighlight.pressProgress, interactiveHighlight.offset)
+            translationX = motion.translationX
+            translationY = motion.translationY
+            scaleX = motion.scaleX
+            scaleY = motion.scaleY
+        }
+    } else null
+    val background = if (useMaterial) {
+        Modifier.navigationGlassBackground(
+            backdrop = backdrop,
+            shape = glassShape,
+            containerColor = if (dark) Color(0xFF202020) else Color.White,
+            navigationMaterial = true,
+            innerShadows = innerShadows,
+            isDark = dark,
+            material = NavigationGlassMaterial.RegularSmall,
+            prominentTint = tintColor.takeIf { it.isSpecified },
+            overlayColorProvider = {
+                surfaceColor().let { if (it.isSpecified) it.copy(alpha = it.alpha.coerceAtMost(0.16f)) else Color.Transparent }
+            },
+            layerBlock = transform,
+            shadowAlpha = if (glassOuterShadow() == null) 0f else 1f,
+        )
+    } else {
+        Modifier.drawBackdrop(
+            backdrop = backdrop,
+            shape = glassShape,
+            effects = {},
+            shadow = glassOuterShadow(),
+            layerBlock = transform,
+            onDrawSurface = {
+                val fill = surfaceColor()
+                val tintFill = tint()
+                if (fill.isSpecified) drawRect(fill)
+                else if (tintFill.isSpecified) drawRect(tintFill)
+            },
+        )
+    }
+    Box(modifier.then(background).then(if (isInteractive) interactiveHighlight.modifier else Modifier))
 }
 
 /**

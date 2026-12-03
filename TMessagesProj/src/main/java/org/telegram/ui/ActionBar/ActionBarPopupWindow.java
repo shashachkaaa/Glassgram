@@ -872,7 +872,7 @@ public class ActionBarPopupWindow extends PopupWindow {
      * glass and items appear at once instead of unrolling row by row.
      */
     private static AnimatorSet glassgramSpringIn(View view, float pivotFractionX, float pivotFractionY) {
-        final GlassgramSpringInterpolator spring = new GlassgramSpringInterpolator(0.72f);
+        final android.animation.TimeInterpolator spring = org.telegram.ui.Components.GlasmioWindowMotion.MENU;
         final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
         animator.setInterpolator(null);
         animator.addUpdateListener(anm -> {
@@ -881,13 +881,13 @@ public class ActionBarPopupWindow extends PopupWindow {
             final int h = view.getHeight() > 0 ? view.getHeight() : view.getMeasuredHeight();
             view.setPivotX(w * pivotFractionX);
             view.setPivotY(h * pivotFractionY);
-            final float scale = AndroidUtilities.lerp(0.7f, 1f, spring.getInterpolation(t));
-            view.setScaleX(scale);
-            view.setScaleY(scale);
-            view.setAlpha(Math.min(1f, t / 0.25f));
+            final float progress = spring.getInterpolation(t);
+            view.setScaleX(AndroidUtilities.lerp(0.36f, 1f, progress));
+            view.setScaleY(AndroidUtilities.lerp(0.20f, 1f, progress));
+            view.setAlpha(Math.max(0f, Math.min(1f, (t - 0.04f) / 0.27f)));
         });
-        view.setScaleX(0.7f);
-        view.setScaleY(0.7f);
+        view.setScaleX(0.36f);
+        view.setScaleY(0.20f);
         view.setAlpha(0f);
         final AnimatorSet set = new AnimatorSet();
         set.playTogether(animator);

@@ -320,9 +320,9 @@ public class LiquidPanelDrawable extends Drawable {
         }
         updateLiveNode(node, decor);
 
-        // ward's glassPanel: the window is denser than in-screen glass so text stays readable
+        // Glasmio's material face supplies the neutral coating; retain only a small theme tint.
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
-        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (dark ? 0.62f : 0.68f)));
+        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (dark ? 0.10f : 0.10f)));
 
         // The finished glass is kept as a texture: the lens is worked out again only when the panel
         // moved, the screen under it drew, or its shape or color changed, not whenever the panel's
@@ -353,8 +353,8 @@ public class LiquidPanelDrawable extends Drawable {
                 ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
                     dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
                     0f,
-                    AndroidUtilities.dpf2(24), AndroidUtilities.dpf2(24),
-                    true, false, dark,
+                    AndroidUtilities.dpf2(20), AndroidUtilities.dpf2(36),
+                    false, false, dark,
                     backdrop, tint, dark ? 0.7f : 1f, 1f);
             } finally {
                 gn.endRecording();
