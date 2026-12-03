@@ -191,6 +191,18 @@ public class LiquidPanelDrawable extends Drawable {
      * Sheets keep ignoring scales: the photo viewer zooms them together with the screen behind.
      */
     private boolean followScale;
+    private boolean alertAppearance;
+
+    /** Alert-only material; other consumers keep the existing Kyant preset. */
+    public void setAlertAppearance(boolean alert) {
+        if (alertAppearance != alert) {
+            alertAppearance = alert;
+            liveNode = null;
+            liveDirty = true;
+            glassVersion = -1;
+            invalidateSelf();
+        }
+    }
     private final Matrix screenMatrix = new Matrix();
     private final Matrix backdropMatrix = new Matrix();
     private final Matrix glassMatrix = new Matrix();
@@ -322,7 +334,7 @@ public class LiquidPanelDrawable extends Drawable {
 
         // ward's glassPanel: the window is denser than in-screen glass so text stays readable
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
-        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (dark ? 0.62f : 0.68f)));
+        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (alertAppearance ? (dark ? 0.42f : 0.46f) : (dark ? 0.62f : 0.68f))));
 
         // The finished glass is kept as a texture: the lens is worked out again only when the panel
         // moved, the screen under it drew, or its shape or color changed, not whenever the panel's
@@ -353,8 +365,8 @@ public class LiquidPanelDrawable extends Drawable {
                 ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
                     dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
                     0f,
-                    AndroidUtilities.dpf2(24), AndroidUtilities.dpf2(24),
-                    true, false, dark,
+                    AndroidUtilities.dpf2(alertAppearance ? 18 : 24), AndroidUtilities.dpf2(alertAppearance ? 16 : 24),
+                    !alertAppearance, false, dark,
                     backdrop, tint, dark ? 0.7f : 1f, 1f);
             } finally {
                 gn.endRecording();
@@ -497,7 +509,7 @@ public class LiquidPanelDrawable extends Drawable {
         }
         if (liveNode == null) {
             liveNode = new RenderNode("LiquidPanelLive");
-            final float blur = AndroidUtilities.dpf2(BackdropGlass.PanelBlurRadius) / LIVE_SCALE;
+            final float blur = AndroidUtilities.dpf2(alertAppearance ? 5f : BackdropGlass.PanelBlurRadius) / LIVE_SCALE;
             ((RenderNode) liveNode).setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
         }
         final RenderNode ln = (RenderNode) liveNode;
