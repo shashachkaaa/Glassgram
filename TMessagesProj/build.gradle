@@ -66,8 +66,7 @@ dependencies {
     implementation "androidx.sharetarget:sharetarget:1.2.0"
     implementation 'androidx.interpolator:interpolator:1.0.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.0.0'
-    // The last 1.4 build with a minimum SDK of 23.
-    implementation 'androidx.biometric:biometric:1.4.0-alpha07'
+    implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.webkit:webkit:1.14.0'
 
     implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
@@ -143,7 +142,7 @@ dependencies {
 }
 
 android {
-    compileSdk 37
+    compileSdk 36
     buildToolsVersion '36.0.0'
     ndkVersion "27.2.12479018"
 

@@ -1,5 +1,7 @@
 package org.telegram.liquidglass;
 
+import android.graphics.RuntimeShader;
+
 import androidx.annotation.NonNull;
 import androidx.compose.ui.graphics.RectangleShapeKt;
 import androidx.compose.ui.graphics.Shape;
@@ -7,9 +9,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope;
 
 import com.kyant.backdrop.BackdropEffectScope;
 import com.kyant.backdrop.BackdropEffectScopeImpl;
-import com.kyant.backdrop.RuntimeShader;
 import com.kyant.backdrop.RuntimeShaderCache;
-import com.kyant.backdrop.RuntimeShaderKt;
 
 /**
  * Effect scope of Kyant0/AndroidLiquidGlass used outside of Compose.
@@ -40,7 +40,7 @@ final class GlassEffectScope extends BackdropEffectScopeImpl {
     public RuntimeShader obtainRuntimeShader(@NonNull String key, @NonNull String string) {
         RuntimeShader shader = sharedShaders.get(string);
         if (shader == null) {
-            shader = RuntimeShaderKt.RuntimeShader(string);
+            shader = new RuntimeShader(string);
             sharedShaders.put(string, shader);
         }
         return shader;

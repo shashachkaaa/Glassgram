@@ -1,13 +1,14 @@
 package org.telegram.liquidglass
 
 import android.graphics.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Density
 import com.kyant.backdrop.Backdrop
 
@@ -24,7 +25,6 @@ class SourceBackdrop : Backdrop {
     }
 
     var source: Source? = null
-    private val sourceToLocal = Matrix()
 
     override val isCoordinatesDependent: Boolean = true
 
@@ -34,18 +34,10 @@ class SourceBackdrop : Backdrop {
         layerBlock: (GraphicsLayerScope.() -> Unit)?
     ) {
         val source = source ?: return
-        if (coordinates == null || !coordinates.isAttached) return
-
-        // Keep the background aligned to the view while the thumb moves and scales.
-        coordinates.transformFrom(coordinates.findRootCoordinates(), sourceToLocal)
-        drawIntoCanvas { canvas ->
-            canvas.save()
-            try {
-                canvas.concat(sourceToLocal)
-                source.draw(canvas.nativeCanvas)
-            } finally {
-                canvas.restore()
-            }
+        // From the glass's place in the view to the view's corner, where the owner's picture starts
+        val offset = coordinates?.positionInRoot() ?: Offset.Zero
+        translate(-offset.x, -offset.y) {
+            drawIntoCanvas { source.draw(it.nativeCanvas) }
         }
     }
 }

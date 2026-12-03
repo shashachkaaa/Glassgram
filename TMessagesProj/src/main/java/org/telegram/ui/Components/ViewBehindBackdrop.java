@@ -1,8 +1,6 @@
 package org.telegram.ui.Components;
 
 import android.graphics.Canvas;
-import android.graphics.Matrix;
-import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.view.View;
@@ -22,8 +20,6 @@ public class ViewBehindBackdrop implements GlassLayer.Backdrop {
 
     private final View view;
     private final RectF area = new RectF();
-    private final Matrix inverse = new Matrix();
-    private final boolean includeAncestorBackgrounds;
     private boolean drawing;
     // Backdrops of any view being recorded right now, for glass drawn inside one to know it
     private static int drawingDepth;
@@ -34,13 +30,7 @@ public class ViewBehindBackdrop implements GlassLayer.Backdrop {
     private int drawnStateLength = -1;
 
     public ViewBehindBackdrop(View view) {
-        this(view, false);
-    }
-
-    /** Includes the backgrounds visible through transparent containers around a slider. */
-    public ViewBehindBackdrop(View view, boolean includeAncestorBackgrounds) {
         this.view = view;
-        this.includeAncestorBackgrounds = includeAncestorBackgrounds;
     }
 
     /** Where the glass is, in the view's coordinates; the backdrop is drawn from its top-left corner. */
@@ -70,14 +60,6 @@ public class ViewBehindBackdrop implements GlassLayer.Backdrop {
         if (parent.getBackground() != null) {
             return true;
         }
-        if (includeAncestorBackgrounds) {
-            for (View ancestor = parent; ancestor.getParent() instanceof View;) {
-                ancestor = (View) ancestor.getParent();
-                if (ancestor.getBackground() != null) {
-                    return true;
-                }
-            }
-        }
         final int index = parent.indexOfChild(view);
         for (int i = 0; i < index; i++) {
             if (isDrawn(parent.getChildAt(i))) {
@@ -104,9 +86,7 @@ public class ViewBehindBackdrop implements GlassLayer.Backdrop {
         try {
             canvas.translate(-(view.getX() + area.left), -(view.getY() + area.top));
             final Drawable background = parent.getBackground();
-            if (includeAncestorBackgrounds) {
-                drawBackgrounds(canvas, parent);
-            } else if (background != null) {
+            if (background != null) {
                 background.draw(canvas);
             }
             final int index = parent.indexOfChild(view);
@@ -135,30 +115,6 @@ public class ViewBehindBackdrop implements GlassLayer.Backdrop {
             drawingDepth--;
         }
         drawnStateLength = collectState(true);
-    }
-
-    private void drawBackgrounds(Canvas canvas, View group) {
-        final Drawable background = group.getBackground();
-        final int restore = canvas.save();
-        try {
-            canvas.translate(group.getScrollX(), group.getScrollY());
-            if ((background == null || background.getOpacity() != PixelFormat.OPAQUE)
-                    && group.getParent() instanceof View && group.getMatrix().invert(inverse)) {
-                final int ancestorRestore = canvas.save();
-                try {
-                    canvas.concat(inverse);
-                    canvas.translate(-group.getLeft(), -group.getTop());
-                    drawBackgrounds(canvas, (View) group.getParent());
-                } finally {
-                    canvas.restoreToCount(ancestorRestore);
-                }
-            }
-            if (background != null) {
-                background.draw(canvas);
-            }
-        } finally {
-            canvas.restoreToCount(restore);
-        }
     }
 
     /** Whether what is behind the view changed since the backdrop was drawn, so the view has to redraw. */

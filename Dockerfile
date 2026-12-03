@@ -5,7 +5,8 @@ ENV ANDROID_SDK_URL=https://dl.google.com/android/repository/commandlinetools-li
 
 ENV ANDROID_HOME=/usr/local/android-sdk-linux
 
-ENV ANDROID_API_LEVEL=android-37.0
+ENV ANDROID_API_LEVEL=android-36
+ENV ANDROID_VERSION=36
 ENV ANDROID_BUILD_TOOLS_VERSION=36.0.0
 
 ENV ANDROID_NDK_VERSION=27.2.12479018
@@ -25,9 +26,9 @@ RUN mkdir -p "${ANDROID_HOME}/cmdline-tools" /home/gradle/.android && \
 RUN yes | sdkmanager --sdk_root="${ANDROID_HOME}" --licenses
 RUN sdkmanager \
     --sdk_root="${ANDROID_HOME}" \
+    "build-tools;36.0.0" \
     "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" \
-    "platforms;android-36" \
-    "platforms;${ANDROID_API_LEVEL}" \
+    "platforms;android-${ANDROID_VERSION}" \
     "platform-tools" \
     "ndk;${ANDROID_NDK_VERSION}" \
     "cmake;3.22.1"

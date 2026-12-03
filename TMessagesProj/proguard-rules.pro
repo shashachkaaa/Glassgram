@@ -131,8 +131,3 @@
 # provide. Plugins call MVEL.compileExpression/executeExpression directly instead.
 # Suppress only these missing desktop scripting API references during release R8.
 -dontwarn javax.script.**
-
-# Keep the platform callbacks that R8 cannot see in the API 37 stubs.
--keepclassmembers class androidx.biometric.internal.FingerprintManagerCompat$Api23Impl$1 {
-    <methods>;
-}

@@ -91,7 +91,7 @@ public class SlideChooseView extends FrameLayout {
             liquidView.setVisibility(GONE);
             // What is behind this view (its parent's background, the views drawn before it), for the
             // glass to bend at its edges as the buttons' glass does
-            final ViewBehindBackdrop behind = new ViewBehindBackdrop(this, true);
+            final ViewBehindBackdrop behind = new ViewBehindBackdrop(this);
             final android.graphics.RectF behindArea = new android.graphics.RectF();
             liquidView.setSource(canvas -> {
                 behindArea.set(liquidView.getLeft(), liquidView.getTop(), liquidView.getRight(), liquidView.getBottom());
