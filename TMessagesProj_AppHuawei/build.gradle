@@ -30,7 +30,11 @@ dependencies {
 }
 
 android {
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     buildToolsVersion '36.0.0'
 
     defaultConfig.applicationId = APP_PACKAGE
@@ -124,7 +128,7 @@ android {
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
     defaultConfig {
-        minSdk 23
+        minSdk 24
         targetSdk 36
         versionName APP_VERSION_NAME
         ndkVersion "27.2.12479018"

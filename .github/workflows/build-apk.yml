@@ -49,7 +49,7 @@ env:
   # glassGram's tunnel: the pinned XTLS/libXray (Xray-core for mobile), and the Go it builds with
   LIBXRAY_COMMIT: 75ccb623c807a1113a064278e3e544b0049c16a5
   GO_VERSION: 1.27.2
-  ANDROID_PLATFORM: android-37.0
+  ANDROID_PLATFORM: android-37.2
 
 jobs:
   build:
@@ -106,6 +106,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" \
             "platforms;android-36" \
+            "platforms;android-37.0" \
             "platforms;${ANDROID_PLATFORM}" \
             "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" \
             "platform-tools" \

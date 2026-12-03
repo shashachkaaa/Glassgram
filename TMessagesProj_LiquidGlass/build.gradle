@@ -20,11 +20,15 @@ dependencies {
 }
 
 android {
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     namespace 'org.telegram.liquidglass'
 
     defaultConfig {
-        minSdk 23
+        minSdk 24
     }
 
     buildFeatures {
