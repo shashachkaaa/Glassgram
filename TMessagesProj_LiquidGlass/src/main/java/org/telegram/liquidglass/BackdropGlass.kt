@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.asComposeShader
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
@@ -173,7 +174,11 @@ class BackdropGlass {
         }
 
         val scopeApi = GlassEffectScope.asScope(scope)
-        renderEffect = scopeApi.renderEffect
+        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            scopeApi.renderEffect?.asAndroidRenderEffect()
+        } else {
+            null
+        }
         padding = scopeApi.padding
         return true
     }
@@ -223,7 +228,7 @@ class BackdropGlass {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 highlightPaint.shader = with(highlight.style) {
-                    createShader(shape, GlassEffectScope.asShaderCache(scope))
+                    createShader(shape, GlassEffectScope.asShaderCache(scope))?.asComposeShader()
                 }
             }
 

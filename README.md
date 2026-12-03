@@ -182,7 +182,7 @@
 
 Клиент основан на [официальных исходниках Telegram для Android](https://github.com/DrKLO/Telegram). Основной язык — Java/Kotlin; Python используется в движке плагинов.
 
-**Окружение:** JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, CMake 3.22.1 и Python 3.11.
+**Окружение:** JDK 21, Android SDK 37 и 36, Build Tools 36.0.0, NDK 27.2.12479018, CMake 3.22.1 и Python 3.11.
 
 ```bash
 git clone --recursive --shallow-submodules https://github.com/shashachkaaa/Glassgram.git

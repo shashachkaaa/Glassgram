@@ -22,8 +22,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -33,7 +33,6 @@ import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.telegram.liquidglass.glassOuterShadow
@@ -89,6 +88,7 @@ fun LiquidSlider(
     val minValueState = rememberUpdatedState(minValue)
 
     val trackBackdrop = rememberLayerBackdrop()
+    val thumbBackdrop = rememberCombinedBackdrop(backdrop, trackBackdrop)
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val insetPx = with(density) { trackInset.toPx() }
@@ -220,24 +220,11 @@ fun LiquidSlider(
                                 .fastCoerceIn(-size.width / 4f, trackWidth - size.width * 3f / 4f)
                     }
                     .drawBackdrop(
-                        backdrop = rememberCombinedBackdrop(
-                            backdrop,
-                            rememberBackdrop(trackBackdrop) { drawBackdrop ->
-                                val progress = dampedDragAnimation.pressProgress
-                                val scaleX = lerp(2f / 3f, 1f, progress)
-                                val scaleY = lerp(0f, 1f, progress)
-                                scale(scaleX, scaleY) {
-                                    drawBackdrop()
-                                }
-                            }
-                        ),
+                        backdrop = thumbBackdrop,
                         shape = { Capsule() },
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
-                            blur(8f.dp.toPx() * (1f - progress))
-                            // glassGram: bent at its edges more than the catalog's 10 and 14dp, which barely
-                            // showed on the flat panels the sliders lie on; with depth and 24dp, the dark
-                            // around pulled in as a wide crescent
+                            blur(lerp(8f, 3f, progress).dp.toPx(), edgeTreatment = TileMode.Decal)
                             lens(
                                 11f.dp.toPx() * progress,
                                 18f.dp.toPx() * progress,
@@ -274,7 +261,7 @@ fun LiquidSlider(
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
-                            drawRect(Color.White.copy(alpha = 1f - progress))
+                            drawRect(Color.White.copy(alpha = 0.8f * (1f - progress)))
                         }
                     )
                     .size(40f.dp, 24f.dp)
