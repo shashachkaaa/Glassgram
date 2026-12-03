@@ -249,12 +249,14 @@ class BackdropGlass {
         const val BlurRadius = 3f
         const val ClearBlurRadius = 2f
         const val NavigationBlurRadius = 4f
-        const val ControlLensHeight = 4f
-        const val ControlLensAmount = 5f
-        const val NavigationLensHeight = 4f
-        const val NavigationLensAmount = 4f
-        const val PanelLensHeight = 4f
-        const val PanelLensAmount = 4f
+        // Kyant's circular falloff concentrates displacement at the rim. Use a wider
+        // band so the optical edge remains visible without deforming the center.
+        const val ControlLensHeight = 7f
+        const val ControlLensAmount = 8f
+        const val NavigationLensHeight = 10f
+        const val NavigationLensAmount = 8f
+        const val PanelLensHeight = 12f
+        const val PanelLensAmount = 10f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
         const val PanelBlurRadius = 4f
