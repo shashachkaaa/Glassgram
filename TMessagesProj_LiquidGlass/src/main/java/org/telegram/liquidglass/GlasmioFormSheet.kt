@@ -52,13 +52,19 @@ object GlasmioFormSheet {
                 val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.65f).dp
                 Column(
                     Modifier.fillMaxWidth().padding(chrome).padding(horizontal = 16.dp, vertical = 8.dp)
-                        .heightIn(max = maxBodyHeight).clipToBounds()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .heightIn(max = maxBodyHeight),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f, fill = false).clipToBounds()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     description?.takeIf { it.isNotBlank() }?.let { Text(it) }
-                    if (hints.isNotEmpty()) GlasmioAlertFieldGroup {
+                    if (hints.isNotEmpty()) {
                         hints.forEachIndexed { index, hint ->
+                            GlasmioSectionTitle(hint)
+                            GlasmioAlertFieldGroup {
                             val kind = inputKinds.getOrElse(index) { 0 }
                             GlasmioAlertTextField(
                                 value = values[index],
@@ -76,6 +82,7 @@ object GlasmioFormSheet {
                                     else -> KeyboardType.Text
                                 }),
                             )
+                            }
                         }
                     }
                     if (switchLabels.isNotEmpty()) {
@@ -95,6 +102,7 @@ object GlasmioFormSheet {
                         }
                     }
                     footer?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    }
                     if (extra != null) GlasmioAlertButton(text = extra,
                         onClick = { action(1) }, modifier = Modifier.fillMaxWidth())
                     GlasmioAlertButton(text = save, onClick = { action(0) },
