@@ -169,7 +169,7 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     imports = header[:header.index("/** Navigation adapters")]
     specs = header[header.index("data class GlasmioHeaderGroup("):header.index("private class HeaderOverflowState")]
     specs = replace_once(specs, "    val search: GlasmioHeaderSearchState? = null,\n", "")
-    specs = replace_once(specs, "    val overflowSystemName: String? = null,\n", "    val overflowSystemName: String? = null,\n    val hostedSurfaceColor: Color? = null,\n")
+    specs = replace_once(specs, "    val overflowSystemName: String? = null,\n", "    val overflowSystemName: String? = null,\n    val hostedSurfaceColor: Color? = null,\n    val hostedWidthPx: Int? = null,\n    val hostedLeftPx: Int? = null,\n")
     tracks = header[header.index("private data class LayerKey("):header.index("@Composable\nprivate fun GlasmioNavigationHeader(")]
     groups = header[header.index("@Composable\nprivate fun HeaderSide("):]
     start = groups.index("    val search = owner?.search")
@@ -177,7 +177,7 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     # This host has no search field; leave the exact normal group implementation.
     groups = groups[:start] + "    val searchOwnsSurface = false\n" + groups[end:]
     groups = replace_once(groups, "            .onGloballyPositioned { coordinates -> search?.sourceBounds = coordinates.boundsInWindow() }\n", "")
-    groups = replace_once(groups, "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n", "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n    onSettled: () -> Unit = {},\n    staticArtwork: Boolean = false,\n")
+    groups = replace_once(groups, "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n", "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n    onSettled: () -> Unit = {},\n    staticArtwork: Boolean = false,\n    hostedHeightPx: Float? = null,\n")
     groups = replace_once(groups, "        state.lastTick = 0L\n    }", "        state.lastTick = 0L\n        onSettled()\n    }")
     # Android endpoint artwork is an immutable bitmap for the lifetime of a host frame.
     # Retain the native opacity, blur and transform, but don't re-record the same pixels
@@ -185,6 +185,25 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     groups = replace_once(groups,
         "if (!recorded[0] || layer.visibility.target > 0f || foreground.size != targetSize) {",
         "if (!recorded[0] || (!staticArtwork && layer.visibility.target > 0f) || foreground.size != targetSize) {")
+    # Keep actual Android endpoint dimensions, instead of the demo's fixed metrics.
+    groups = replace_once(groups,
+        "    val height = with(density) { 44.dp.toPx() }",
+        "    val height = hostedHeightPx?.coerceAtLeast(1f) ?: with(density) { 44.dp.toPx() }")
+    groups = replace_once(groups,
+        ".defaultMinSize(minWidth = 44.dp).height(44.dp)",
+        ".defaultMinSize(minWidth = with(density) { (layer.action.hostedWidthPx ?: 44.dp.roundToPx()).toDp() }).height(with(density) { height.toDp() })")
+    groups = replace_once(groups,
+        "measurables[index].measure(if (layer.visibility.target == 0f && layer.width > 0) {",
+        "measurables[index].measure(if (layer.action.hostedWidthPx != null) {\n                Constraints.fixed(layer.action.hostedWidthPx!!.coerceIn(1, constraints.maxWidth.coerceAtLeast(1)), height.roundToInt())\n            } else if (layer.visibility.target == 0f && layer.width > 0) {")
+    groups = replace_once(groups,
+        "                positions[identity.action] = x\n                x += state.measuredWidths[identity] ?: 0\n                if (index < keys.lastIndex) x += 8.dp.toPx()",
+        """                val hosted = (from?.actions.orEmpty() + targetActions).firstOrNull {
+                    LayerKey(it.key, it.visualKey) == identity
+                }?.hostedLeftPx
+                if (hosted != null) x = hosted.toFloat()
+                positions[identity.action] = x
+                x += state.measuredWidths[identity] ?: 0
+                if (hosted == null && index < keys.lastIndex) x += 8.dp.toPx()""")
     # Preserve the source action's native tint (e.g. Telegram's compose button).
     groups = replace_once(groups,
         "                        style = GlassSurfaceStyle.Navigation,\n                        enabled = ownsInteraction",
@@ -197,11 +216,11 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
 @Composable
 fun GlasmioHostedHeaderGroup(
     from: GlasmioHeaderGroup?, to: GlasmioHeaderGroup?,
-    progress: Float, tracking: Boolean, onSettled: () -> Unit,
+    progress: Float, tracking: Boolean, heightPx: Float, onSettled: () -> Unit,
 ) {
     val fallback = to ?: from ?: return
     HeaderGroup(from, to, if (progress < .5f) from else to, fallback, progress, tracking,
-        onEndpoints = { _, _ -> }, onGone = {}, onSettled = onSettled, staticArtwork = true)
+        onEndpoints = { _, _ -> }, onGone = {}, onSettled = onSettled, staticArtwork = true, hostedHeightPx = heightPx)
 }
 """, encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
