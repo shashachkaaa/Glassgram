@@ -120,7 +120,7 @@ object GlasmioChoiceMenu {
                  dark: Boolean, accent: Int, onClosed: Runnable?,
                  title: String, expandedDescription: String, collapsedDescription: String): Session? =
         openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
-            collapsedDescription, null, false, null)
+            collapsedDescription, null, false, null, null)
 
     fun interface AnchorVisibility { fun setHidden(hidden: Boolean) }
 
@@ -128,14 +128,14 @@ object GlasmioChoiceMenu {
     fun openProfile(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
                     dark: Boolean, accent: Int, onClosed: Runnable?, title: String,
                     expandedDescription: String, collapsedDescription: String,
-                    visibility: AnchorVisibility): Session? =
+                    visibility: AnchorVisibility, onNearEnd: Runnable): Session? =
         openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
-            collapsedDescription, bounds, true, visibility)
+            collapsedDescription, bounds, true, visibility, onNearEnd)
 
     private fun openInternal(activity: Activity, anchor: View, entries: Array<Entry>,
                  dark: Boolean, accent: Int, onClosed: Runnable?,
                  title: String, expandedDescription: String, collapsedDescription: String,
-                 localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?): Session? {
+                 localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?, onNearEnd: Runnable?): Session? {
         val root = activity.window.decorView as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
             anchor.width <= 0 || anchor.height <= 0 || entries.isEmpty() || root.width <= 0 || root.height <= 0) return null
@@ -245,6 +245,7 @@ object GlasmioChoiceMenu {
                         collapsedDescription = collapsedDescription, backdrop = backdrop,
                         useAccentIcons = false, hostVisible = session.expanded,
                         forceBelowAnchor = forceCascade,
+                        onNearEnd = onNearEnd?.let { callback -> { callback.run() } },
                         onDismiss = { dispose(true) },
                     )
                 } else {
