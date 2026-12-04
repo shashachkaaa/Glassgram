@@ -108,7 +108,8 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     fun drawInto(canvas: AndroidCanvas, backdropNode: RenderNode) {
         if (!ready || !canvas.isHardwareAccelerated) return
         page = backdropNode
-        backdropTick++
+        Snapshot.withoutReadObservation { backdropTick++ }
+        backdrop.notifySourceChanged()
         Snapshot.sendApplyNotifications()
         draw(canvas)
     }
