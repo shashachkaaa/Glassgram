@@ -387,7 +387,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return false;
         }
         final float outset = glassTransitionOutset(surface);
-        out.inset(-outset, -outset);
+        expandGlassBounds(out, r, outset);
         if (effect != null && effect.isActive()) {
             effect.mapRect(out.left, out.top, out.right, out.bottom, out);
         }
@@ -1231,7 +1231,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private void glassRestoreClip() {
-        if (glassUnclippedParent == null || glassPressed != GLASS_NONE) {
+        if (glassUnclippedParent == null || glassPressed != GLASS_NONE || hasNavigationPulse()) {
             return;
         }
         for (LiquidPressEffect effect : glassPress) {
@@ -1278,16 +1278,61 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return GLASS_NONE;
     }
 
+    private org.telegram.liquidglass.GlasmioHeaderMotion navigationPulse;
+
+    boolean hasNavigationPulse() {
+        return navigationPulse != null;
+    }
+
+    void pulseChatButtons() {
+        if (!glassMode || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        if (navigationPulse == null) {
+            navigationPulse = new org.telegram.liquidglass.GlasmioHeaderMotion();
+            navigationPulse.reset(false, false);
+            glassUnclip();
+            android.view.Choreographer.getInstance().postFrameCallback(this::advanceNavigationPulse);
+        } else {
+            navigationPulse.retrigger();
+        }
+    }
+
+    private void advanceNavigationPulse(long frameTimeNanos) {
+        if (navigationPulse == null) return;
+        navigationPulse.frame(frameTimeNanos, 1f, false);
+        if (!isAttachedToWindow() || navigationPulse.settled()) {
+            navigationPulse = null;
+        } else {
+            android.view.Choreographer.getInstance().postFrameCallback(this::advanceNavigationPulse);
+        }
+        invalidate();
+    }
+
+    private float navigationScale(float size, boolean horizontal) {
+        return navigationPulse == null || glassgramContentOnly ? 1f
+                : navigationPulse.scale(size, dp(16), horizontal);
+    }
+
+    private void expandGlassBounds(RectF bounds, RectF resting, float outset) {
+        bounds.inset(-outset, -outset);
+        if (hasNavigationPulse()) {
+            bounds.inset(bounds.width() * (1f - navigationScale(resting.width(), true)) * .5f,
+                    bounds.height() * (1f - navigationScale(resting.height(), false)) * .5f);
+        }
+    }
+
     private void glassTransform(Canvas canvas, int surface) {
         final LiquidPressEffect effect = glassPress[surface];
         final boolean pressed = effect != null && effect.isActive();
         final float outset = glassShown[surface] ? glassTransitionOutset(surface) : 0f;
-        if (!pressed && outset == 0f) {
+        if (!pressed && outset == 0f && !hasNavigationPulse()) {
             return;
         }
         final RectF r = glassRect[surface];
         if (r.isEmpty()) {
             return;
+        }
+        if (hasNavigationPulse() && glassShown[surface]) {
+            canvas.scale(navigationScale(r.width(), true), navigationScale(r.height(), false), r.centerX(), r.centerY());
         }
         if (pressed) {
             canvas.translate(r.left - outset, r.top - outset);
@@ -1313,7 +1358,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         for (int surface : new int[]{GLASS_BACK, GLASS_MENU, GLASS_PILL}) {
             final LiquidPressEffect effect = glassPress[surface];
             if (glassShown[surface] && glassRect[surface].contains(cx, cy)
-                    && (effect != null && effect.isActive() || glassTransitionOutset(surface) > 0f)) {
+                    && (effect != null && effect.isActive() || glassTransitionOutset(surface) > 0f || hasNavigationPulse())) {
                 canvas.translate(-menuView.getX(), -menuView.getY());
                 glassTransform(canvas, surface);
                 canvas.translate(menuView.getX(), menuView.getY());
@@ -1352,14 +1397,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final RectF drawRect = glassDrawRect;
         drawRect.set(r);
         if (!r.isEmpty()) {
-            drawRect.inset(-outset, -outset);
+            expandGlassBounds(drawRect, r, outset);
         }
         final BlurredBackgroundDrawable glass = drawable instanceof BlurredBackgroundDrawable ? (BlurredBackgroundDrawable) drawable : null;
         // Sample the backdrop at the expanded bounds. Layout and touch use the resting shape.
         if (glass != null) {
             glass.setRadiusScale(LiquidPressEffect.radiusScale(r.width(), r.height(), drawRect));
         }
-        if (outset > 0f) {
+        if (outset > 0f || hasNavigationPulse()) {
             drawable.setBounds(
                 Math.round(drawRect.left) - padding, Math.round(drawRect.top) - padding,
                 Math.round(drawRect.right) + padding, Math.round(drawRect.bottom) + padding);

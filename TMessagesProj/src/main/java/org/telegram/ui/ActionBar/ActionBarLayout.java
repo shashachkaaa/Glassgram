@@ -1167,9 +1167,26 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return bar != null && bar.hasLiquidGlassButtons() ? bar : null;
     }
 
+    private ActionBar pulsingOut, pulsingIn;
+
+    private static boolean hasChatPulse(ActionBar bar) {
+        return bar != null && bar.hasNavigationPulse();
+    }
+
+    private static ActionBar chatButtons(BaseFragment fragment) {
+        return fragment instanceof org.telegram.ui.ChatActivity ? fragment.getActionBar() : null;
+    }
+
     private boolean glassgramHeaderCrossfade(BaseFragment out, BaseFragment in, float progress, boolean tracking) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !org.telegram.messenger.GlassgramConfig.iosChatsHeader
                 || !LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) return false;
+        final ActionBar chatOut = chatButtons(out), chatIn = chatButtons(in);
+        if (chatOut != pulsingOut || chatIn != pulsingIn) {
+            pulsingOut = chatOut;
+            pulsingIn = chatIn;
+            if (chatOut != null) chatOut.pulseChatButtons();
+            if (chatIn != null && chatIn != chatOut) chatIn.pulseChatButtons();
+        }
         final ActionBar barOut = glassgramHeaderBar(out), barIn = glassgramHeaderBar(in);
         if (barOut == null || barIn == null || barOut == barIn) {
             glassgramResetHeaderAppear();
@@ -1225,6 +1242,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         // Commit the live destination in the same frame as the page.
         // Never keep a transition snapshot over an already stationary page.
         glassgramResetHeaderAppear();
+        pulsingOut = pulsingIn = null;
         glassgramHeaderSkip = false;
     }
 
@@ -1328,8 +1346,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (fragmentsStack.size() >= 2 && containerView.getMeasuredWidth() > 0) {
             final float slide = Math.min(1f, value / containerView.getMeasuredWidth());
             if (value <= 0f || slide >= 1f) {
-                glassgramResetHeaderAppear();
-                glassgramHeaderSkip = false;
+                glassgramFinishHeaderTransition();
             } else {
                 // The swipe back: the swiped page's header goes, the one underneath comes
                 glassgramHeaderCrossfade(fragmentsStack.get(fragmentsStack.size() - 1), fragmentsStack.get(fragmentsStack.size() - 2),
@@ -2397,10 +2414,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         // its first frames, in which what it loaded just before shows: anything that
                         // changed in it (a picture loaded, a list laid out again, a shimmer) drew the
                         // whole page into its layer again, glass and all, and the slide missed frames
-                        if (under instanceof LayoutContainer) {
+                        if (under instanceof LayoutContainer && !hasChatPulse(open ? pulsingOut : pulsingIn)) {
                             ((LayoutContainer) under).glassgramSetFrozen(true);
                         }
-                        if ((!open || animationProgress >= GLASSGRAM_OPENING_LIVE) && top instanceof LayoutContainer) {
+                        if ((!open || animationProgress >= GLASSGRAM_OPENING_LIVE) && top instanceof LayoutContainer && !hasChatPulse(open ? pulsingIn : pulsingOut)) {
                             ((LayoutContainer) top).glassgramSetFrozen(true);
                         }
                     }

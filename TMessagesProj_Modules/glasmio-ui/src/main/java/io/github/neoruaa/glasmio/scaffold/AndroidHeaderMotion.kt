@@ -25,6 +25,8 @@ class AndroidHeaderMotion {
         if (reduced) pulse.snap()
     }
 
+    fun retrigger() = pulse.trigger()
+
     fun frame(now: Long, progress: Float, interactive: Boolean) {
         val target = if (interactive) progress.coerceIn(0f, 1f) else 1f
         val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
