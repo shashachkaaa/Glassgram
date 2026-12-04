@@ -56,6 +56,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.height
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
 import io.github.neoruaa.glasmio.ui.LocalGlasmioNavigationArtwork
+import io.github.neoruaa.glasmio.ui.LocalGlasmioHiddenNavigationItem
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.core.GlasmioTheme
@@ -86,6 +87,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     }
 
     private val nativeBounds = mutableMapOf<Int, Rect>()
+    private var hiddenNativeTab by mutableStateOf<Int?>(null)
     private var nativeLongPressed = false
     private val nativeGesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
@@ -166,6 +168,37 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         // Also used in Telegram's dialogs, whose windows have no lifecycle
         ComposeOwners.install(this)
         super.onAttachedToWindow()
+    }
+
+    /** Anchor the menu to Glasmio's measured interactive slot, not the hidden Android tab. */
+    fun openNativeTabMenu(activity: android.app.Activity, tab: View,
+                          entries: Array<GlasmioChoiceMenu.Entry>, dark: Boolean, accent: Int,
+                          onClosed: Runnable?, title: String, expanded: String, collapsed: String): GlasmioChoiceMenu.Session? {
+        if (!useNativeNavigation()) return null
+        val index = tabsState.indexOf(tab)
+        val slot = nativeBounds[index] ?: return null
+        val position = IntArray(2)
+        getLocationInWindow(position)
+        val crop = android.graphics.Rect(
+            kotlin.math.floor(slot.left - position[0]).toInt(),
+            kotlin.math.floor(slot.top - position[1]).toInt(),
+            kotlin.math.ceil(slot.right - position[0]).toInt(),
+            kotlin.math.ceil(slot.bottom - position[1]).toInt())
+        if (crop.isEmpty || tab.width <= 0 || tab.height <= 0) return null
+        return GlasmioChoiceMenu.openTab(activity, this, crop, entries, dark, accent, onClosed,
+            title, expanded, collapsed,
+            GlasmioChoiceMenu.AnchorVisibility { hidden ->
+                hiddenNativeTab = if (hidden) index else null
+                invalidateTabs()
+            },
+            GlasmioChoiceMenu.AnchorArtwork { canvas, width, height ->
+                val scale = minOf(width.toFloat() / tab.width, height.toFloat() / tab.height, 1f)
+                canvas.save()
+                canvas.translate((width - tab.width * scale) / 2f, (height - tab.height * scale) / 2f)
+                canvas.scale(scale, scale)
+                tab.draw(canvas)
+                canvas.restore()
+            })
     }
 
     fun setSource(source: Source?) {
@@ -431,7 +464,8 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             appearance = GlasmioAppearanceStore.appearance(context)) {
             // The same artwork is composed by Glasmio inside its visible tab content AND
             // its hidden refracted content. Nothing is drawn above the moving glass lens.
-            CompositionLocalProvider(LocalGlasmioNavigationArtwork provides { key, modifier, iconSize ->
+            CompositionLocalProvider(LocalGlasmioHiddenNavigationItem provides hiddenNativeTab,
+                LocalGlasmioNavigationArtwork provides { key, modifier, iconSize ->
                 val tab = tabs.getOrNull(key as? Int ?: -1)
                 Canvas(modifier.size(iconSize)) {
                     tabsTick
