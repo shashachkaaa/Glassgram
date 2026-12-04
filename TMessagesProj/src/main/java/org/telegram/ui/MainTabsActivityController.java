@@ -8,6 +8,10 @@ public interface MainTabsActivityController {
         return false;
     }
 
+    /** The chats list's search ended (back, the header, a chat opened): the bar's field closes. */
+    default void onChatsSearchClosed() {
+    }
+
     /** The chats list's RecyclerView scroll state, for the bar that turns compact as it scrolls. */
     default void onChatsListScrollState(int state) {
     }

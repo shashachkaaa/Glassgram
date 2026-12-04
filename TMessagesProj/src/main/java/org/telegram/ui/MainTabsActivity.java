@@ -1244,6 +1244,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         insetRight = systemInsets.right;
 
         navigationBarHeight = systemInsets.bottom;
+        glassgramSetImeHeight(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
         final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
         updateLayoutWrapper.setPadding(0, 0, 0, navigationBarHeight);
@@ -1358,6 +1359,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onFragmentDestroy() {
+        if (LaunchActivity.instance != null) {
+            LaunchActivity.instance.getRootAnimatedInsetsListener().unsubscribeFromWindowInsetsAnimation(glassgramImeListener);
+        }
         if (accountSelectorSession != null) {
             accountSelectorSession.dispose();
             accountSelectorSession = null;
@@ -1492,7 +1496,37 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         });
         liquidTabs.setInset(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
-        liquidTabs.setSearchListener(this::glassgramOpenChatsSearch);
+        liquidTabs.setSearchListener(new LiquidTabBarView.SearchListener() {
+            @Override
+            public void onSearchRequested() {
+                glassgramOpenChatsSearch();
+            }
+
+            @Override
+            public void onSearchQueryChanged(@NonNull String query) {
+                if (dialogsActivity != null) {
+                    dialogsActivity.glassgramSetSearchQuery(query);
+                }
+            }
+
+            @Override
+            public void onSearchSubmitted(@NonNull String query) {
+            }
+
+            @Override
+            public void onSearchCancelled() {
+                if (dialogsActivity != null) {
+                    dialogsActivity.glassgramCloseSearch();
+                }
+                if (liquidTabs != null) {
+                    liquidTabs.closeSearch();
+                }
+            }
+        });
+        if (LaunchActivity.instance != null) {
+            // the bar with its search field rides up on the keyboard as it moves
+            LaunchActivity.instance.getRootAnimatedInsetsListener().subscribeToWindowInsetsAnimation(glassgramImeListener);
+        }
         checkUi_liquidTabsOptions();
         tabsView.setExternalRenderer(() -> {
             if (liquidTabs != null) {
@@ -1550,9 +1584,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             liquidTabs.layout(l, t, r, b);
         }
         liquidTabs.setTranslationX(tabsView.getTranslationX());
-        liquidTabs.setTranslationY(tabsView.getTranslationY());
-        liquidTabs.setAlpha(tabsView.getAlpha());
-        liquidTabs.setVisibility(tabsView.getVisibility());
+        final boolean searchField = liquidTabs.isSearchActive();
+        liquidTabs.setTranslationY(tabsView.getTranslationY()
+            - (searchField ? Math.max(0, glassgramImeHeight - navigationBarHeight) : 0));
+        liquidTabs.setAlpha(searchField ? 1f : tabsView.getAlpha());
+        liquidTabs.setVisibility(searchField ? View.VISIBLE : tabsView.getVisibility());
 
         // A move changes the sample coordinates. New content is delivered by
         // blur3_onFragmentGlassCaptured, even when the bar has not moved.
@@ -1578,6 +1614,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         @Override
         public boolean hasTabBarSearch() {
             return GlassgramConfig.tabBarSearch && useLiquidTabs();
+        }
+
+        @Override
+        public void onChatsSearchClosed() {
+            if (liquidTabs != null) {
+                liquidTabs.closeSearch();
+                checkUi_liquidTabsBounds();
+            }
         }
 
         @Override
@@ -1675,16 +1719,45 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         final BaseFragment shown = getCurrentVisibleFragment();
         if (shown == dialogsActivity) {
-            dialogsActivity.glassgramOpenSearch();
+            glassgramStartChatsSearch();
             return;
         }
         tabs[INDEX_CHATS].performClick();
         // after the pages settle on the chats list
         AndroidUtilities.runOnUIThread(() -> {
             if (dialogsActivity != null && getCurrentVisibleFragment() == dialogsActivity) {
-                dialogsActivity.glassgramOpenSearch();
+                glassgramStartChatsSearch();
             }
         }, 320);
+    }
+
+    private void glassgramStartChatsSearch() {
+        if (dialogsActivity.glassgramOpenSearch() && liquidTabs != null) {
+            liquidTabs.openSearch();
+        }
+    }
+
+    /** The keyboard's height over the window's bottom, as it moves. */
+    private int glassgramImeHeight;
+
+    private final org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider.Listener glassgramImeListener =
+        new org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider.Listener() {
+            @Override
+            public View getAnimatedInsetsTargetView() {
+                return contentView;
+            }
+
+            @Override
+            public void onAnimatedInsetsChanged(View view, WindowInsetsCompat insets) {
+                glassgramSetImeHeight(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
+            }
+        };
+
+    private void glassgramSetImeHeight(int height) {
+        if (glassgramImeHeight != height) {
+            glassgramImeHeight = height;
+            checkUi_liquidTabsBounds();
+        }
     }
 
     private void checkUi_liquidTabsOptions() {
@@ -1692,7 +1765,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
         liquidTabs.setCompactEnabled(GlassgramConfig.compactTabBar);
-        liquidTabs.setSearchEnabled(GlassgramConfig.tabBarSearch, getString(R.string.Search));
+        liquidTabs.setSearchEnabled(GlassgramConfig.tabBarSearch, getString(R.string.Search),
+            getString(R.string.SearchChats), getString(R.string.Cancel));
     }
 
 

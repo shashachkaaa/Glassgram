@@ -1706,12 +1706,46 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return glassgramTabSearch ? 0 : SEARCH_FIELD_HEIGHT;
     }
 
-    /** The bottom bar's search circle: the same as the header's search button. */
-    public void glassgramOpenSearch() {
+    /**
+     * The bottom bar's search circle. With search in the bar, its own field takes the typing
+     * (glassgramSetSearchQuery) and this list shows the results; false: nothing was opened.
+     */
+    public boolean glassgramOpenSearch() {
         if (searchItem == null || fragmentSearchField == null || searching || actionBar == null || actionBar.isActionModeShowed()) {
+            return false;
+        }
+        if (!glassgramTabSearch) {
+            searchItem.callOnClick();
+            return false;
+        }
+        showSearch(true, false, true);
+        fragmentSearchFieldWatcher.toggleSearch(true);
+        return true;
+    }
+
+    /** The text of the bottom bar's search field, searched as if typed in the header's. */
+    public void glassgramSetSearchQuery(String query) {
+        if (fragmentSearchField == null || !searching) {
             return;
         }
-        searchItem.callOnClick();
+        final String text = query == null ? "" : query;
+        if (!TextUtils.equals(fragmentSearchField.editText.getText(), text)) {
+            fragmentSearchField.editText.setText(text);
+            fragmentSearchField.editText.setSelection(text.length());
+        }
+    }
+
+    /** The bottom bar's cross: the search ends as with the header's close button. */
+    public void glassgramCloseSearch() {
+        if (fragmentSearchField == null) {
+            return;
+        }
+        if (searchViewPager != null && searchViewPager.actionModeShowing()) {
+            searchViewPager.hideActionMode();
+        }
+        fragmentSearchField.editText.getText().clear();
+        fragmentSearchField.editText.clearFocus();
+        fragmentSearchFieldWatcher.toggleSearch(false);
     }
 
     private void glassgramReportListScroll(RecyclerView recyclerView, int state, int dy, boolean stateChange) {
@@ -3856,6 +3890,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void onSearchCollapse() {
                 if (fragmentSearchField != null) {
                     fragmentSearchField.clearSearchFiltersWithCallback();
+                }
+                if (mainTabsActivityController != null) {
+                    mainTabsActivityController.onChatsSearchClosed();
                 }
 
                 searching = false;
@@ -14746,7 +14783,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = !searching && !glassgramEditing && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
+        // with search in the bottom bar, the bar is the search field: it stays
+        final boolean mainTabsVisible = (!searching || glassgramTabSearch) && !glassgramEditing && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
         if (mainTabsActivityController != null) {
             mainTabsActivityController.setTabsVisible(mainTabsVisible);
         }
@@ -14763,7 +14801,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float actionModeVisible = Math.max(progressToActionMode, animatorActionModeVisible.getFloatValue());
         final float searchFieldVisible = animatorSearchVisible.getFloatValue();
 
-        final float factor0 = isSupportSearch() ? 1 : 0;
+        // with search in the bottom bar, the header's field is never shown: the bar's is typed in
+        final float factor0 = isSupportSearch() && !glassgramTabSearch ? 1 : 0;
         final float factor1 = (1f - actionModeVisible) * (1f - animatorDoneButtonVisible.getFloatValue());
         final float factor2 = Math.max(searchFieldVisible, alphaByScrollOffset * (1f - getRightSlidingProgress()));
 

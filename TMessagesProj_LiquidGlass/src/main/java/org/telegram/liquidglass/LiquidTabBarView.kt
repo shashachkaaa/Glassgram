@@ -59,6 +59,16 @@ import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.ui.GlasmioSearchToolbar
+import kotlin.math.roundToInt
 import io.github.neoruaa.glasmio.ui.LocalGlasmioNavigationArtwork
 import io.github.neoruaa.glasmio.ui.LocalGlasmioHiddenNavigationItem
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
@@ -151,7 +161,25 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     private var compactEnabledState by mutableStateOf(false)
     private var searchEnabledState by mutableStateOf(false)
     private var searchLabel = "Search"
-    private var searchListener: Runnable? = null
+    private var searchPlaceholder = "Search"
+    private var searchCancelLabel = "Cancel"
+    private var searchListener: SearchListener? = null
+    private var searchActiveState by mutableStateOf(false)
+    private var searchQueryState by mutableStateOf(TextFieldValue())
+    private var searchSourceBounds by mutableStateOf<Rect?>(null)
+
+    /** The search the circle opens: a field at the bottom with a cross at its end, as in Glasmio's demo. */
+    interface SearchListener {
+        /** The circle was tapped: the host starts its search and calls [openSearch]. */
+        fun onSearchRequested()
+
+        fun onSearchQueryChanged(query: String)
+
+        fun onSearchSubmitted(query: String)
+
+        /** The cross: the host ends its search and calls [closeSearch]. */
+        fun onSearchCancelled()
+    }
     private val compactDriver = CompactScrollDriver()
 
     /**
@@ -255,13 +283,40 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     }
 
     /** A search circle at the bar's end, as in Glasmio's demo. */
-    fun setSearchEnabled(enabled: Boolean, label: String) {
+    fun setSearchEnabled(enabled: Boolean, label: String, placeholder: String, cancelLabel: String) {
         searchLabel = label
+        searchPlaceholder = placeholder
+        searchCancelLabel = cancelLabel
         searchEnabledState = enabled
+        if (!enabled) closeSearch()
     }
 
-    fun setSearchListener(listener: Runnable?) {
+    fun setSearchListener(listener: SearchListener?) {
         searchListener = listener
+    }
+
+    /** The bar turns into the search field, grown from the circle, and the keyboard comes up. */
+    fun openSearch() {
+        if (!searchEnabledState || !useNativeNavigation()) return
+        searchQueryState = TextFieldValue()
+        searchActiveState = true
+    }
+
+    /** Back to the tabs; the field's text is dropped and the keyboard goes away. */
+    fun closeSearch() {
+        if (!searchActiveState) return
+        searchActiveState = false
+        searchQueryState = TextFieldValue()
+        hideKeyboard()
+    }
+
+    fun isSearchActive(): Boolean = searchActiveState
+
+    /** Takes the keyboard away and leaves the text, as the keyboard's search key does. */
+    fun hideKeyboard() {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(windowToken, 0)
+        findFocus()?.clearFocus()
     }
 
     /** RecyclerView.SCROLL_STATE_* of the list under the bar. */
@@ -294,7 +349,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
-            swallowGesture = useNativeNavigation() && compactDriver.isCompact && !inCompactControl(event.x)
+            swallowGesture = useNativeNavigation() && compactDriver.isCompact && !searchActiveState && !inCompactControl(event.x)
         }
         if (swallowGesture) {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -644,10 +699,16 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                     }
                 }
             }) {
+                val morph = remember { Animatable(if (searchActiveState) 1f else 0f) }
+                LaunchedEffect(searchActiveState) {
+                    // Glasmio's search morph: critically damped, .45 s response
+                    morph.animateTo(if (searchActiveState) 1f else 0f, spring(1f, 195f, .001f))
+                }
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 Box(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
                     val onSelected: (Int) -> Unit = { index ->
                         if (index == SEARCH_KEY) {
-                            searchListener?.run()
+                            searchListener?.onSearchRequested()
                         } else if (!nativeLongPressed) {
                             selected = index
                             if (index != external) listener?.onTabSelected(index)
@@ -655,6 +716,15 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                     }
                     val onReselect: (Int) -> Unit = { if (!nativeLongPressed) reselectListener?.onTabReselected(it) }
                     val barModifier = Modifier.fillMaxWidth().graphicsLayer {
+                        // As the demo's bar gives way to the search field: it fades and shrinks
+                        // toward its trailing bottom corner
+                        val searchMorph = morph.value.coerceIn(0f, 1f)
+                        alpha = 1f - searchMorph
+                        val scale = 1f - .08f * searchMorph
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 1f)
+                    }.graphicsLayer {
                         // Glasmio's scroll hint: the whole bar, its circle included, 5% at most
                         val scale = 1f - .05f * hint.value
                         scaleX = scale
@@ -672,7 +742,10 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                             compactProgress = compact, compactSize = 44.dp,
                             modifier = barModifier,
                             backdrop = backdrop,
-                            onItemBoundsChanged = { index, bounds -> if (index != SEARCH_KEY) nativeBounds[index] = bounds },
+                            onItemBoundsChanged = { index, bounds ->
+                                if (index != SEARCH_KEY) nativeBounds[index] = bounds
+                                else if (!searchActiveState) searchSourceBounds = bounds
+                            },
                         )
                     } else {
                         GlasmioNavigationBar(
@@ -685,6 +758,69 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                             onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
                         )
                     }
+                    if (searchActiveState || morph.value > 0f) {
+                        SearchField(morph, backdrop)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Glasmio's SearchBarLayer: the capsule grows leftwards from the search circle into the
+     * field, and the cross appears at its end, on one spring with the bar giving way.
+     */
+    @Composable
+    private fun SearchField(morph: Animatable<Float, *>, backdrop: Backdrop) {
+        val direction = LocalLayoutDirection.current
+        var originInWindow by remember { mutableStateOf<Offset?>(null) }
+        val source = searchSourceBounds?.takeIf { it.width > 0f && it.height > 0f }
+        val value = morph.value
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier
+                    .onGloballyPositioned { originInWindow = it.positionInWindow() }
+                    .graphicsLayer { alpha = morph.value.coerceIn(0f, 1f) }
+                    .layout { measurable, constraints ->
+                        val collapsed = 48.dp.roundToPx()
+                        val maxWidth = constraints.maxWidth
+                        val startWidth = source?.width ?: collapsed.toFloat()
+                        val startHeight = source?.height ?: collapsed.toFloat()
+                        val fraction = morph.value.coerceIn(0f, 1f)
+                        val width = (startWidth + (maxWidth - startWidth) * fraction)
+                            .roundToInt().coerceIn(1, maxWidth.coerceAtLeast(1))
+                        val height = (startHeight + (collapsed - startHeight) * fraction).roundToInt().coerceAtLeast(1)
+                        val envelopeHeight = maxOf(collapsed, startHeight.roundToInt())
+                        val origin = originInWindow
+                        val startX = if (source != null && origin != null) source.left - origin.x
+                            else if (direction == LayoutDirection.Ltr) maxWidth - startWidth else 0f
+                        val startCenter = if (source != null && origin != null) source.center.y - origin.y
+                            else envelopeHeight / 2f
+                        val x = (startX * (1f - fraction)).roundToInt()
+                        val center = startCenter + (envelopeHeight / 2f - startCenter) * fraction
+                        val placeable = measurable.measure(Constraints.fixed(width, height))
+                        layout(maxWidth, envelopeHeight) { placeable.place(x, (center - height / 2f).roundToInt()) }
+                    },
+            ) {
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+                    GlasmioSearchToolbar(
+                        query = searchQueryState,
+                        onQueryChange = { query ->
+                            val changed = query.text != searchQueryState.text
+                            searchQueryState = query
+                            if (changed) searchListener?.onSearchQueryChanged(query.text)
+                        },
+                        onSearch = { query ->
+                            hideKeyboard()
+                            searchListener?.onSearchSubmitted(query)
+                        },
+                        onCancel = { searchListener?.onSearchCancelled() },
+                        cancelLabel = searchCancelLabel,
+                        placeholder = searchPlaceholder,
+                        autoFocus = searchActiveState,
+                        morphProgress = value,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
