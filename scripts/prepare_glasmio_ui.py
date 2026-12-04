@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Materialize the pinned Apache-2.0 Glasmio UI sources and apply the small artwork hook."""
+import pathlib
+import shutil
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+commit, output = sys.argv[1:]
+if commit != "611819ef9d62a65ebe7cff01275d234a450bf958":
+    raise SystemExit("Review the Glasmio artwork patch before changing the pinned source.")
+output = pathlib.Path(output)
+output.parent.mkdir(parents=True, exist_ok=True)
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise RuntimeError("Glasmio source changed at: " + old[:100])
+    return text.replace(old, new, 1)
+
+with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+    temp = pathlib.Path(temp)
+    archive = temp / "glasmio.zip"
+    url = f"https://codeload.github.com/NEORUAA/Glasmio/zip/{commit}"
+    with urllib.request.urlopen(url, timeout=180) as response, archive.open("wb") as target:
+        shutil.copyfileobj(response, target)
+    stage = temp / "main"
+    stage.mkdir()
+    with zipfile.ZipFile(archive) as source:
+        for info in source.infolist():
+            parts = pathlib.PurePosixPath(info.filename).parts
+            if info.is_dir() or not parts or ".." in parts:
+                continue
+            if parts[1:4] == ("glasmio-ui", "src", "main"):
+                dest = stage.joinpath(*parts[4:])
+            elif parts[1:] in (("LICENSE",), ("THIRD_PARTY_NOTICES.md",), ("licenses", "Apache-2.0.txt")):
+                dest = stage / "resources" / "META-INF" / "glasmio" / "glasmio-ui" / pathlib.Path(*parts[1:])
+            else:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with source.open(info) as inp, dest.open("wb") as out:
+                shutil.copyfileobj(inp, out)
+
+    path = stage / "java/io/github/neoruaa/glasmio/ui/GlassBottomBar.kt"
+    text = path.read_text(encoding="utf-8")
+    # Keep upstream layout, selection, spring, hidden content recording and indicator optics.
+    # Only replace the icon primitive when the host supplies its own content.
+    marker = "internal val LocalLiquidTabScale = staticCompositionLocalOf { { 1f } }"
+    text = replace_once(text, marker, marker + """
+
+/** Optional host artwork, composed inside both the visible and refracted tab content. */
+val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
+    (@Composable (Any?, Modifier, Dp) -> Unit)?
+> { null }
+""")
+    start = text.index("private fun <T> NavigationTabContent(")
+    icon_start = text.index("    SfIcon(", start)
+    icon_end = text.index("\n    Text(", icon_start)
+    original = text[icon_start:icon_end]
+    modifier_start = original.index("        modifier = Modifier")
+    modifier_end = original.rindex(",\n    )")
+    modifier = original[modifier_start:modifier_end].replace("        modifier = Modifier", "    val iconModifier = Modifier", 1)
+    # Real artwork already carries its own selected tint and avatar colors.
+    # Preserve the library's sizing and animation but don't tint it to a monochrome glyph.
+    modifier = modifier.replace("colorFilter = selectedColorFilter?.value", "colorFilter = if (customArtwork == null) selectedColorFilter?.value else null")
+    fallback = original[:modifier_start] + "        modifier = iconModifier,\n    )"
+    replacement = (
+        "    val customArtwork = LocalGlasmioNavigationArtwork.current\n"
+        + modifier + "\n"
+        + "    if (customArtwork != null) {\n"
+        + "        customArtwork(item.key, iconModifier, ExpandedNavigationIconSize)\n"
+        + "    } else {\n"
+        + "\n".join("    " + line for line in fallback.splitlines()) + "\n"
+        + "    }"
+    )
+    text = text[:icon_start] + replacement + text[icon_end:]
+    text = replace_once(text, ".then(lensSourceAccentModifier),", ".then(if (LocalGlasmioNavigationArtwork.current == null) lensSourceAccentModifier else Modifier),")
+    path.write_text(text, encoding="utf-8")
+    # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
+    if output.exists():
+        shutil.rmtree(output)
+    shutil.move(str(stage), str(output))
