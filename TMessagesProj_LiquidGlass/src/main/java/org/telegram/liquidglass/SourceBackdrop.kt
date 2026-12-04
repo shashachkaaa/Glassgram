@@ -3,6 +3,7 @@ package org.telegram.liquidglass
 import android.graphics.Canvas
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -24,6 +25,9 @@ class SourceBackdrop : Backdrop {
     }
 
     var source: Source? = null
+    // Optional opaque base for controls in transparent Android containers. A missing
+    // or temporarily unavailable capture must not sample a transparent first frame.
+    var fallbackColor: Color = Color.Transparent
     private val sourceToLocal = Matrix()
 
     override val isCoordinatesDependent: Boolean = true
@@ -33,6 +37,7 @@ class SourceBackdrop : Backdrop {
         coordinates: LayoutCoordinates?,
         layerBlock: (GraphicsLayerScope.() -> Unit)?
     ) {
+        if (fallbackColor.alpha > 0f) drawRect(fallbackColor)
         val source = source ?: return
         if (coordinates == null || !coordinates.isAttached) return
 
