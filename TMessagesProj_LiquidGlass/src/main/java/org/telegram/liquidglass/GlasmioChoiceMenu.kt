@@ -36,7 +36,6 @@ import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
 import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
 import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
-import io.github.neoruaa.glasmio.ui.GlasmioMenuSeparator
 
 /**
  * Native anchored Glasmio menu. Its actual anchor is a snapshot of the tapped Telegram row
@@ -186,7 +185,7 @@ object GlasmioChoiceMenu {
             }
             GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
                 appearance = GlasmioAppearanceStore.appearance(activity)) {
-                if (entries.any { !it.children.isNullOrEmpty() }) {
+                if (entries.any { !it.children.isNullOrEmpty() || it.separatorBefore || it.subtitle != null }) {
                     val anchorState = rememberGlasmioMenuAnchorState()
                     Canvas(Modifier.fillMaxSize().glasmioMenuAnchor(anchorState)) {
                         drawIntoCanvas { if (it.nativeCanvas.isHardwareAccelerated) it.nativeCanvas.drawRenderNode(picture) }
@@ -228,7 +227,6 @@ object GlasmioChoiceMenu {
                     ) { childBackdrop, close ->
                         Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
                             entries.forEach { entry ->
-                                if (entry.separatorBefore) GlasmioMenuSeparator()
                                 GlasmioMenuItem(title = entry.title, checked = entry.checked,
                                     backdrop = childBackdrop, enabled = entry.enabled,
                                     destructive = entry.destructive, subtitle = entry.subtitle,
