@@ -159,6 +159,7 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     imports = header[:header.index("/** Navigation adapters")]
     specs = header[header.index("data class GlasmioHeaderGroup("):header.index("private class HeaderOverflowState")]
     specs = replace_once(specs, "    val search: GlasmioHeaderSearchState? = null,\n", "")
+    specs = replace_once(specs, "    val overflowSystemName: String? = null,\n", "    val overflowSystemName: String? = null,\n    val hostedSurfaceColor: Color? = null,\n")
     tracks = header[header.index("private data class LayerKey("):header.index("@Composable\nprivate fun GlasmioNavigationHeader(")]
     groups = header[header.index("@Composable\nprivate fun HeaderSide("):]
     start = groups.index("    val search = owner?.search")
@@ -174,6 +175,10 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     groups = replace_once(groups,
         "if (!recorded[0] || layer.visibility.target > 0f || foreground.size != targetSize) {",
         "if (!recorded[0] || (!staticArtwork && layer.visibility.target > 0f) || foreground.size != targetSize) {")
+    # Preserve the source action's native tint (e.g. Telegram's compose button).
+    groups = replace_once(groups,
+        "                        style = GlassSurfaceStyle.Navigation,\n                        enabled = ownsInteraction",
+        "                        style = GlassSurfaceStyle.Navigation,\n                        navigationSurfaceColor = action.hostedSurfaceColor,\n                        navigationSurfaceAlphaMultiplier = if (action.hostedSurfaceColor != null) 1f else 1.25f,\n                        enabled = ownsInteraction")
     hosted = stage / "java/io/github/neoruaa/glasmio/scaffold/HostedHeaderGroups.kt"
     hosted.parent.mkdir(parents=True, exist_ok=True)
     hosted.write_text(imports + specs + tracks + groups + """
