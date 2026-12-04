@@ -1730,8 +1730,8 @@ public class FilterTabsView extends FrameLayout {
     private int liquidTabsLastX = Integer.MIN_VALUE, liquidTabsLastY = Integer.MIN_VALUE;
     private ViewTreeObserver liquidTabsTree;
     private final ViewTreeObserver.OnPreDrawListener liquidTabsWatcher = () -> {
-        // What is behind the glass is a RenderNode and updates by itself; only a move of the bar
-        // (it scrolls away with the list) needs the backdrop recorded again
+        // Movement changes the sampling coordinates even without a new capture.
+        // Capture changes themselves arrive through invalidateLiquidBackdrop().
         if (liquidTabsUsed && liquidTabs != null) {
             liquidTabs.getLocationInWindow(liquidTabsLocation);
             if (liquidTabsLocation[0] != liquidTabsLastX || liquidTabsLocation[1] != liquidTabsLastY) {
@@ -1856,12 +1856,20 @@ public class FilterTabsView extends FrameLayout {
         liquidTabs.invalidateTabs();
     }
 
+    /** Glasmio retains its own optical layers, even when the underlying RenderNode changes. */
+    public void invalidateLiquidBackdrop() {
+        if (liquidTabsUsed && liquidTabs != null) {
+            liquidTabs.invalidateBackdrop();
+        }
+    }
+
     private void watchLiquidTabs(boolean watch) {
         if (liquidTabsTree != null && liquidTabsTree.isAlive()) {
             liquidTabsTree.removeOnPreDrawListener(liquidTabsWatcher);
         }
         liquidTabsTree = null;
         if (watch && liquidTabs != null) {
+            liquidTabsLastX = liquidTabsLastY = Integer.MIN_VALUE;
             liquidTabsTree = getViewTreeObserver();
             liquidTabsTree.addOnPreDrawListener(liquidTabsWatcher);
         }

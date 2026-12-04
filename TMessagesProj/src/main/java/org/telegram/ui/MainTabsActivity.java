@@ -366,6 +366,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         super.onResume();
         refreshGlassgramUpdateBar();
         blur3_updateColors();
+        blur3_onFragmentGlassCaptured();
         checkContactsTabBadge();
         checkUnreadCount(true);
 
@@ -1541,8 +1542,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         liquidTabs.setAlpha(tabsView.getAlpha());
         liquidTabs.setVisibility(tabsView.getVisibility());
 
-        // The content behind the glass is a RenderNode and updates by itself; only a move of
-        // the bar (it slides in and out with tabsViewWrapper) needs the backdrop re-recorded.
+        // A move changes the sample coordinates. New content is delivered by
+        // blur3_onFragmentGlassCaptured, even when the bar has not moved.
         liquidTabs.getLocationInWindow(liquidTabsLocation);
         if (liquidTabsLocation[0] != liquidTabsLastX || liquidTabsLocation[1] != liquidTabsLastY) {
             liquidTabsLastX = liquidTabsLocation[0];
@@ -1660,13 +1661,26 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final RectF fragmentPosition = new RectF();
     private final RectF tabsCapturePosition = new RectF();
     private final Runnable onFragmentGlassCaptured = this::blur3_onFragmentGlassCaptured;
+    private boolean fragmentGlassRefreshPosted;
+    private final Runnable refreshFragmentGlass = () -> {
+        fragmentGlassRefreshPosted = false;
+        if (contentView == null || !contentView.isAttachedToWindow()
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || iBlur3SourceTabGlass == null) return;
+        iBlur3SourceTabGlass.invalidateRenderer();
+        iBlur3SourceTabFrosted.invalidateRenderer();
+        tabsScrollBlurSource.invalidateRenderer();
+        blur3_invalidateBlur();
+        if (liquidTabs != null) {
+            liquidTabs.invalidateBackdrop();
+        }
+    };
 
     private void blur3_onFragmentGlassCaptured() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && iBlur3SourceTabGlass != null) {
-            iBlur3SourceTabGlass.invalidateRenderer();
-            iBlur3SourceTabFrosted.invalidateRenderer();
-            tabsScrollBlurSource.invalidateRenderer();
-            blur3_invalidateBlur();
+        // Several pages can capture during one traversal. Refresh their parent
+        // once, outside that traversal, then notify the native optical layers.
+        if (!fragmentGlassRefreshPosted && contentView != null && contentView.isAttachedToWindow()) {
+            fragmentGlassRefreshPosted = true;
+            contentView.postOnAnimation(refreshFragmentGlass);
         }
     }
 

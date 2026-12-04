@@ -8014,6 +8014,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onBecomeFullyVisible() {
         super.onBecomeFullyVisible();
+        // Account switches rebuild the screen; request a fresh capture even if
+        // its folder capsule and chat list have the same geometry as before.
+        glassEngine.invalidate();
+        if (fragmentView != null) {
+            fragmentView.postInvalidateOnAnimation();
+        }
         if (isArchive()) {
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
             boolean showArchiveHint = preferences.getBoolean("archivehint", true);
@@ -14849,6 +14855,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
 
     private IBlur3Capture iBlur3Capture;
+    @Nullable private Runnable onDialogsGlassCaptured;
+
+    @Override
+    public void setParentGlass(@Nullable RectF position, @Nullable Runnable onCaptured) {
+        super.setParentGlass(position, onCaptured);
+        // Dialogs owns a dedicated capture, rather than BaseFragment's simple glass.
+        // The bottom region is already captured by invalidateBlurCaptures.
+        onDialogsGlassCaptured = position == null ? null : onCaptured;
+    }
 
     private final ArrayList<RectF> iBlur3Positions = new ArrayList<>();
     private final RectF iBlur3PositionActionBar = new RectF();
@@ -14899,6 +14914,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, hasBottomBlur ? 2 : 1);
         }
         scrollableViewNoiseSuppressor.invalidateResultRenderNodes(iBlur3Capture, fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight());
+        if (filterTabsView != null) {
+            filterTabsView.invalidateLiquidBackdrop();
+        }
+        if (onDialogsGlassCaptured != null) {
+            onDialogsGlassCaptured.run();
+        }
     }
 
     private int calculateListViewPaddingBottom() {
