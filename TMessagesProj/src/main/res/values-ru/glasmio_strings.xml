@@ -7,4 +7,5 @@
     <string name="GlasmioClear">Прозрачное</string>
     <string name="GlasmioRegular">Обычное</string>
     <string name="GlasmioTinted">Тонированное</string>
+    <string name="GlasmioMessageActions">Действия с сообщением</string>
 </resources>
