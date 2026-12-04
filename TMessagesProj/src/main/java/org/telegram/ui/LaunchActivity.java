@@ -4404,7 +4404,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         .setTitle(LocaleController.getString(R.string.AffiliateLinkExpiredTitle))
                         .setMessage(LocaleController.getString(R.string.AffiliateLinkExpiredText))
                         .setNegativeButton(LocaleController.getString(R.string.OK), null)
-                        .show();
+                        .showGlasmio();
                     return;
                 }
                 if (!LaunchActivity.this.isFinishing()) {
