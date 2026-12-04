@@ -1159,6 +1159,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final BaseFragment tab = ((org.telegram.ui.ViewPagerActivity) fragment).getCurrentVisibleFragment();
             if (tab != null) fragment = tab;
         }
+        // A chat keeps its live glass throughout the slide, including interactive back.
+        // Switching to the hosted material and back makes the header jump at the handoff.
+        if (fragment instanceof org.telegram.ui.ChatActivity) return null;
         if (fragment instanceof org.telegram.ui.DialogsActivity && !((org.telegram.ui.DialogsActivity) fragment).glassgramHeaderInPlace()) return null;
         final ActionBar bar = fragment == null ? null : fragment.getActionBar();
         return bar != null && bar.hasLiquidGlassButtons() ? bar : null;
