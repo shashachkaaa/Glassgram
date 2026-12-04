@@ -292,6 +292,13 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 separator = !entries.isEmpty();
                 continue;
             }
+            if (nested && child.getTag() instanceof org.telegram.ui.Components.AutoDeletePopupWrapper) {
+                final org.telegram.ui.Components.AutoDeletePopupWrapper wrapper =
+                        (org.telegram.ui.Components.AutoDeletePopupWrapper) child.getTag();
+                java.util.Collections.addAll(entries, wrapper.nativeHintEntries(resources, separator));
+                separator = false;
+                continue;
+            }
             if (!(child instanceof ActionBarMenuSubItem)) return null;
             final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
             final String label = row.getTextView().getText().toString();
@@ -339,16 +346,28 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         final View source = anchor != null ? anchor
                 : item == null || bar.getMenuItemGlassRect(item, tmpRect) ? bar.getMenuView() : item;
         if (source == null) return false;
-        if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
-                || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
         final long generation = ++nativeMenuGeneration;
-        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
-                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, bar.getMenuResourcesProvider()),
-                () -> {
-                    if (nativeMenuGeneration == generation && nativeMenu != null) finish();
-                }, LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuOptions),
-                LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuExpanded),
-                LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuCollapsed));
+        final Runnable closed = () -> {
+            if (nativeMenuGeneration == generation && nativeMenu != null) finish();
+        };
+        final boolean dark = Theme.isCurrentThemeDark();
+        final int accent = Theme.getColor(Theme.key_dialogButton, bar.getMenuResourcesProvider());
+        final String title = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuOptions);
+        final String expanded = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuExpanded);
+        final String collapsed = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuCollapsed);
+        if (bounds != null && source instanceof org.telegram.ui.Components.ProfileActionsView) {
+            final android.graphics.Rect crop = new android.graphics.Rect();
+            bounds.roundOut(crop);
+            final org.telegram.ui.Components.ProfileActionsView actions =
+                    (org.telegram.ui.Components.ProfileActionsView) source;
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openCropped(activity, source, crop, entries,
+                    dark, accent, closed, title, expanded, collapsed, actions::setMoreMenuHidden);
+        } else {
+            if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
+                    || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
+                    dark, accent, closed, title, expanded, collapsed);
+        }
         if (nativeMenu == null) return false;
         opened = true;
         openedAt = SystemClock.uptimeMillis();
