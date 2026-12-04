@@ -27,6 +27,7 @@ public class AutoDeletePopupWrapper {
     Callback callback;
     long lastDismissTime;
     public TextView textView;
+    private boolean extendedHint;
 
     public AutoDeletePopupWrapper(Context context, PopupSwipeBackLayout swipeBackLayout, Callback callback, boolean createBackground, int type, Theme.ResourcesProvider resourcesProvider) {
         windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, createBackground ? R.drawable.popup_fixed_alert : 0, resourcesProvider);
@@ -89,6 +90,7 @@ public class AutoDeletePopupWrapper {
 
             textView = new LinkSpanDrawable.LinksTextView(context);
             textView.setTag(R.id.fit_width_tag, 1);
+            textView.setTag(this);
             textView.setPadding(AndroidUtilities.dp(13), 0, AndroidUtilities.dp(13), AndroidUtilities.dp(8));
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             ThemeBind.textColor(textView, Theme.key_actionBarDefaultSubmenuItem);
@@ -122,6 +124,7 @@ public class AutoDeletePopupWrapper {
         if (textView == null) {
             return;
         }
+        extendedHint = true;
         SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
         spannableStringBuilder.append(LocaleController.getString(R.string.AutoDeletePopupDescription));
         spannableStringBuilder.append("\n\n");
@@ -129,6 +132,29 @@ public class AutoDeletePopupWrapper {
             callback.showGlobalAutoDeleteScreen();
         }));
         textView.setText(spannableStringBuilder);
+    }
+
+    /** Native cascading menus expose the legacy explanatory footer as a readable
+     *  info action, plus its separate global-settings link when present. */
+    public org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] nativeHintEntries(Theme.ResourcesProvider resourcesProvider, boolean separator) {
+        final String title = LocaleController.getString(R.string.AutoDeletePopupTitle);
+        final String description = LocaleController.getString(R.string.AutoDeletePopupDescription);
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry info =
+                new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(title, null, true, false, null,
+                        description, separator, null, () -> {
+                    final android.app.Activity activity = AndroidUtilities.findActivity(textView.getContext());
+                    if (activity != null) {
+                        org.telegram.liquidglass.GlasmioNativeWindows.report(activity, title, description,
+                                LocaleController.getString(R.string.Close), Theme.isCurrentThemeDark(),
+                                Theme.getColor(Theme.key_dialogButton, resourcesProvider));
+                    }
+                });
+        if (!extendedHint) return new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[]{info};
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry settings =
+                new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(
+                        LocaleController.getString(R.string.AutoDeleteMessages), null, true, false, null,
+                        null, false, null, callback::showGlobalAutoDeleteScreen);
+        return new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[]{info, settings};
     }
 
     void setType(int i) {
