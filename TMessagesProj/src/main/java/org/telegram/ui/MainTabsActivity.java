@@ -1433,8 +1433,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         final float factor = animatorTabsVisible.getFloatValue();
         final float scale = lerp(0.85f, 1f, factor);
+        final boolean searchField = liquidTabs != null && liquidTabs.isSearchActive();
 
-        tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
+        tabsViewWrapper.setTranslationY(searchField ? normalY - glassgramKeyboardLift() : lerp(hiddenY, normalY, factor));
         tabsView.setClickable(factor > 1);
         tabsView.setEnabled(factor > 1);
         tabsView.setAlpha(factor);
@@ -1520,6 +1521,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
                 if (liquidTabs != null) {
                     liquidTabs.closeSearch();
+                    checkUi_tabsPosition();
                 }
             }
         });
@@ -1585,8 +1587,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         liquidTabs.setTranslationX(tabsView.getTranslationX());
         final boolean searchField = liquidTabs.isSearchActive();
-        liquidTabs.setTranslationY(tabsView.getTranslationY()
-            - (searchField ? Math.max(0, glassgramImeHeight - navigationBarHeight) : 0));
+        liquidTabs.setTranslationY(tabsView.getTranslationY());
+        if (searchField) {
+            // the whole wrapper rises: a child moved past its bounds would be cut off
+            checkUi_tabsPosition();
+        }
         liquidTabs.setAlpha(searchField ? 1f : tabsView.getAlpha());
         liquidTabs.setVisibility(searchField ? View.VISIBLE : tabsView.getVisibility());
 
@@ -1620,6 +1625,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         public void onChatsSearchClosed() {
             if (liquidTabs != null) {
                 liquidTabs.closeSearch();
+                checkUi_tabsPosition();
                 checkUi_liquidTabsBounds();
             }
         }
@@ -1752,6 +1758,31 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 glassgramSetImeHeight(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
             }
         };
+
+    private final android.graphics.Rect glassgramVisibleFrame = new android.graphics.Rect();
+    private final int[] glassgramContentLocation = new int[2];
+
+    /**
+     * How far the bar's search field rises to stand on the keyboard: the keyboard over the
+     * window's bottom, less the navigation bar the bar already stands on. While the keyboard
+     * moves its animated insets give it; at rest the window's visible frame does, which holds
+     * however the window takes the keyboard (resized or not: then nothing is covered).
+     */
+    private int glassgramKeyboardLift() {
+        int covered = 0;
+        if (contentView != null && contentView.isAttachedToWindow()) {
+            contentView.getWindowVisibleDisplayFrame(glassgramVisibleFrame);
+            contentView.getLocationOnScreen(glassgramContentLocation);
+            final int bottom = glassgramContentLocation[1] + contentView.getHeight();
+            covered = bottom - glassgramVisibleFrame.bottom;
+            if (covered < dp(80)) {
+                covered = 0; // a navigation bar, not a keyboard
+            }
+        }
+        final boolean animating = LaunchActivity.instance != null && LaunchActivity.instance.getRootAnimatedInsetsListener().hasActiveAnimations();
+        final int keyboard = animating && glassgramImeHeight > 0 ? glassgramImeHeight : covered;
+        return Math.max(0, keyboard - navigationBarHeight);
+    }
 
     private void glassgramSetImeHeight(int height) {
         if (glassgramImeHeight != height) {

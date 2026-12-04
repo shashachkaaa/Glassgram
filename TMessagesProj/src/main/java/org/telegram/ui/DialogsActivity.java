@@ -1701,6 +1701,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0;
     }
 
+    /** With search in the bottom bar the header has no field while searching: the results rise into it. */
+    private int glassgramSearchLift() {
+        return glassgramTabSearch ? Math.max(0, ActionBar.getCurrentActionBarHeight() - dp(8)) : 0;
+    }
+
     /** The search row's height under the header, dp: none when search is in the bottom bar. */
     private int searchRowDp() {
         return glassgramTabSearch ? 0 : SEARCH_FIELD_HEIGHT;
@@ -1759,8 +1764,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             // a hidden archive sits above the list's start, scrolled away
             boolean atStart = !recyclerView.canScrollVertically(-1);
             if (!atStart) {
+                // the first chat at the list's top: the stories over it may stay folded
                 final RecyclerView.ViewHolder top = recyclerView.findViewHolderForAdapterPosition(hasHiddenArchive() ? 1 : 0);
-                atStart = top != null && top.itemView.getTop() >= recyclerView.getPaddingTop() - dp(1);
+                atStart = top != null && top.itemView.getTop() >= recyclerView.getPaddingTop() - getMaxScrollYOffset() - dp(1);
             }
             mainTabsActivityController.onChatsListScrolled(dy, atStart,
                 !recyclerView.canScrollVertically(1), Math.max(0, range));
@@ -13719,7 +13725,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void setTranslationY(float translationY) {
                 super.setTranslationY(translationY);
                 if (searchTabsAndFiltersLayout != null) {
-                    searchTabsAndFiltersLayout.setTranslationY(translationY);
+                    searchTabsAndFiltersLayout.setTranslationY(translationY - glassgramSearchLift());
                 }
             }
 
@@ -14749,7 +14755,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (searchViewPager != null && actionBar != null) {
             final int bottom = AndroidUtilities.navigationBarHeight;
             final int top = dp(ADDITIONAL_LIST_HEIGHT_DP)
-                + actionBar.getMeasuredHeight()
+                + actionBar.getMeasuredHeight() - glassgramSearchLift()
                 + (searchTabsView != null ? dp(50) : 0)
                 + (topPanelLayout != null ? (int) topPanelLayout.getAnimatedHeightWithPadding(dp(7)) : 0);
 
@@ -14986,7 +14992,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : 0)
                 + ((int) scrollYOffset);
 
-            final int actionBarHeightSearch = actionBar.getMeasuredHeight()
+            final int actionBarHeightSearch = actionBar.getMeasuredHeight() - glassgramSearchLift()
                 + (searchTabsAndFiltersLayout != null ? searchTabsAndFiltersLayout.getMeasuredHeight() : 0)
                 + dp(30);
 
