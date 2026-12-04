@@ -2023,7 +2023,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         };
         final boolean dark = Theme.isCurrentThemeDark();
         final int accent = Theme.getColor(Theme.key_dialogButton, getResourceProvider());
-        if (anchor != null && names.length <= 6 && org.telegram.liquidglass.GlasmioChoiceMenu.show(
+        if (anchor != null && names.length <= 12 && org.telegram.liquidglass.GlasmioChoiceMenu.show(
                 getParentActivity(), anchor, names, current, dark, accent, select)) {
             return;
         }
