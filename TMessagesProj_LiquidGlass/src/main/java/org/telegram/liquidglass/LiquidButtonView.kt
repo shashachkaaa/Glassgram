@@ -69,6 +69,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     private var sourceState by mutableStateOf<Source?>(null)
     private var invalidateListener: InvalidateListener? = null
 
+    private var themeDark by mutableStateOf(false)
     private var tintState by mutableIntStateOf(0)
     private var surfaceColorState by mutableIntStateOf(0)
     private var cornerRadiusState by mutableFloatStateOf(Float.POSITIVE_INFINITY)
@@ -90,6 +91,8 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     fun setInvalidateListener(listener: InvalidateListener?) {
         invalidateListener = listener
     }
+
+    fun setThemeDark(dark: Boolean) { themeDark = dark }
 
     /** The catalog's tint (the filled buttons), 0 for none. */
     fun setTint(color: Int) {
@@ -238,6 +241,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
         // Read as the button is drawn: the owner draws it right after setting them
         LiquidButton(
             backdrop = backdrop,
+            isDark = themeDark,
             hasBackdrop = { sourceState != null },
             interactiveHighlight = highlight,
             modifier = Modifier
