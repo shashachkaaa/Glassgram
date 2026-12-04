@@ -25,6 +25,19 @@ class SourceBackdrop : Backdrop {
     }
 
     var source: Source? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            notifySourceChanged()
+        }
+
+    private val sourceChanges = BackdropSourceChanges()
+
+    override fun observeSourceChanges(observer: () -> Unit): () -> Unit =
+        sourceChanges.observe(observer)
+
+    fun notifySourceChanged() = sourceChanges.notifyChanged()
+
     // Optional opaque base for controls in transparent Android containers. A missing
     // or temporarily unavailable capture must not sample a transparent first frame.
     var fallbackColor: Color = Color.Transparent
@@ -52,5 +65,23 @@ class SourceBackdrop : Backdrop {
                 canvas.restore()
             }
         }
+    }
+}
+
+
+/** External Android captures do not use LayerBackdrop's recording observer.
+ * Publish the same Glasmio source-change contract when their pixels change.
+ * Never notify from drawBackdrop itself: a consumer replay is not a new source. */
+internal class BackdropSourceChanges {
+    private val observers = LinkedHashSet<() -> Unit>()
+    private var snapshot = emptyList<() -> Unit>()
+
+    fun observe(observer: () -> Unit): () -> Unit {
+        if (observers.add(observer)) snapshot = observers.toList()
+        return { if (observers.remove(observer)) snapshot = observers.toList() }
+    }
+
+    fun notifyChanged() {
+        snapshot.forEach { it() }
     }
 }
