@@ -186,6 +186,11 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
             val newGroups = remember(f, density) { (0..2).map { group(to[it], it, "to", density) } }
             val active = remember(f) { (0..2).filter { from[it].isNotEmpty() || to[it].isNotEmpty() }.toSet() }
             val completed = remember(f, p, tracking) { mutableSetOf<Int>() }
+            // Driven by the page's slide, the groups go with it frame by frame: a spring of their own
+            // lagged behind, and the page arrived while the buttons were still on their way.
+            // Released (a finished slide), Glasmio's own spring settles what little is left.
+            val motion = if (tracking && started) spring<Float>(dampingRatio = 1f, stiffness = 6000f)
+                else spring<Float>(dampingRatio = .75f, stiffness = 228.125102f)
             GlasmioTheme(isDark = f.dark, colors = defaultGlassColors(f.dark, Color(f.accent)),
                 appearance = GlasmioAppearanceStore.appearance(context)) {
                 GlasmioBackdropProvider(backdrop) {
@@ -193,7 +198,7 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                         // Only the unboxed title is outside Glasmio's glass groups.
                         // It is transparent artwork, not a second glass surface.
                         val plainProgress by animateFloatAsState(p,
-                            animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                            animationSpec = motion,
                             label = "GlasmioPlainHeaderTitle")
                         // A title that isn't inside a glass piece occupies the same
                         // center as the destination capsule. Do not show both labels
@@ -217,13 +222,13 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                                 else -> Alignment.TopCenter
                             }
                             val x by animateFloatAsState(offset(source) + (offset(target) - offset(source)) * p,
-                                animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                                animationSpec = motion,
                                 label = "GlasmioHeaderPositionX")
                             val y by animateFloatAsState(source.first().top + (target.first().top - source.first().top) * p,
-                                animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                                animationSpec = motion,
                                 label = "GlasmioHeaderPositionY")
                             val height by animateFloatAsState(source.first().height + (target.first().height - source.first().height) * p,
-                                animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                                animationSpec = motion,
                                 label = "GlasmioHeaderHeight")
                             Box(Modifier.align(align).absoluteOffset { IntOffset(x.roundToInt(), y.roundToInt()) }) {
                                 // Present the source group once before its first gesture target.

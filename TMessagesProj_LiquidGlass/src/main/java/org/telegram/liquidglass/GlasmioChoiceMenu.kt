@@ -184,6 +184,19 @@ object GlasmioChoiceMenu {
         openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
             collapsedDescription, null, false, null, null)
 
+    /**
+     * Like [openTree] for a button whose glass its header draws, outside the button's View: [glass] is
+     * that glass in the button's coordinates. The menu shrinks back into a picture of the button as it
+     * is on screen, its glass with it, instead of the bare icon until the live button returns.
+     */
+    @JvmStatic
+    fun openTreeOnGlass(activity: Activity, anchor: View, entries: Array<Entry>,
+                 dark: Boolean, accent: Int, onClosed: Runnable?,
+                 title: String, expandedDescription: String, collapsedDescription: String,
+                 visibility: AnchorVisibility?, glass: android.graphics.RectF): Session? =
+        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, null, false, visibility, null, glass = glass)
+
     /** Dialogs and full-screen sheets have a separate Android window. Host the
      * anchor and its backdrop in that window instead of behind it in the activity. */
     @JvmStatic
@@ -231,7 +244,8 @@ object GlasmioChoiceMenu {
                  dark: Boolean, accent: Int, onClosed: Runnable?,
                  title: String, expandedDescription: String, collapsedDescription: String,
                  localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?, onNearEnd: Runnable?,
-                 artwork: AnchorArtwork? = null, useAnchorWindow: Boolean = false): Session? {
+                 artwork: AnchorArtwork? = null, useAnchorWindow: Boolean = false,
+                 glass: android.graphics.RectF? = null): Session? {
         val root = (if (useAnchorWindow) anchor.rootView else activity.window.decorView) as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
             anchor.width <= 0 || anchor.height <= 0 || entries.isEmpty() || root.width <= 0 || root.height <= 0) return null
@@ -253,7 +267,20 @@ object GlasmioChoiceMenu {
         source.setPosition(0, 0, root.width, root.height)
         val drawAnchor: (android.graphics.Canvas) -> Unit = { canvas ->
             if (artwork != null) artwork.draw(canvas, w, h)
-            else {
+            else if (glass != null && canvas.isHardwareAccelerated) {
+                // The window as it is there, inside the glass: the header's glass and the icon on it
+                val radius = minOf(glass.width(), glass.height()) / 2f
+                val clip = android.graphics.Path().apply {
+                    addRoundRect(glass.left - bounds.left, glass.top - bounds.top,
+                        glass.right - bounds.left, glass.bottom - bounds.top, radius, radius,
+                        android.graphics.Path.Direction.CW)
+                }
+                canvas.save()
+                canvas.clipPath(clip)
+                canvas.translate(-x.toFloat(), -y.toFloat())
+                canvas.drawRenderNode(source)
+                canvas.restore()
+            } else {
                 canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
                 anchor.draw(canvas)
             }
@@ -281,7 +308,8 @@ object GlasmioChoiceMenu {
         // (a header pill, a profile button, a tab) then draws nothing, and the menu collapsed
         // into an empty spot.
         var picture by mutableStateOf(initialPicture)
-        val retakePicture = visibility == null && artwork == null
+        // A picture of the window is taken once: the anchor is hidden in it from then on
+        val retakePicture = visibility == null && artwork == null && glass == null
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
             override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,

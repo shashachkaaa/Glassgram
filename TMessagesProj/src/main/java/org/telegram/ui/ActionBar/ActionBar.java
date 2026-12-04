@@ -1217,6 +1217,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return glassMode || glassButtons;
     }
 
+    /** The glass of the menu's buttons as last drawn, in this bar's coordinates; false while it isn't shown. */
+    public boolean getDrawnMenuGlassRect(RectF out) {
+        if (!glassShown[GLASS_MENU] || glassRect[GLASS_MENU].isEmpty()) return false;
+        out.set(glassRect[GLASS_MENU]);
+        return true;
+    }
+
     // While a glass piece swells and stretches it goes past the bar, so the parent must not clip the bar
     private ViewGroup glassUnclippedParent;
 

@@ -333,6 +333,34 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         return entries.isEmpty() ? null : entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]);
     }
 
+    /**
+     * The glass the header draws under its menu button, outside the button's View, in {@code source}'s
+     * coordinates; null where the header has no glass of its own there. The native menu takes its picture
+     * of the button with it: otherwise it showed the bare icon, the glass gone, until the live button returned.
+     */
+    private RectF nativeAnchorGlass(MenuOverlayHost bar, ActionBarMenuItem item, View source) {
+        if (item == null || source == null) return null;
+        if (bar instanceof ActionBar) {
+            if (!((ActionBar) bar).hasLiquidGlassButtons()) return null;
+        } else if (!(bar instanceof SimpleActionBar)) {
+            return null;
+        }
+        final RectF glass = new RectF();
+        if (!(bar instanceof ActionBar) || !((ActionBar) bar).getDrawnMenuGlassRect(glass)) {
+            bar.getMenuItemGlassRect(item, glass);
+        }
+        if (glass.isEmpty()) return null;
+        final View host = bar.getMenuHostView();
+        if (host == null) return null;
+        final int[] hostAt = new int[2], sourceAt = new int[2];
+        host.getLocationInWindow(hostAt);
+        source.getLocationInWindow(sourceAt);
+        glass.offset(hostAt[0] - sourceAt[0], hostAt[1] - sourceAt[1]);
+        // Only a glass that is the button's: one far from it is not what the menu grows out of
+        if (!glass.intersects(0, 0, source.getWidth(), source.getHeight())) return null;
+        return glass;
+    }
+
     /** The same native menu components and anchor morph as the Glasmio demo. */
     private boolean tryOpenNative(MenuOverlayHost bar, ActionBarMenuItem item,
                                   ActionBarPopupWindow.ActionBarPopupWindowLayout content,
@@ -365,12 +393,19 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         } else {
             if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
                     || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
+            final RectF glass = anchor == null ? nativeAnchorGlass(bar, item, source) : null;
             if (anchor == null && source == bar.getMenuView()) {
                 // Both ActionBar implementations draw the pill glass themselves,
                 // outside the menu View. Transfer that surface and its children
                 // together in Glasmio's synchronized open/close handoff.
-                nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeWithVisibility(activity, source, entries,
-                        dark, accent, closed, title, expanded, collapsed, bar::setNativeMenuPillHidden);
+                nativeMenu = glass != null
+                        ? org.telegram.liquidglass.GlasmioChoiceMenu.openTreeOnGlass(activity, source, entries,
+                            dark, accent, closed, title, expanded, collapsed, bar::setNativeMenuPillHidden, glass)
+                        : org.telegram.liquidglass.GlasmioChoiceMenu.openTreeWithVisibility(activity, source, entries,
+                            dark, accent, closed, title, expanded, collapsed, bar::setNativeMenuPillHidden);
+            } else if (glass != null) {
+                nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeOnGlass(activity, source, entries,
+                        dark, accent, closed, title, expanded, collapsed, null, glass);
             } else {
                 nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
                         dark, accent, closed, title, expanded, collapsed);

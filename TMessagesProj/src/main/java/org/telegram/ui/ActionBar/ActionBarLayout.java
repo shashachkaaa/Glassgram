@@ -2376,7 +2376,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     // switch from a moving live header to a fixed overlay mid-slide.
                     if (glassgramHeaderWarmupFrames++ < 4) {
                         dt = 0;
-                        glassgramHeaderCrossfade(oldFragment, newFragment, 0f, false);
+                        // Tracking: the header waits at its start for the page, then goes with it
+                        glassgramHeaderCrossfade(oldFragment, newFragment, 0f, true);
                     } else {
                         glassgramHeaderSkip = true;
                         glassgramResetHeaderAppear();
@@ -2433,8 +2434,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
                 if (iosSlide && !glassgramHeaderSkip) {
+                    // A header set up while the pages stood still moves exactly as the page does, and
+                    // lands with it; none is installed once the page moves (nor do others pulse twice)
+                    final boolean driven = glassgramHeaderOut != null;
                     glassgramHeaderCrossfade(oldFragment, newFragment,
-                        animationProgress, false);
+                        driven ? interpolated : animationProgress, driven && interpolated < 1f);
                 }
                 if (iosSlide) {
                     // glassGram: opening slides the new page (containerView) in over the old one;
