@@ -847,6 +847,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private int menuRise;
     private SimpleActionBarMenuOverlay openMenuOverlay;
     private ActionBarMenuItem openMenuItem;
+    private boolean nativeMenuPillHidden;
     private final RectF menuItemRect = new RectF();
 
     /**
@@ -944,7 +945,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     /** A menu growing out of the pill of the buttons takes over its glass and its buttons. */
+    @Override
+    public void setNativeMenuPillHidden(boolean hidden) {
+        if (nativeMenuPillHidden == hidden) return;
+        nativeMenuPillHidden = hidden;
+        invalidate();
+        if (menu != null) menu.invalidate();
+    }
+
     private boolean isMenuPillInOverlay() {
+        if (nativeMenuPillHidden) return true;
         return openMenuItem != null && openMenuItem.getParent() == menu && getMenuItemGlassRect(openMenuItem, menuItemRect);
     }
 
@@ -1598,7 +1608,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (drawBackButton && child == backButtonImageView) {
             return true;
         }
-        if (child == menu && openMenuItem != null && isMenuPillInOverlay()) {
+        if (child == menu && isMenuPillInOverlay()) {
             return true;
         }
 
