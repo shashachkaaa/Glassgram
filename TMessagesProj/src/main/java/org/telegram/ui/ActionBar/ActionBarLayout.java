@@ -1156,6 +1156,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private org.telegram.liquidglass.GlasmioHeaderMotion glassgramHeaderMotion;
     private float glassgramHeaderTransitionProgress;
     private boolean glassgramHeaderTracking;
+    private boolean glassgramHeaderSettling;
+    private long glassgramHeaderSettleStart;
     private Object glassgramHeaderNodes;
 
     /** The glass bar a page shows: a tabs page shows its tab's. */
@@ -1185,7 +1187,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             glassgramResetHeaderAppear();
             return false;
         }
-        if (glassgramHeaderOut != barOut || glassgramHeaderIn != barIn) {
+        if (glassgramHeaderSettling || glassgramHeaderOut != barOut || glassgramHeaderIn != barIn) {
             glassgramResetHeaderAppear();
             glassgramHeaderOut = barOut;
             glassgramHeaderIn = barIn;
@@ -1202,6 +1204,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void glassgramResetHeaderAppear() {
+        glassgramHeaderSettling = false;
         if (glassgramHeaderOut != null) {
             glassgramHeaderOut.setGlassgramAppear(1f);
             glassgramHeaderOut.hideGlassgramMorphGlass();
@@ -1216,6 +1219,24 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
     }
 
+    /** Page animation is finished, but Glasmio's header pulse may still be returning.
+     * Keep the shared overlay until its own motion settles, as the demo scaffold does. */
+    private void glassgramFinishHeaderTransition() {
+        if (glassgramHeaderOut == null || glassgramHeaderIn == null || glassgramHeaderMotion == null
+                || glassgramHeaderNodes == null || glassgramHeaderBar(getLastFragment()) != glassgramHeaderIn
+                || glassgramHeaderMotion.settled()) {
+            glassgramResetHeaderAppear();
+            return;
+        }
+        glassgramHeaderOut.setGlassgramAppear(1f);
+        glassgramHeaderOut.hideGlassgramMorphGlass();
+        glassgramHeaderTracking = false;
+        glassgramHeaderTransitionProgress = 1f;
+        glassgramHeaderSettling = true;
+        glassgramHeaderSettleStart = System.nanoTime();
+        postInvalidateOnAnimation();
+    }
+
     private static float glassgramClamp(float value) {
         return Math.max(0f, Math.min(1f, value));
     }
@@ -1224,14 +1245,22 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (glassgramHeaderOut == null || glassgramHeaderIn == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canvas.isHardwareAccelerated()) {
             return;
         }
+        if (glassgramHeaderSettling && (glassgramHeaderBar(getLastFragment()) != glassgramHeaderIn
+                || !glassgramHeaderIn.isAttachedToWindow()
+                || System.nanoTime() - glassgramHeaderSettleStart > 1000000000L)) {
+            glassgramResetHeaderAppear();
+            return;
+        }
         if (glassgramHeaderNodes == null) {
             glassgramHeaderNodes = new GlassgramHeaderNodes();
         }
         // Do not feed the eased page fraction into a second interpolation. Glasmio
         // advances its own damped oscillator on the monotonic frame clock.
         glassgramHeaderMotion.frame(System.nanoTime(), glassgramHeaderTransitionProgress, glassgramHeaderTracking);
-        ((GlassgramHeaderNodes) glassgramHeaderNodes).draw(canvas, this, glassgramHeaderOut, glassgramHeaderIn, glassgramHeaderMotion);
+        ((GlassgramHeaderNodes) glassgramHeaderNodes).draw(canvas, this, glassgramHeaderOut, glassgramHeaderIn,
+            glassgramHeaderMotion, glassgramHeaderSettling);
         if (!glassgramHeaderMotion.settled()) postInvalidateOnAnimation();
+        else if (glassgramHeaderSettling) glassgramResetHeaderAppear();
     }
 
     @androidx.annotation.RequiresApi(api = Build.VERSION_CODES.S)
@@ -1251,6 +1280,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
         private BackdropGlass rimGlass;
         private final float[] rimRadii = new float[4];
+        private float lastOutX, lastOutY;
+        private int lastOutCount;
 
         GlassgramHeaderNodes() {
             for (int i = 0; i < MAX_PIECES; i++) {
@@ -1264,25 +1295,25 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
          * 1), piece by piece, while their contents cross through a blur (outAppear, inAppear); the
          * leaving title stays sharp, fading as it moves a little towards the start.
          */
-        void draw(Canvas canvas, View layout, ActionBar barOut, ActionBar barIn, org.telegram.liquidglass.GlasmioHeaderMotion motion) {
+        void draw(Canvas canvas, View layout, ActionBar barOut, ActionBar barIn, org.telegram.liquidglass.GlasmioHeaderMotion motion, boolean settling) {
             final float outAppear = glassgramClamp(motion.outgoing());
             final float inAppear = glassgramClamp(motion.incoming());
             final float morph = motion.morph();
-            if (barOut.getWidth() <= 0 || barIn.getWidth() <= 0 || !position(layout, barIn)) {
-                return;
-            }
+            if (barIn.getWidth() <= 0 || !position(layout, barIn)) return;
             final float ix = position[0], iy = position[1];
-            if (!position(layout, barOut)) {
-                return;
+            if (!settling) {
+                if (barOut.getWidth() <= 0 || !position(layout, barOut)) return;
+                lastOutX = position[0];
+                lastOutY = position[1];
             }
-            final float ox = position[0], oy = position[1];
+            final float ox = lastOutX, oy = lastOutY;
 
             // The contents apart from their glass: drawing them also sets where each bar's glass is
             boolean separateTitle = false;
             ActionBar.glassgramContentOnly = true;
             try {
                 // Gone and its glass flowed away, the leaving bar is not drawn again (its pieces stay as last drawn)
-                if (outAppear > 0f || morph < 1f) {
+                if (!settling && (outAppear > 0f || morph < 1f)) {
                     separateTitle = record(barOut, out, true);
                 }
                 record(barIn, in, false);
@@ -1291,10 +1322,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
 
             // The glass, from the leaving header's pieces to the coming one's
-            final int nOut = barOut.getGlassgramPieces(piecesOut, tintsOut);
+            final int nOut = settling ? lastOutCount : barOut.getGlassgramPieces(piecesOut, tintsOut);
             final int nIn = barIn.getGlassgramPieces(piecesIn, tintsIn);
-            for (int i = 0; i < nOut; i++) {
-                piecesOut[i].offset(ox, oy);
+            if (!settling) {
+                lastOutCount = nOut;
+                for (int i = 0; i < nOut; i++) piecesOut[i].offset(ox, oy);
             }
             for (int j = 0; j < nIn; j++) {
                 piecesIn[j].offset(ix, iy);
@@ -1303,8 +1335,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final float m = glassgramClamp(morph);
             final boolean sharedRim = BackdropGlass.isSupported() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
             // the coming glass over the leaving one in the first half, the leaving one gone in the second
-            final float outGlass = 1f - Math.max(0f, Math.min(1f, (m - 0.5f) * 2f));
-            final float inGlass = Math.max(0f, Math.min(1f, m * 2f));
+            final float outGlass = settling ? 0f : 1f - Math.max(0f, Math.min(1f, (m - 0.5f) * 2f));
+            final float inGlass = settling ? 1f : Math.max(0f, Math.min(1f, m * 2f));
             for (int i = 0; i < nOut; i++) {
                 final int j = pairOut[i];
                 if (j >= 0) {
@@ -1320,8 +1352,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     // nothing to become: it shrinks away
                     piece.set(piecesOut[i]);
                     applyNativeShellPulse(piece, motion, outAppear);
-                    drawGlass(canvas, barOut, i, piece, ox, oy, 1f - m, tintsOut[i], 1f - m, sharedRim);
-                    if (sharedRim) {
+                    if (!settling) drawGlass(canvas, barOut, i, piece, ox, oy, 1f - m, tintsOut[i], 1f - m, sharedRim);
+                    if (sharedRim && !settling) {
                         drawRim(canvas, piece, 1f - m);
                     }
                 }
@@ -1338,7 +1370,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
             }
 
-            drawHeaderContent(canvas, out, ox, oy, outAppear, piecesOut, nOut, true, motion);
+            if (!settling) drawHeaderContent(canvas, out, ox, oy, outAppear, piecesOut, nOut, true, motion);
             if (separateTitle && outAppear > 0f) {
                 title.setAlpha(outAppear * title.getAlpha());
                 title.setTranslationX(-AndroidUtilities.dp(24) * (1f - outAppear));
@@ -2406,7 +2438,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             containerViewBack.setTranslationX(0);
             invalidate();
         }
-        glassgramResetHeaderAppear();
+        glassgramFinishHeaderTransition();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             GlassgramFrameStats.end();
         }
