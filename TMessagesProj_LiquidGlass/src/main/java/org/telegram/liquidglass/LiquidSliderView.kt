@@ -50,6 +50,7 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
     private var gestureActive = false
     private var dispatchingUserValue = false
     private var pendingColors: Triple<Int, Int, Int>? = null
+    private var pendingBackdropColor: Int? = null
     private var bufferedTrackState by mutableStateOf(false)
 
     /** The Compose value is controlled by this View, not by a delegate echo. */
@@ -74,6 +75,8 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
                 applyColors(accent, track, buffered)
             }
             pendingColors = null
+            pendingBackdropColor?.let { applyBackdropColor(it) }
+            pendingBackdropColor = null
             if (bufferedState > 0f) bufferedTrackState = true
         }
         listener?.onPressedChange(pressed)
@@ -106,6 +109,22 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
     /** What is behind the view, drawn from its top-left corner; null for nothing. */
     fun setSource(source: SourceBackdrop.Source?) {
         sourceBackdrop.source = source
+        invalidate()
+    }
+
+    /** Opaque theme background below the captured Android content. */
+    fun setBackdropColor(color: Int) {
+        if (gestureActive) {
+            pendingBackdropColor = color
+        } else {
+            applyBackdropColor(color)
+        }
+    }
+
+    private fun applyBackdropColor(color: Int) {
+        val next = Color(color).copy(alpha = 1f)
+        if (sourceBackdrop.fallbackColor == next) return
+        sourceBackdrop.fallbackColor = next
         invalidate()
     }
 
