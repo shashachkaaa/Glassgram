@@ -88,7 +88,6 @@ import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugProvider;
 import org.telegram.ui.Components.GroupCallPip;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.LiquidPressEffect;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.Stories.StoryViewer;
 
@@ -1539,36 +1538,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
         }
 
-        // The blur each content node has now (px, 0 for none): made again only when it changes by a step
-        private float outBlur, inBlur;
-
-        private void drawContent(Canvas canvas, android.graphics.RenderNode node, float x, float y, float appear) {
-            if (appear <= 0f) {
-                return;
-            }
-            // Faded by the node's alpha, blurred in half-pixel steps: no effects made every frame
-            float radius = appear >= 1f ? 0f : Math.round(AndroidUtilities.dp(12) * (1f - appear) * 2f) / 2f;
-            if (radius < 0.5f) {
-                radius = 0f;
-            }
-            final boolean isOut = node == out;
-            if (radius != (isOut ? outBlur : inBlur)) {
-                node.setRenderEffect(radius > 0f
-                    ? android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.DECAL)
-                    : null);
-                if (isOut) {
-                    outBlur = radius;
-                } else {
-                    inBlur = radius;
-                }
-            }
-            node.setAlpha(Math.min(1f, appear));
-            canvas.save();
-            canvas.translate(x, y);
-            canvas.drawRenderNode(node);
-            canvas.restore();
-        }
-
         /** Where the bar is in the layout as if its page had not moved: the header stays put. */
         private boolean position(View layout, View bar) {
             float x = 0, y = 0;
@@ -1592,11 +1561,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             position[1] = y;
             return true;
         }
-    }
-
-    private static float glassgramSmooth(float value) {
-        final float t = glassgramClamp(value);
-        return t * t * (3f - 2f * t);
     }
 
     public void setInnerTranslationX(float value) {
