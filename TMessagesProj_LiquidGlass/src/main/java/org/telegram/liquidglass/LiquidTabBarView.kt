@@ -168,6 +168,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         private var initialProgress = 0f
         private var userSession = false
         private var decelerating = false
+        private var lastAtStart = true
 
         private val activeDistancePx get() = 64f * resources.displayMetrics.density
         private val minimumRangePx get() = activeDistancePx * 1.5f
@@ -190,13 +191,16 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         }
 
         fun onScrolled(dy: Float, atStart: Boolean, atEnd: Boolean, range: Float) {
-            if (!userSession || dy == 0f) return
-            if (dy < 0f && atStart && isCompact) {
+            lastAtStart = atStart
+            if (dy == 0f) return
+            // The list brought all the way back to its top: the tabs come back, whether it was
+            // dragged there or flung
+            if (dy < 0f && atStart && (isCompact || progress != 0f)) {
                 setEndpoint(false)
                 phase = INACTIVE
                 return
             }
-            if (phase == INACTIVE) return
+            if (!userSession || phase == INACTIVE) return
             if (phase == AWAITING) {
                 if (dy > 0f && atEnd && progress != 0f) {
                     setEndpoint(false)
@@ -226,7 +230,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             tracking = false
             decelerating = false
             phase = INACTIVE
-            setEndpoint(kotlin.math.floor(progress) == 1f)
+            setEndpoint(!lastAtStart && kotlin.math.floor(progress) == 1f)
         }
 
         fun expand() {

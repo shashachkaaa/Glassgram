@@ -365,6 +365,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void onResume() {
         super.onResume();
         checkUi_liquidTabsOptions();
+        glassgramWatchTabLists();
         refreshGlassgramUpdateBar();
         blur3_updateColors();
         blur3_onFragmentGlassCaptured();
@@ -1157,6 +1158,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     public void selectTab(int position, boolean animated) {
         final int selected = tabAt(position);
+        if (selected != glassgramSelectedTab) {
+            // another tab: its list starts with the tabs shown, and its lists are watched
+            glassgramSelectedTab = selected;
+            if (liquidTabs != null) {
+                liquidTabs.expand();
+            }
+            glassgramWatchTabLists();
+        }
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
             tab.setSelected(a == selected, animated);
@@ -1582,6 +1591,79 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         public void onChatsListScrolled(int dy, boolean atStart, boolean atEnd, int range) {
             if (liquidTabs != null) {
                 liquidTabs.onListScrolled(dy, atStart, atEnd, range);
+            }
+        }
+    }
+
+    private int glassgramSelectedTab = -1;
+    private final java.util.Set<androidx.recyclerview.widget.RecyclerView> glassgramWatchedLists =
+        Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * The compact bar follows the vertical lists of every tab, not only the chats list (which
+     * reports itself, as its archive row hides above its start).
+     */
+    private final androidx.recyclerview.widget.RecyclerView.OnScrollListener glassgramTabListScroll = new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrollStateChanged(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int newState) {
+            if (glassgramReportsScroll(recyclerView)) {
+                liquidTabs.onListScrollStateChanged(newState);
+            }
+        }
+
+        @Override
+        public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+            if (dy != 0 && glassgramReportsScroll(recyclerView)) {
+                final int range = recyclerView.computeVerticalScrollRange() - recyclerView.computeVerticalScrollExtent();
+                liquidTabs.onListScrolled(dy, !recyclerView.canScrollVertically(-1), !recyclerView.canScrollVertically(1), Math.max(0, range));
+            }
+        }
+    };
+
+    private boolean glassgramReportsScroll(androidx.recyclerview.widget.RecyclerView list) {
+        if (liquidTabs == null || !list.isShown() || list.getLayoutManager() == null || !list.getLayoutManager().canScrollVertically()) {
+            return false;
+        }
+        final BaseFragment shown = getCurrentVisibleFragment();
+        if (shown == null || shown instanceof DialogsActivity || shown.getFragmentView() == null) {
+            return false;
+        }
+        for (android.view.ViewParent parent = list.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent == shown.getFragmentView()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Watches the lists of the tab shown; again a moment later, for a page made on showing. */
+    private void glassgramWatchTabLists() {
+        if (liquidTabs == null || contentView == null) {
+            return;
+        }
+        glassgramWatchListsNow();
+        contentView.postDelayed(this::glassgramWatchListsNow, 400);
+    }
+
+    private void glassgramWatchListsNow() {
+        final BaseFragment shown = getCurrentVisibleFragment();
+        if (shown == null || shown instanceof DialogsActivity || shown.getFragmentView() == null) {
+            return;
+        }
+        glassgramWatchLists(shown.getFragmentView());
+    }
+
+    private void glassgramWatchLists(View view) {
+        if (view instanceof androidx.recyclerview.widget.RecyclerView) {
+            final androidx.recyclerview.widget.RecyclerView list = (androidx.recyclerview.widget.RecyclerView) view;
+            if (glassgramWatchedLists.add(list)) {
+                list.addOnScrollListener(glassgramTabListScroll);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            final ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                glassgramWatchLists(group.getChildAt(i));
             }
         }
     }

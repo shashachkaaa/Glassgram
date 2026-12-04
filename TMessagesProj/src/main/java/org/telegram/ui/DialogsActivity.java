@@ -1724,8 +1724,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int range = recyclerView.computeVerticalScrollRange() - recyclerView.computeVerticalScrollExtent();
             // a hidden archive sits above the list's start, scrolled away
             boolean atStart = !recyclerView.canScrollVertically(-1);
-            if (!atStart && hasHiddenArchive()) {
-                final RecyclerView.ViewHolder top = recyclerView.findViewHolderForAdapterPosition(1);
+            if (!atStart) {
+                final RecyclerView.ViewHolder top = recyclerView.findViewHolderForAdapterPosition(hasHiddenArchive() ? 1 : 0);
                 atStart = top != null && top.itemView.getTop() >= recyclerView.getPaddingTop() - dp(1);
             }
             mainTabsActivityController.onChatsListScrolled(dy, atStart,
