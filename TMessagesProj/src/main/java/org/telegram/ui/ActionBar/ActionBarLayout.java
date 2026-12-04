@@ -1233,37 +1233,46 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             y -= ((View) parent).getScrollY();
             child = (View) parent;
         }
-        final android.graphics.RenderNode foreground = new android.graphics.RenderNode("GlasmioHeaderArtwork");
-        foreground.setPosition(0, 0, bar.getWidth(), bar.getHeight());
-        final android.graphics.RecordingCanvas rc = foreground.beginRecording();
-        try { bar.drawGlasmioHeaderArtwork(rc); } finally { foreground.endRecording(); }
+        // A hardware display list can reference the live children's RenderNodes, which
+        // change or get discarded when the outgoing page is hidden/detached. Capture
+        // only the small transparent header into independent pixels once per endpoint.
+        final android.graphics.Bitmap foreground = android.graphics.Bitmap.createBitmap(
+                bar.getWidth(), bar.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        foreground.setDensity(android.graphics.Bitmap.DENSITY_NONE);
+        try {
+            bar.drawGlasmioHeaderArtwork(new Canvas(foreground));
+        } catch (RuntimeException e) {
+            org.telegram.messenger.FileLog.e(e);
+            foreground.recycle();
+            return null;
+        }
         final android.graphics.RectF[] rects = new android.graphics.RectF[8];
         final int[] tints = new int[rects.length];
         for (int i = 0; i < rects.length; i++) rects[i] = new android.graphics.RectF();
         final int count = Math.min(rects.length, bar.getGlassgramPieces(rects, tints));
-        if (count == 0) return null;
+        if (count == 0) {
+            foreground.recycle();
+            return null;
+        }
         final java.util.ArrayList<org.telegram.liquidglass.GlasmioHeaderTransitionView.Piece> pieces = new java.util.ArrayList<>();
         for (int i = 0; i < count; i++) {
             final android.graphics.RectF rect = rects[i];
             if (rect.isEmpty()) continue;
             final int w = Math.max(1, Math.round(rect.width())), h = Math.max(1, Math.round(rect.height()));
-            final android.graphics.RenderNode artwork = new android.graphics.RenderNode("GlasmioActionArtwork");
-            artwork.setPosition(0, 0, w, h);
-            final android.graphics.RecordingCanvas ac = artwork.beginRecording();
-            try {
-                ac.translate(-rect.left, -rect.top);
-                ac.drawRenderNode(foreground);
-            } finally { artwork.endRecording(); }
+            final android.graphics.Bitmap artwork = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            artwork.setDensity(android.graphics.Bitmap.DENSITY_NONE);
+            final Canvas ac = new Canvas(artwork);
+            ac.drawBitmap(foreground, -rect.left, -rect.top, null);
             pieces.add(new org.telegram.liquidglass.GlasmioHeaderTransitionView.Piece(artwork,
                     Math.round(x + rect.left), Math.round(y + rect.top), w, h));
         }
-        final android.graphics.RenderNode plain = new android.graphics.RenderNode("GlasmioPlainHeaderArtwork");
-        plain.setPosition(0, 0, bar.getWidth(), bar.getHeight());
-        final android.graphics.RecordingCanvas pc = plain.beginRecording();
-        try {
-            for (int i = 0; i < count; i++) pc.clipOutRect(rects[i]);
-            pc.drawRenderNode(foreground);
-        } finally { plain.endRecording(); }
+        final android.graphics.Bitmap plain = android.graphics.Bitmap.createBitmap(
+                bar.getWidth(), bar.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        plain.setDensity(android.graphics.Bitmap.DENSITY_NONE);
+        final Canvas pc = new Canvas(plain);
+        for (int i = 0; i < count; i++) pc.clipOutRect(rects[i]);
+        pc.drawBitmap(foreground, 0f, 0f, null);
+        foreground.recycle();
         return new org.telegram.liquidglass.GlasmioHeaderTransitionView.Endpoint(
                 pieces.toArray(new org.telegram.liquidglass.GlasmioHeaderTransitionView.Piece[0]), plain, Math.round(x), Math.round(y));
     }
