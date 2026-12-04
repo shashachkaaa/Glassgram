@@ -187,6 +187,15 @@ object GlasmioChoiceMenu {
         fun hideAnchor(hidden: Boolean) {
             if (visibility != null) visibility.setHidden(hidden)
             else anchor.alpha = if (hidden) 0f else previousAlpha
+            anchor.invalidate()
+        }
+        // The real View must return in the source-window frame that Glasmio
+        // synchronizes with the popup disappearing, not in the later onClosed.
+        val handoff: (Boolean) -> Unit = { hidden ->
+            hideAnchor(hidden)
+            host.alpha = if (hidden) 1f else 0f
+            host.invalidate()
+            root.invalidate()
         }
         var finished = false
         var pendingAction: Runnable? = null
@@ -195,7 +204,7 @@ object GlasmioChoiceMenu {
             finished = true
             session.disposal = null
             session.finish = null
-            hideAnchor(false)
+            handoff(false)
             root.post {
                 root.removeView(host)
                 if (notify && !activity.isFinishing && !activity.isDestroyed) {
@@ -217,10 +226,9 @@ object GlasmioChoiceMenu {
         host.setContent {
             DisposableEffect(Unit) {
                 session.mounted = true
-                hideAnchor(true)
                 onDispose {
                     session.mounted = false
-                    hideAnchor(false)
+                    handoff(false)
                 }
             }
             GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
@@ -246,6 +254,7 @@ object GlasmioChoiceMenu {
                         useAccentIcons = false, hostVisible = session.expanded,
                         forceBelowAnchor = forceCascade,
                         onNearEnd = onNearEnd?.let { callback -> { callback.run() } },
+                        onHostAnchorHidden = handoff,
                         onDismiss = { dispose(true) },
                     )
                 } else {
@@ -256,6 +265,7 @@ object GlasmioChoiceMenu {
                         itemCount = currentEntries.size,
                         modifier = Modifier.fillMaxSize(), backdrop = backdrop,
                         morphFromAnchor = true, alignToAnchorStart = false, anchorEnabled = false,
+                        onHostAnchorHidden = handoff,
                         menuWidth = 240.dp,
                         heightOverride = minOf(maxHeight, (currentEntries.size * 44 + 20 +
                             currentEntries.count { it.separatorBefore } * 12).dp),
