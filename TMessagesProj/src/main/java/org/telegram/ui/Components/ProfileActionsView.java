@@ -347,7 +347,7 @@ public class ProfileActionsView extends View {
         }
         for (int i = 0; i < c && !glassDrawn; i++) {
             Action action = actions.get(i);
-            if (action.isDeleted || moreMenuHidden && action.key == KEY_MORE) {
+            if (action.isDeleted || action.key == menuHiddenKey) {
                 continue;
             }
             getCircle(AndroidUtilities.rectTmp, action);
@@ -427,7 +427,7 @@ public class ProfileActionsView extends View {
         final float white = whiteContent();
         for (int i = 0, c = actions.size(); i < c; i++) {
             final Action action = actions.get(i);
-            if (action.isDeleted || moreMenuHidden && action.key == KEY_MORE) {
+            if (action.isDeleted || action.key == menuHiddenKey) {
                 continue;
             }
             getCircle(glassRect, action);
@@ -520,7 +520,7 @@ public class ProfileActionsView extends View {
         action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
         canvas.restore();
 
-        if (moreMenuHidden && action.key == KEY_MORE) {
+        if (action.key == menuHiddenKey) {
             canvas.restore();
             return;
         }
@@ -1027,19 +1027,31 @@ public class ProfileActionsView extends View {
         return null;
     }
 
-    private boolean moreMenuHidden;
+    // The button whose circle a Glasmio menu has taken over, -1 for none
+    private int menuHiddenKey = -1;
 
     /** Only the More circle is transferred to Glasmio; its caption and siblings stay live. */
     public void setMoreMenuHidden(boolean hidden) {
-        if (moreMenuHidden == hidden) return;
-        moreMenuHidden = hidden;
-        invalidate();
+        setActionMenuHidden(KEY_MORE, hidden);
+    }
+
+    /** Only the circle of {@code key} is transferred to Glasmio; its caption and siblings stay live. */
+    public void setActionMenuHidden(int key, boolean hidden) {
+        final int was = menuHiddenKey;
+        if (hidden) menuHiddenKey = key;
+        else if (menuHiddenKey == key) menuHiddenKey = -1;
+        if (was != menuHiddenKey) invalidate();
     }
 
     public boolean getMoreButtonBounds(RectF out) {
-        final Action more = find(KEY_MORE);
-        if (more == null || more.rect.isEmpty()) return false;
-        getCircle(out, more);
+        return getActionButtonBounds(KEY_MORE, out);
+    }
+
+    /** The circle of the button {@code key}, in this view; false when it isn't shown. */
+    public boolean getActionButtonBounds(int key, RectF out) {
+        final Action action = find(key);
+        if (action == null || action.isDeleted || action.rect.isEmpty()) return false;
+        getCircle(out, action);
         return !out.isEmpty();
     }
 

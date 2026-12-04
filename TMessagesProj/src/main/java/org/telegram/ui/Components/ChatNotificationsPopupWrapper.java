@@ -48,6 +48,7 @@ public class ChatNotificationsPopupWrapper {
     private int muteForLastSelected1Time;
     private final View gap;
     private final TextView topicsExceptionsTextView;
+    private final Theme.ResourcesProvider resourcesProvider;
 
     public final static int TYPE_PREVIEW_MENU = 1;
 
@@ -57,6 +58,7 @@ public class ChatNotificationsPopupWrapper {
         this.currentAccount = currentAccount;
         this.callback = callback;
         this.isProfile = isProfile;
+        this.resourcesProvider = resourcesProvider;
         windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, createBackground ? R.drawable.popup_fixed_alert : 0, resourcesProvider) {
             Path path = new Path();
 
@@ -265,6 +267,64 @@ public class ChatNotificationsPopupWrapper {
             stringBuilder.append(minutes).append(LocaleController.getString(R.string.SecretChatTimerMinutes));
         }
         return LocaleController.formatString("MuteForButton", R.string.MuteForButton, stringBuilder.toString());
+    }
+
+    /**
+     * glassGram: the menu as Glasmio's native one, growing out of the button {@code key} of the profile's
+     * actions as the More menu next to it does; false where it can't (then {@link #showAsOptions}).
+     */
+    public boolean showNative(BaseFragment parentFragment, ProfileActionsView actions, int key) {
+        if (!org.telegram.messenger.GlassgramConfig.iosTransitions || !org.telegram.messenger.GlassgramConfig.glassPanels
+                || parentFragment == null || actions == null) {
+            return false;
+        }
+        final android.app.Activity activity = AndroidUtilities.findActivity(actions.getContext());
+        final android.graphics.RectF circle = new android.graphics.RectF();
+        if (activity == null || !actions.getActionButtonBounds(key, circle)) {
+            return false;
+        }
+        final java.util.ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new java.util.ArrayList<>();
+        boolean separator = false;
+        for (int i = 0; i < windowLayout.getItemsCount(); i++) {
+            final View child = windowLayout.getItemAt(i);
+            if (child.getVisibility() != View.VISIBLE || child == backItem) continue;
+            if (child == gap) {
+                separator = !entries.isEmpty();
+                continue;
+            }
+            if (child == topicsExceptionsTextView) {
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(
+                        topicsExceptionsTextView.getText().toString(), null, true, false, null, null, separator, null,
+                        topicsExceptionsTextView::performClick));
+                separator = false;
+                continue;
+            }
+            if (!(child instanceof ActionBarMenuSubItem)) return false;
+            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
+            android.graphics.drawable.Drawable icon = row.getImageView() == null ? null : row.getImageView().getDrawable();
+            if (icon != null && icon.getConstantState() != null) {
+                final android.graphics.drawable.Drawable original = icon;
+                icon = original.getConstantState().newDrawable().mutate();
+                icon.setColorFilter(row.getImageView().getColorFilter());
+            }
+            final int color = row.getTextView().getCurrentTextColor();
+            final boolean destructive = color == Theme.getColor(Theme.key_text_RedRegular, resourcesProvider)
+                    || color == Theme.getColor(Theme.key_text_RedBold, resourcesProvider);
+            entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(row.getTextView().getText().toString(),
+                    icon, row.isEnabled(), destructive, null, null, separator, null, row::performClick));
+            separator = false;
+        }
+        if (entries.isEmpty()) return false;
+        final android.graphics.Rect crop = new android.graphics.Rect();
+        circle.roundOut(crop);
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Session session = org.telegram.liquidglass.GlasmioChoiceMenu.openCropped(
+                activity, actions, crop, entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]),
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, resourcesProvider), null,
+                LocaleController.getString(R.string.GlasmioMenuOptions),
+                LocaleController.getString(R.string.GlasmioMenuExpanded),
+                LocaleController.getString(R.string.GlasmioMenuCollapsed),
+                hidden -> actions.setActionMenuHidden(key, hidden));
+        return session != null;
     }
 
     public void showAsOptions(BaseFragment parentFragment, View anchorView, float touchedX, float touchedY, boolean fromProfileActions) {

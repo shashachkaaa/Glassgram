@@ -6925,6 +6925,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             x += v.getX() + v.getPaddingLeft();
             y += v.getY() + v.getPaddingTop();
         }
+        // glassGram: from the actions' button, Glasmio's native menu growing out of it (as More next to it)
+        if (fromActions && chatNotificationsPopupWrapper.showNative(ProfileActivity.this, actionsView, ProfileActionsView.KEY_NOTIFICATION)) {
+            return;
+        }
         if (fromActions) {
             y += actionsView.getHeight() - dp(12);
         }
