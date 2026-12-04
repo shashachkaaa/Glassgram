@@ -193,9 +193,20 @@ object GlasmioChoiceMenu {
     fun openTreeOnGlass(activity: Activity, anchor: View, entries: Array<Entry>,
                  dark: Boolean, accent: Int, onClosed: Runnable?,
                  title: String, expandedDescription: String, collapsedDescription: String,
-                 visibility: AnchorVisibility?, glass: android.graphics.RectF): Session? =
-        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
-            collapsedDescription, null, false, visibility, null, glass = glass)
+                 visibility: AnchorVisibility?, glass: android.graphics.RectF): Session? {
+        // The glass is wider than the button's View (a 46dp circle around a narrower item):
+        // the picture and the morph's source are the whole glass, not cut to the View's sides
+        val bounds = AndroidRect(0, 0, anchor.width, anchor.height)
+        val outer = AndroidRect()
+        glass.roundOut(outer)
+        bounds.union(outer)
+        // ...within the window, which a glass at the screen's edge may pass
+        val at = IntArray(2).also { anchor.getLocationInWindow(it) }
+        val root = anchor.rootView
+        bounds.intersect(-at[0], -at[1], root.width - at[0], root.height - at[1])
+        return openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, bounds, false, visibility, null, glass = glass)
+    }
 
     /** Dialogs and full-screen sheets have a separate Android window. Host the
      * anchor and its backdrop in that window instead of behind it in the activity. */
