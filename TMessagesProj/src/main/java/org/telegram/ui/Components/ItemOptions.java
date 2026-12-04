@@ -2047,6 +2047,13 @@ public class ItemOptions {
     private org.telegram.ui.ActionBar.MenuOverlayHost menuOverlayHost;
     private boolean menuOverlayShown;
     private org.telegram.liquidglass.GlasmioChoiceMenu.Session nativeMenu;
+    private Boolean nativeAnchorWindowDark;
+
+    /** For a menu anchored to a button in a separate Dialog/BottomSheet window. */
+    public ItemOptions setNativeMenuInAnchorWindow(boolean dark) {
+        nativeAnchorWindowDark = dark;
+        return this;
+    }
 
     /**
      * Shows the options in the screen's menu overlay instead of a popup window: the menu grows out of the host
@@ -2085,22 +2092,31 @@ public class ItemOptions {
                 || scrimViewPadding != 0 || scrimViewRoundRadius != 0 || maxHeight > 0
                 || scrimView.getHeight() > dp(100) || scrimView.getWidth() > dp(240)) return false;
         final android.app.Activity activity = AndroidUtilities.findActivity(context);
-        if (activity == null) return false;
+        if (activity == null || (nativeAnchorWindowDark != null
+                && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)) return false;
         ThemeBind.updateTree(lastLayout, false);
         final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries =
                 org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay.nativeEntries(lastLayout, resourcesProvider, false);
         if (entries == null) return false;
-        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, scrimView, entries,
-                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, resourcesProvider),
-                () -> {
-                    nativeMenu = null;
-                    if (dismissListener != null) {
-                        final Runnable listener = dismissListener;
-                        dismissListener = null;
-                        listener.run();
-                    }
-                }, getString(R.string.GlasmioMenuOptions),
-                getString(R.string.GlasmioMenuExpanded), getString(R.string.GlasmioMenuCollapsed));
+        final Runnable closed = () -> {
+            nativeMenu = null;
+            if (dismissListener != null) {
+                final Runnable listener = dismissListener;
+                dismissListener = null;
+                listener.run();
+            }
+        };
+        final int accent = Theme.getColor(Theme.key_dialogButton, resourcesProvider);
+        final String title = getString(R.string.GlasmioMenuOptions);
+        final String expanded = getString(R.string.GlasmioMenuExpanded);
+        final String collapsed = getString(R.string.GlasmioMenuCollapsed);
+        if (nativeAnchorWindowDark != null) {
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeInAnchorWindow(
+                    activity, scrimView, entries, nativeAnchorWindowDark, accent, closed, title, expanded, collapsed);
+        } else {
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(
+                    activity, scrimView, entries, Theme.isCurrentThemeDark(), accent, closed, title, expanded, collapsed);
+        }
         return nativeMenu != null;
     }
 

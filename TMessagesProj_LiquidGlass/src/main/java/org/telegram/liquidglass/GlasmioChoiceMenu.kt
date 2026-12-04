@@ -127,6 +127,15 @@ object GlasmioChoiceMenu {
         openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
             collapsedDescription, null, false, null, null)
 
+    /** Dialogs and full-screen sheets have a separate Android window. Host the
+     * anchor and its backdrop in that window instead of behind it in the activity. */
+    @JvmStatic
+    fun openTreeInAnchorWindow(activity: Activity, anchor: View, entries: Array<Entry>,
+                 dark: Boolean, accent: Int, onClosed: Runnable?,
+                 title: String, expandedDescription: String, collapsedDescription: String): Session? =
+        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, null, false, null, null, useAnchorWindow = true)
+
     fun interface AnchorVisibility { fun setHidden(hidden: Boolean) }
 
     @JvmStatic
@@ -165,8 +174,8 @@ object GlasmioChoiceMenu {
                  dark: Boolean, accent: Int, onClosed: Runnable?,
                  title: String, expandedDescription: String, collapsedDescription: String,
                  localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?, onNearEnd: Runnable?,
-                 artwork: AnchorArtwork? = null): Session? {
-        val root = activity.window.decorView as? FrameLayout ?: return null
+                 artwork: AnchorArtwork? = null, useAnchorWindow: Boolean = false): Session? {
+        val root = (if (useAnchorWindow) anchor.rootView else activity.window.decorView) as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
             anchor.width <= 0 || anchor.height <= 0 || entries.isEmpty() || root.width <= 0 || root.height <= 0) return null
         if (anchor.rootView !== root.rootView) return null
@@ -240,7 +249,7 @@ object GlasmioChoiceMenu {
             handoff(false)
             root.post {
                 root.removeView(host)
-                if (notify && !activity.isFinishing && !activity.isDestroyed) {
+                if (notify && root.isAttachedToWindow && !activity.isFinishing && !activity.isDestroyed) {
                     onClosed?.run()
                     pendingAction?.run()
                 }
