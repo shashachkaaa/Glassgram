@@ -89,10 +89,21 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     text = cascade.read_text(encoding="utf-8")
     text = replace_once(text,
         "    separatorHeight: Dp = 12.dp,\n) {\n    var open",
-        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n) {\n    var open")
+        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n    onNearEnd: (() -> Unit)? = null,\n) {\n    var open")
     text = replace_once(text,
         "    GlasmioMenu(\n        expanded = open,",
         "    LaunchedEffect(hostVisible) { if (!hostVisible) close() }\n\n    GlasmioMenu(\n        expanded = open,")
+    # Let the Android profile music provider fetch more tracks as the native list scrolls.
+    text = replace_once(text,
+        "    val menuScroll = rememberScrollState()\n",
+        """    val menuScroll = rememberScrollState()
+    val nearEndCallback = androidx.compose.runtime.rememberUpdatedState(onNearEnd)
+    LaunchedEffect(menuScroll, items.size) {
+        snapshotFlow {
+            menuScroll.maxValue != Int.MAX_VALUE && menuScroll.maxValue - menuScroll.value <= 96.dp.roundToPx()
+        }.collect { nearEnd -> if (nearEnd) nearEndCallback.value?.invoke() }
+    }
+""".replace("96.dp.roundToPx()", "with(density) { 96.dp.roundToPx() }"))
     # Native custom Android icons are 24dp. Keep the standard 20dp SF glyphs,
     # but give both the same gutter so non-square drawables preserve their aspect.
     menus = stage / "java/io/github/neoruaa/glasmio/ui/IosMenus.kt"
