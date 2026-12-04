@@ -8,4 +8,7 @@
     <string name="GlasmioRegular">Обычное</string>
     <string name="GlasmioTinted">Тонированное</string>
     <string name="GlasmioMessageActions">Действия с сообщением</string>
+    <string name="GlasmioMenuOptions">Действия</string>
+    <string name="GlasmioMenuExpanded">Развёрнуто</string>
+    <string name="GlasmioMenuCollapsed">Свёрнуто</string>
 </resources>
