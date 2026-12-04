@@ -123,6 +123,7 @@ object GlasmioChoiceMenu {
             collapsedDescription, null, false, null, null)
 
     fun interface AnchorVisibility { fun setHidden(hidden: Boolean) }
+    fun interface AnchorArtwork { fun draw(canvas: android.graphics.Canvas, width: Int, height: Int) }
 
     @JvmStatic
     fun openCropped(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
@@ -131,6 +132,13 @@ object GlasmioChoiceMenu {
                     visibility: AnchorVisibility): Session? =
         openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
             collapsedDescription, bounds, false, visibility, null)
+
+    internal fun openTab(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
+                         dark: Boolean, accent: Int, onClosed: Runnable?, title: String,
+                         expandedDescription: String, collapsedDescription: String,
+                         visibility: AnchorVisibility, artwork: AnchorArtwork): Session? =
+        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, bounds, false, visibility, null, artwork)
 
     @JvmStatic
     fun openProfile(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
@@ -143,7 +151,8 @@ object GlasmioChoiceMenu {
     private fun openInternal(activity: Activity, anchor: View, entries: Array<Entry>,
                  dark: Boolean, accent: Int, onClosed: Runnable?,
                  title: String, expandedDescription: String, collapsedDescription: String,
-                 localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?, onNearEnd: Runnable?): Session? {
+                 localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?, onNearEnd: Runnable?,
+                 artwork: AnchorArtwork? = null): Session? {
         val root = activity.window.decorView as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
             anchor.width <= 0 || anchor.height <= 0 || entries.isEmpty() || root.width <= 0 || root.height <= 0) return null
@@ -168,8 +177,11 @@ object GlasmioChoiceMenu {
             val bg = source.beginRecording()
             try { root.draw(bg) } finally { source.endRecording() }
             val fg = android.graphics.Canvas(picture)
-            fg.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
-            anchor.draw(fg)
+            if (artwork != null) artwork.draw(fg, w, h)
+            else {
+                fg.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+                anchor.draw(fg)
+            }
         } catch (_: RuntimeException) { return null }
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
