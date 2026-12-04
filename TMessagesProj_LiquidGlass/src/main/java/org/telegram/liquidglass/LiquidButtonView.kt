@@ -74,6 +74,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     private var surfaceColorState by mutableIntStateOf(0)
     private var cornerRadiusState by mutableFloatStateOf(Float.POSITIVE_INFINITY)
     private var backdropTick by mutableIntStateOf(0)
+    private val sourceChanges = BackdropSourceChanges()
 
     private var buttonWidth = 0
     private var buttonHeight = 0
@@ -85,7 +86,9 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     fun setSource(source: Source?) {
+        if (sourceState === source) return
         sourceState = source
+        sourceChanges.notifyChanged()
     }
 
     fun setInvalidateListener(listener: InvalidateListener?) {
@@ -166,7 +169,12 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
             layout(0, 0, width + 2 * overflow, height + 2 * overflow)
         }
         // A live backdrop follows its owner. A plain filled button has no pixels to refresh.
-        if (sourceState != null) backdropTick++
+        if (sourceState != null) {
+            Snapshot.withoutReadObservation { backdropTick++ }
+            // Android's owner has a fresh capture or geometry; invalidate Glasmio's
+            // retained optical layers as well as Compose's draw-state observation.
+            sourceChanges.notifyChanged()
+        }
         Snapshot.sendApplyNotifications()
         canvas.save()
         canvas.translate(left - overflow, top - overflow)
@@ -203,6 +211,8 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     private val backdrop = object : Backdrop {
         override val isCoordinatesDependent: Boolean = true
+        override fun observeSourceChanges(observer: () -> Unit): () -> Unit =
+            sourceChanges.observe(observer)
 
         override fun DrawScope.drawBackdrop(
             density: Density,
