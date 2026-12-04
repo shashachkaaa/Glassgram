@@ -31614,6 +31614,60 @@ public class ChatActivity extends BaseFragment implements
      * Glassgram: the message menu as on iOS: taller items with larger text, thin lines between
      * the groups instead of shaded gaps, the press highlight rounded like the card's corners.
      */
+    /** Glasmio owns ordinary message action rows; keep rich Telegram submenu pages unchanged. */
+    private boolean glassgramNativeMessageActions(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout) {
+        if (!org.telegram.messenger.GlassgramConfig.glassPanels || getParentActivity() == null
+                || (popupLayout.getSwipeBack() != null && popupLayout.getSwipeBack().getChildCount() > 1)) {
+            return false;
+        }
+        final ArrayList<ActionBarMenuSubItem> rows = new ArrayList<>();
+        for (int i = 0; i < popupLayout.getItemsCount(); i++) {
+            final View child = popupLayout.getItemAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (!(child instanceof ActionBarMenuSubItem) || !child.hasOnClickListeners()) return false;
+            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
+            if (row.getCheckView() != null
+                    || (row.getSubtextView() != null && row.getSubtextView().getVisibility() == View.VISIBLE)
+                    || (row.getRightIcon() != null && row.getRightIcon().getVisibility() == View.VISIBLE)) {
+                return false;
+            }
+            rows.add(row);
+        }
+        if (rows.isEmpty()) return false;
+        final String[] labels = new String[rows.size()];
+        final Drawable[] icons = new Drawable[rows.size()];
+        final boolean[] enabled = new boolean[rows.size()];
+        final boolean[] destructive = new boolean[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            final ActionBarMenuSubItem row = rows.get(i);
+            labels[i] = row.getTextView().getText().toString();
+            enabled[i] = row.isEnabled();
+            destructive[i] = row.getTextView().getCurrentTextColor() == getThemedColor(Theme.key_text_RedRegular)
+                    || row.getTextView().getCurrentTextColor() == getThemedColor(Theme.key_text_RedBold);
+            final Drawable icon = row.getImageView() == null ? null : row.getImageView().getDrawable();
+            if (icon != null) {
+                icons[i] = icon.getConstantState() == null ? icon : icon.getConstantState().newDrawable().mutate();
+                if (icons[i] != icon) icons[i].setColorFilter(row.getImageView().getColorFilter());
+            }
+        }
+        final View nativeRows = org.telegram.liquidglass.GlasmioContextRows.create(
+                getParentActivity(), labels, icons, enabled, destructive, Theme.isCurrentThemeDark(),
+                getThemedColor(Theme.key_dialogButton), which -> {
+                    if (scrimPopupWindow != null && selectedObject != null && which >= 0 && which < rows.size()) {
+                        rows.get(which).performClick();
+                    }
+                });
+        if (nativeRows == null) return false;
+        popupLayout.removeInnerViews();
+        // Keep the transparent drawable for Telegram's reaction transition bounds, but
+        // never draw the previous glass surface underneath the native Glasmio menu.
+        popupLayout.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popupLayout.setAnimationEnabled(false);
+        popupLayout.addView(nativeRows, new LinearLayout.LayoutParams(
+                nativeRows.getMinimumWidth(), nativeRows.getMinimumHeight()));
+        return true;
+    }
+
     private void glassgramIosMenu(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout) {
         int first = -1, last = -1;
         for (int i = 0; i < popupLayout.getItemsCount(); i++) {
@@ -34339,7 +34393,9 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            glassgramIosMenu(popupLayout);
+            if (optionsView != null || waitForLangDetection.get() || !glassgramNativeMessageActions(popupLayout)) {
+                glassgramIosMenu(popupLayout);
+            }
             ReactionsContainerLayout finalReactionsLayout1 = reactionsLayout;
             if (reactionsLayout != null) {
                 reactionsLayout.setParentLayout(scrimPopupContainerLayout);
