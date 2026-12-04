@@ -52,8 +52,10 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     private var hostWidth = 0
     private var hostHeight = 0
     private var page: RenderNode? = null
+    private var backdropTick by mutableIntStateOf(0)
     private val backdrop = SourceBackdrop().apply {
         source = SourceBackdrop.Source { canvas ->
+            backdropTick
             if (canvas.isHardwareAccelerated) page?.let { canvas.drawRenderNode(it) }
         }
     }
@@ -106,6 +108,7 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     fun drawInto(canvas: AndroidCanvas, backdropNode: RenderNode) {
         if (!ready || !canvas.isHardwareAccelerated) return
         page = backdropNode
+        backdropTick++
         Snapshot.sendApplyNotifications()
         draw(canvas)
     }
@@ -135,7 +138,7 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
         val actions = pieces.mapIndexed { i, piece ->
             val actionKey = if (region == 2) pieces.lastIndex - i else i
             GlasmioHeaderAction(key = actionKey, visualKey = endpoint + ":" + i,
-                contentDescription = "", enabled = false, onClick = {}) {
+                contentDescription = "", enabled = true, onClick = {}) {
                 val innerWidth = with(density) { (piece.width.toDp() - 20.dp).coerceAtLeast(1.dp) }
                 Canvas(Modifier.width(innerWidth).height(44.dp)) {
                     drawIntoCanvas {
@@ -158,7 +161,6 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
         val f = frame ?: return
         key(f.id) {
             val p = progress
-            val density = LocalDensity.current
             val from = remember(f) { (0..2).map { side -> f.from.pieces.filter { region(it, f.width) == side } } }
             val to = remember(f) { (0..2).map { side -> f.to.pieces.filter { region(it, f.width) == side } } }
             val active = remember(f) { (0..2).filter { from[it].isNotEmpty() || to[it].isNotEmpty() }.toSet() }
