@@ -1662,7 +1662,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final RectF tabsCapturePosition = new RectF();
     private final Runnable onFragmentGlassCaptured = this::blur3_onFragmentGlassCaptured;
     private boolean fragmentGlassRefreshPosted;
-    private final Runnable refreshFragmentGlass = () -> {
+    private final Runnable refreshFragmentGlass = this::refreshFragmentGlassNow;
+
+    private void refreshFragmentGlassNow() {
         fragmentGlassRefreshPosted = false;
         if (contentView == null || !contentView.isAttachedToWindow()
                 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || iBlur3SourceTabGlass == null) return;
@@ -1673,7 +1675,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (liquidTabs != null) {
             liquidTabs.invalidateBackdrop();
         }
-    };
+    }
 
     private void blur3_onFragmentGlassCaptured() {
         // Several pages can capture during one traversal. Refresh their parent
