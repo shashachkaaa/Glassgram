@@ -99,13 +99,13 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     text = cascade.read_text(encoding="utf-8")
     text = replace_once(text,
         "    separatorHeight: Dp = 12.dp,\n) {\n    var open",
-        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n    onNearEnd: (() -> Unit)? = null,\n    onHostAnchorHidden: ((Boolean) -> Unit)? = null,\n) {\n    var open")
+        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n    onNearEnd: (() -> Unit)? = null,\n    onHostAnchorHidden: ((Boolean) -> Unit)? = null,\n    hostAnchorImage: androidx.compose.ui.graphics.ImageBitmap? = null,\n) {\n    var open")
     text = replace_once(text,
         "    GlasmioMenu(\n        expanded = open,",
         "    LaunchedEffect(hostVisible) { if (!hostVisible) close() }\n\n    GlasmioMenu(\n        expanded = open,")
     text = replace_once(text,
         "        menuAnchorState = menuAnchorState,\n",
-        "        menuAnchorState = menuAnchorState,\n        onHostAnchorHidden = onHostAnchorHidden,\n")
+        "        menuAnchorState = menuAnchorState,\n        onHostAnchorHidden = onHostAnchorHidden,\n        hostAnchorImage = hostAnchorImage,\n")
     # Let the Android profile music provider fetch more tracks as the native list scrolls.
     text = replace_once(text,
         "    val menuScroll = rememberScrollState()\n",
@@ -128,7 +128,7 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     # visibility in the same window handoff transaction as Glasmio's source lease.
     menu_text = replace_once(menu_text,
         "    anchorEnabled: Boolean = true,\n",
-        "    anchorEnabled: Boolean = true,\n    onHostAnchorHidden: ((Boolean) -> Unit)? = null,\n")
+        "    anchorEnabled: Boolean = true,\n    onHostAnchorHidden: ((Boolean) -> Unit)? = null,\n    hostAnchorImage: androidx.compose.ui.graphics.ImageBitmap? = null,\n")
     menu_text = replace_once(menu_text,
         "showMenuAnchorPreview(hostView, view, sourceAnchor)",
         "showMenuAnchorPreview(hostView, view, sourceAnchor, onHostAnchorHidden)")
@@ -156,6 +156,24 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     menu_text = replace_once(menu_text,
         "    popupView.alpha = 0f\n}\n\nprivate suspend fun awaitMenuWindowFrame",
         "    onHostAnchorHidden?.invoke(false)\n    popupView.alpha = 0f\n}\n\nprivate suspend fun awaitMenuWindowFrame")
+    # The spring moves and blurs its source lobe. On dismissal the Android
+    # button should resolve at its actual position while the glass returns to it.
+    menu_text = replace_once(menu_text,
+        "            StableMenuPopup(\n",
+        "            val closingAnchor = hostAnchorImage?.takeIf { usesMorph && !expanded && sourceAnchor.isLiveSourceHidden }\n"
+        "            StableMenuPopup(\n")
+    menu_text = replace_once(menu_text,
+        "morphSourcePortal = sourceAnchor.portal,",
+        "morphSourcePortal = if (closingAnchor == null) sourceAnchor.portal else null,")
+    menu_text = replace_once(menu_text,
+        "                            overlayContent { menuAlpha.value.coerceIn(0f, 1f) }",
+        """                            if (closingAnchor != null) {
+                                val bounds = sourceAnchor.liveBounds?.translate(windowScreenOffset) ?: morphSourceBounds[0]
+                                if (bounds != null) {
+                                    ClosingHostMenuAnchor(closingAnchor, bounds) { liquidMotion.frame.sourceOpacity }
+                                }
+                            }
+                            overlayContent { menuAlpha.value.coerceIn(0f, 1f) }""")
     menus.write_text(menu_text, encoding="utf-8")
     cascade.write_text(text, encoding="utf-8")
     # Reuse the demo's actual navigation HeaderGroup and HeaderSide, not an

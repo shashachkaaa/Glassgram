@@ -3,7 +3,6 @@ package org.telegram.liquidglass
 import android.app.Activity
 import android.graphics.RenderNode
 import android.graphics.Bitmap
-import android.graphics.Paint
 import kotlin.math.roundToInt
 import android.graphics.Rect as AndroidRect
 import android.graphics.drawable.Drawable
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -194,7 +194,6 @@ object GlasmioChoiceMenu {
         // Android anchor, including when its child display lists are invalidated.
         val picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         picture.density = Bitmap.DENSITY_NONE
-        val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         try {
             val bg = source.beginRecording()
             try { root.draw(bg) } finally { source.endRecording() }
@@ -205,6 +204,7 @@ object GlasmioChoiceMenu {
                 anchor.draw(fg)
             }
         } catch (_: RuntimeException) { return null }
+        val anchorImage = picture.asImageBitmap()
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
             override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
@@ -279,7 +279,7 @@ object GlasmioChoiceMenu {
                 if (cascade) {
                     val anchorState = rememberGlasmioMenuAnchorState()
                     Canvas(Modifier.fillMaxSize().glasmioMenuAnchor(anchorState)) {
-                        drawIntoCanvas { it.nativeCanvas.drawBitmap(picture, 0f, 0f, picturePaint) }
+                        drawImage(anchorImage)
                     }
                     val items = mutableListOf<GlasmioCascadingMenuItem>()
                     currentEntries.forEach { entry ->
@@ -297,6 +297,7 @@ object GlasmioChoiceMenu {
                         forceBelowAnchor = forceCascade,
                         onNearEnd = onNearEnd?.let { callback -> { callback.run() } },
                         onHostAnchorHidden = handoff,
+                        hostAnchorImage = anchorImage,
                         onDismiss = { dispose(true) },
                     )
                 } else {
@@ -317,6 +318,7 @@ object GlasmioChoiceMenu {
                         modifier = Modifier.fillMaxSize(), backdrop = backdrop,
                         morphFromAnchor = true, alignToAnchorStart = false, anchorEnabled = false,
                         onHostAnchorHidden = handoff,
+                        hostAnchorImage = anchorImage,
                         menuWidth = width,
                         heightOverride = minOf(maxHeight, (20 + currentEntries.sumOf { entry ->
                             44 + (if ('\n' in entry.title) 20 else 0) + (if (entry.subtitle != null) 12 else 0)
@@ -324,9 +326,7 @@ object GlasmioChoiceMenu {
                         onClosed = { dispose(true) },
                         anchor = {
                             Canvas(Modifier.fillMaxSize()) {
-                                drawIntoCanvas {
-                                    it.nativeCanvas.drawBitmap(picture, 0f, 0f, picturePaint)
-                                }
+                                drawImage(anchorImage)
                             }
                         }
                     ) { childBackdrop, close ->
