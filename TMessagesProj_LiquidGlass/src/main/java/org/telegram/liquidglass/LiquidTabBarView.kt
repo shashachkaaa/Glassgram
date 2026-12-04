@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.os.Build
 import android.view.View
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,17 +52,12 @@ import io.github.neoruaa.glasmio.glass.render.Backdrop
 import com.kyant.shapes.Capsule
 import org.telegram.liquidglass.catalog.LiquidBottomTabs
 import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.height
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
+import io.github.neoruaa.glasmio.ui.LocalGlasmioNavigationArtwork
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
-import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
-import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import android.view.GestureDetector
@@ -417,47 +415,38 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             }
             GlasmioTabItem(index, tab.nativeLabel(), symbol)
         }
-        val icons = remember(tabs.size) { mutableStateMapOf<Int, Rect>() }
-        // Glasmio owns layout and liquid movement; Telegram supplies the original artwork.
-        val iconResolver = remember {
-            val empty = ImageVector.Builder("TelegramIconSlot", 24.dp, 24.dp, 24f, 24f).build()
-            GlasmioIconResolver { empty }
-        }
-        var origin by remember { mutableStateOf(Offset.Zero) }
         val compact = remember { mutableFloatStateOf(0f) }
         val external = selectedIndexState.coerceIn(tabs.indices)
         var selected by remember { mutableIntStateOf(external) }
         LaunchedEffect(external, resetTick) { selected = external }
         GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent),
             appearance = GlasmioAppearanceStore.appearance(context)) {
-            Box(Modifier.fillMaxSize().padding(inset).onGloballyPositioned { origin = it.positionInWindow() }
-                .drawWithContent {
-                    drawContent()
+            // The same artwork is composed by Glasmio inside its visible tab content AND
+            // its hidden refracted content. Nothing is drawn above the moving glass lens.
+            CompositionLocalProvider(LocalGlasmioNavigationArtwork provides { key, modifier, iconSize ->
+                val tab = tabs.getOrNull(key as? Int ?: -1)
+                Canvas(modifier.size(iconSize)) {
                     tabsTick
-                    icons.forEach { (index, rect) ->
-                        if (index in tabs.indices) drawIntoCanvas {
-                            tabs[index].drawNativeAccessories(it.nativeCanvas,
-                                rect.left - origin.x, rect.top - origin.y,
-                                rect.right - origin.x, rect.bottom - origin.y)
-                        }
+                    if (tab != null) drawIntoCanvas {
+                        tab.drawNativeAccessories(it.nativeCanvas, 0f, 0f, size.width, size.height)
                     }
-                }, contentAlignment = Alignment.Center) {
-                GlasmioIconProvider(resolver = iconResolver, symbolTypeface = null) {
-                GlasmioNavigationBar(
-                    items = items, selectedKey = selected,
-                    onSelected = { index ->
-                        if (!nativeLongPressed) {
-                            selected = index
-                            if (index != external) listener?.onTabSelected(index)
-                        }
-                    },
-                    onReselect = { if (!nativeLongPressed) reselectListener?.onTabReselected(it) },
-                    onExpand = {}, compactProgress = compact, compactSize = 44.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                    backdrop = backdrop,
-                    onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
-                    onItemIconBoundsChanged = { index, bounds -> icons[index] = bounds },
-                )
+                }
+            }) {
+                Box(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
+                    GlasmioNavigationBar(
+                        items = items, selectedKey = selected,
+                        onSelected = { index ->
+                            if (!nativeLongPressed) {
+                                selected = index
+                                if (index != external) listener?.onTabSelected(index)
+                            }
+                        },
+                        onReselect = { if (!nativeLongPressed) reselectListener?.onTabReselected(it) },
+                        onExpand = {}, compactProgress = compact, compactSize = 44.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                        backdrop = backdrop,
+                        onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
+                    )
                 }
             }
         }
