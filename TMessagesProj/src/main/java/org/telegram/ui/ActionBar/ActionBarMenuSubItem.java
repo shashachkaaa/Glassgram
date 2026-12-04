@@ -61,6 +61,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     private int itemHeight = 48;
     protected final Theme.ResourcesProvider resourcesProvider;
     public Runnable openSwipeBackLayout;
+    /** Original submenu page for the native Glasmio menu model. */
+    public View glasmioSubmenuPage;
 
     public ActionBarMenuSubItem(Context context, boolean top, boolean bottom) {
         this(context, false, top, bottom);
