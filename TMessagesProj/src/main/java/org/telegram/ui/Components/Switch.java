@@ -128,20 +128,11 @@ public class Switch extends FrameLayout implements Theme.Colorable {
         setClipToPadding(false);
 
         if (LiquidToggleView.isSupported() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
-            // The toggle itself is the library's: LiquidToggle from the Kyant0/AndroidLiquidGlass catalog
+            // GlasmioSwitch owns the track and thumb lens. Only supply the
+            // cell material, not a second recording of the entire settings row.
             toggleView = new LiquidToggleView(context);
             toggleView.setListener(this::onToggleRequested);
-            // What is behind this view (its parent's background, the views drawn before it), for the
-            // glass to bend at its edges as the buttons' glass does
-            final ViewBehindBackdrop behind = new ViewBehindBackdrop(this);
-            final android.graphics.RectF behindArea = new android.graphics.RectF();
-            toggleView.setSource(canvas -> {
-                behindArea.set(toggleView.getLeft(), toggleView.getTop(), toggleView.getRight(), toggleView.getBottom());
-                behind.setArea(behindArea);
-                if (!behind.isDrawing() && behind.isAvailable()) {
-                    behind.draw(canvas);
-                }
-            });
+            updateToggleColors();
             final int overflow = LiquidToggleView.OVERFLOW_DP;
             addView(toggleView, LayoutHelper.createFrame(LiquidToggleView.WIDTH_DP + 2 * overflow, LiquidToggleView.HEIGHT_DP + 2 * overflow, android.view.Gravity.CENTER));
         }
@@ -164,9 +155,22 @@ public class Switch extends FrameLayout implements Theme.Colorable {
         if (toggleView == null) {
             return;
         }
-        final int background = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        final boolean dark = ColorUtils.calculateLuminance(background | 0xFF000000) < 0.5f;
-        // The catalog's track: gray at 20% (light) or 36% (dark), the accent when on
+        int background = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider) | 0xFF000000;
+        // Respect a custom solid cell/sheet surface, but ignore transient
+        // selectors and ripple drawables: the native lens should not sample them.
+        for (ViewParent p = getParent(); p instanceof View; p = p.getParent()) {
+            final Drawable surface = ((View) p).getBackground();
+            if (surface instanceof android.graphics.drawable.ColorDrawable) {
+                final int color = ((android.graphics.drawable.ColorDrawable) surface).getColor();
+                if (Color.alpha(color) == 255) {
+                    background = color;
+                    break;
+                }
+            }
+        }
+        final boolean dark = ColorUtils.calculateLuminance(background) < 0.5f;
+        toggleView.setBackdropColor(background);
+        // Glasmio's default track: gray at 20% (light) or 36% (dark), accent when on
         toggleView.setColors(
             processColor(Theme.getColor(trackCheckedColorKey, resourcesProvider)),
             dark ? 0x5C787880 : 0x33787878
