@@ -37,7 +37,7 @@ import io.github.neoruaa.glasmio.scaffold.GlasmioHostedHeaderGroup
  * the actual page backdrop. No legacy glass drawable, outline or rim is drawn.
  */
 class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(context) {
-    class Piece(val bitmap: Bitmap, val left: Int, val top: Int, val width: Int, val height: Int)
+    class Piece(val bitmap: Bitmap, val left: Int, val top: Int, val width: Int, val height: Int, val tint: Int)
     class Endpoint(val pieces: Array<Piece>, val plain: Bitmap?, val plainX: Int, val plainY: Int)
     private class Frame(val id: Long, val from: Endpoint, val to: Endpoint,
                         val width: Int, val dark: Boolean, val accent: Int)
@@ -149,7 +149,8 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
         val actions = pieces.mapIndexed { i, piece ->
             val actionKey = if (region == 2) pieces.lastIndex - i else i
             GlasmioHeaderAction(key = actionKey, visualKey = endpoint + ":" + i,
-                contentDescription = "", enabled = true, onClick = {}) {
+                contentDescription = "", enabled = true, onClick = {},
+                hostedSurfaceColor = if (piece.tint == 0) null else Color(piece.tint)) {
                 val innerWidth = with(density) { (piece.width.toDp() - 20.dp).coerceAtLeast(1.dp) }
                 Canvas(Modifier.width(innerWidth).height(44.dp)) {
                     drawIntoCanvas {
