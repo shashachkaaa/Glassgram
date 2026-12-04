@@ -338,6 +338,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
         glassgramAppear = appear;
+        invalidate();
         if (appear >= 1f) {
             setRenderEffect(null);
             setTransitionAlpha(1f);
@@ -3725,6 +3726,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        // A hidden live header must not leave artwork in a newly recorded page layer.
+        if (!glassgramContentOnly && glassgramAppear <= 0f) return;
         if (drawSectionsBackground && !glassgramContentOnly) {
             final int color = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundGray), customHeaderAlpha / 255f);
 
