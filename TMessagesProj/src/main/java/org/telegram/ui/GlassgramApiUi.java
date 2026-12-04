@@ -2007,19 +2007,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor link = field(context, getString(R.string.GlassgramApiProxyLinkHint), false, false);
-        final EditTextBoldCursor note = field(context, getString(R.string.GlassgramApiProxyNoteHint), false, false);
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.addView(wrap(context, link));
-        layout.addView(wrap(context, note));
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiProxyAdd))
-                .setView(layout)
-                .setPositiveButton(getString(R.string.OK), (d, w) -> saveProxy(fragment, "POST", "/proxies",
-                        GlassgramApi.json("link", link.getText().toString().trim(), "note", note.getText().toString().trim())))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioFormSheet.show(context, getString(R.string.GlassgramApiProxyAdd),
+                null, new String[]{getString(R.string.GlassgramApiProxyLinkHint), getString(R.string.GlassgramApiProxyNoteHint)},
+                new String[]{"", ""}, new int[]{0, 0}, null, new String[0], new boolean[0], null,
+                getString(R.string.Cancel), getString(R.string.OK), null, Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                (action, values, selected, dismiss) -> {
+                    dismiss.run();
+                    saveProxy(fragment, "POST", "/proxies", GlassgramApi.json("link", values[0].trim(), "note", values[1].trim()));
+                });
     }
 
     private static void askProxyNote(BaseFragment fragment, long id, String current) {
@@ -2027,15 +2022,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor note = field(context, getString(R.string.GlassgramApiProxyNoteHint), false, false);
-        note.setText(current);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiProxyNote))
-                .setView(wrap(context, note))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> saveProxy(fragment, "PUT", "/proxies/" + id,
-                        GlassgramApi.json("note", note.getText().toString().trim())))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiProxyNote),
+                null, getString(R.string.GlassgramApiProxyNoteHint), current, 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                value -> saveProxy(fragment, "PUT", "/proxies/" + id, GlassgramApi.json("note", value.trim())));
     }
 
     /** Sends a change of the list, then shows it again; this app takes the new list at once. */
@@ -2129,31 +2119,16 @@ public final class GlassgramApiUi {
         if (context == null || settings == null) {
             return;
         }
-        final EditTextBoldCursor devices = field(context, getString(R.string.GlassgramApiTunnelDevices), true, false);
-        final EditTextBoldCursor gb = field(context, getString(R.string.GlassgramApiTunnelGb), true, false);
-        final EditTextBoldCursor days = field(context, getString(R.string.GlassgramApiTunnelDays), true, false);
-        devices.setText(String.valueOf(settings.optInt("devices")));
-        gb.setText(String.valueOf(settings.optInt("gb")));
-        days.setText(String.valueOf(settings.optInt("days")));
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        for (EditTextBoldCursor field : new EditTextBoldCursor[]{devices, gb, days}) {
-            final TextView label = new TextView(context);
-            label.setText(field.getHint());
-            label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            label.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
-            label.setPadding(dp(24), dp(8), dp(24), 0);
-            layout.addView(label);
-            layout.addView(wrap(context, field));
-        }
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiTunnel))
-                .setView(layout)
-                .setPositiveButton(getString(R.string.OK), (d, w) -> saveTunnel(fragment, "PUT", "/tunnel/settings",
-                        GlassgramApi.json("devices", Utilities.parseInt(devices.getText()), "gb", Utilities.parseInt(gb.getText()),
-                                "days", Utilities.parseInt(days.getText()))))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioFormSheet.show(context, getString(R.string.GlassgramApiTunnel),
+                null, new String[]{getString(R.string.GlassgramApiTunnelDevices), getString(R.string.GlassgramApiTunnelGb), getString(R.string.GlassgramApiTunnelDays)},
+                new String[]{String.valueOf(settings.optInt("devices")), String.valueOf(settings.optInt("gb")), String.valueOf(settings.optInt("days"))},
+                new int[]{1, 1, 1}, null, new String[0], new boolean[0], null,
+                getString(R.string.Cancel), getString(R.string.OK), null, Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                (action, values, selected, dismiss) -> {
+                    dismiss.run();
+                    saveTunnel(fragment, "PUT", "/tunnel/settings", GlassgramApi.json("devices", Utilities.parseInt(values[0]),
+                            "gb", Utilities.parseInt(values[1]), "days", Utilities.parseInt(values[2])));
+                });
     }
 
     /** An inbound: whether it gives keys, the address the apps reach it at, its note. */
@@ -2177,16 +2152,13 @@ public final class GlassgramApiUi {
                         return;
                     }
                     final boolean isHost = which == 1;
-                    final EditTextBoldCursor field = field(context, isHost ? formatString(R.string.GlassgramApiTunnelHostHint, defaultHost)
-                            : getString(R.string.GlassgramApiProxyNoteHint), false, false);
-                    field.setText(isHost ? host : inbound.optString("note"));
-                    new AlertDialog.Builder(context)
-                            .setTitle(getString(isHost ? R.string.GlassgramApiTunnelHost : R.string.GlassgramApiProxyNote))
-                            .setView(wrap(context, field))
-                            .setPositiveButton(getString(R.string.OK), (d2, w) -> saveTunnel(fragment, "PUT", "/tunnel/sources/" + id,
-                                    GlassgramApi.json(isHost ? "host" : "note", field.getText().toString().trim())))
-                            .setNegativeButton(getString(R.string.Cancel), null)
-                            .show();
+                    org.telegram.liquidglass.GlasmioNativeWindows.editText(context,
+                            getString(isHost ? R.string.GlassgramApiTunnelHost : R.string.GlassgramApiProxyNote),
+                            null, isHost ? formatString(R.string.GlassgramApiTunnelHostHint, defaultHost) : getString(R.string.GlassgramApiProxyNoteHint),
+                            isHost ? host : inbound.optString("note"), 0, getString(R.string.OK), getString(R.string.Cancel),
+                            Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                            value -> saveTunnel(fragment, "PUT", "/tunnel/sources/" + id,
+                                    GlassgramApi.json(isHost ? "host" : "note", value.trim())));
                 })
                 .setNegativeButton(getString(R.string.Close), null)
                 .showGlasmio();
