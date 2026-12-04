@@ -131,6 +131,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     private var insetPx by mutableFloatStateOf(0f)
     private var tabsTick by mutableIntStateOf(0)
     private var backdropTick by mutableIntStateOf(0)
+    private val sourceChanges = BackdropSourceChanges()
     private var resetTick by mutableIntStateOf(0)
     private var textTabsState by mutableStateOf(false)
     private var tabWidthsState by mutableStateOf<List<Float>?>(null)
@@ -169,7 +170,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     fun setSource(source: Source?) {
         this.source = source
-        backdropTick++
+        invalidateBackdrop()
     }
 
     fun setListener(listener: Listener?) {
@@ -246,11 +247,15 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     /** Repaints the glass after the content behind it moved. */
     fun invalidateBackdrop() {
-        backdropTick++
+        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { backdropTick++ }
+        sourceChanges.notifyChanged()
+        invalidate()
     }
 
     private val backdrop = object : Backdrop {
         override val isCoordinatesDependent: Boolean = true
+        override fun observeSourceChanges(observer: () -> Unit): () -> Unit =
+            sourceChanges.observe(observer)
 
         override fun DrawScope.drawBackdrop(
             density: Density,
