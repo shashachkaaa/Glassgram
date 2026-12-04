@@ -34,6 +34,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -1153,6 +1154,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramHeaderOwned;
     private boolean glassgramHeaderSkip;
     private int glassgramHeaderWarmupFrames;
+    // The overlay's first frame has its artwork but not its glass yet (Glasmio's glass samples the
+    // backdrop from the next frame): drawn once over the live headers, which hide from the next one
+    private boolean glassgramHeaderPrimed;
+    // The overlay's springs outlast the slide: it stays until it has landed on the live buttons
+    private boolean glassgramHeaderLingering;
+    private long glassgramHeaderLingerStart;
+    private boolean glassgramHeaderLingerEndPosted;
+    private static final long GLASSGRAM_HEADER_LINGER_MAX_MS = 500;
 
     private static BaseFragment visibleHeaderFragment(BaseFragment fragment) {
         if (fragment instanceof org.telegram.ui.ViewPagerActivity) {
@@ -1229,6 +1238,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         final boolean wasOwned = glassgramHeaderOwned;
         final boolean hadHeader = glassgramHeaderOut != null || glassgramHeaderIn != null;
         glassgramHeaderOwned = false;
+        glassgramHeaderPrimed = false;
+        glassgramHeaderLingering = false;
+        glassgramHeaderLingerEndPosted = false;
         if (wasOwned) {
             containerView.glassgramSetFrozen(false);
             containerViewBack.glassgramSetFrozen(false);
@@ -1245,11 +1257,36 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void glassgramFinishHeaderTransition() {
-        // Commit the live destination in the same frame as the page.
-        // Never keep a transition snapshot over an already stationary page.
-        glassgramResetHeaderAppear();
+        glassgramFinishHeaderTransition(true);
+    }
+
+    /**
+     * The page has arrived. The overlay's springs (Glasmio's own, slower than the 420ms slide) may
+     * still be moving: handing back to the live buttons then made them jump from where the overlay
+     * had them, so a completed transition keeps the overlay until it settles, at most
+     * GLASSGRAM_HEADER_LINGER_MAX_MS; a cancelled one goes back to the live header at once.
+     */
+    private void glassgramFinishHeaderTransition(boolean completed) {
         pulsingOut = pulsingIn = null;
         glassgramHeaderSkip = false;
+        if (completed && glassgramHeaderOwned && glasmioHeader != null && glassgramHeaderOut != null
+                && glassgramHeaderIn != null && isAttachedToWindow() && !glasmioHeader.isSettled()) {
+            if (!glassgramHeaderLingering) {
+                glassgramHeaderLingering = true;
+                glassgramHeaderLingerStart = SystemClock.uptimeMillis();
+                glasmioHeader.update(1f, false);
+            }
+            invalidate();
+            return;
+        }
+        glassgramResetHeaderAppear();
+    }
+
+    private void glassgramEndHeaderLinger() {
+        glassgramHeaderLingerEndPosted = false;
+        if (glassgramHeaderLingering) {
+            glassgramResetHeaderAppear();
+        }
     }
 
     /** The only snapshot here is original foreground pixels, without any glass face or outline. */
@@ -1324,6 +1361,17 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             postInvalidateOnAnimation();
             return false;
         }
+        if (!glassgramHeaderOwned && !glassgramHeaderPrimed) {
+            glassgramHeaderPrimed = true;
+            if (glasmioHeaderBackdrop == null) glasmioHeaderBackdrop = new android.graphics.RenderNode("GlasmioNavigationBackdrop");
+            glasmioHeaderBackdrop.setPosition(0, 0, getWidth(), getHeight());
+            final android.graphics.RecordingCanvas primed = glasmioHeaderBackdrop.beginRecording();
+            try { super.dispatchDraw(primed); } finally { glasmioHeaderBackdrop.endRecording(); }
+            canvas.drawRenderNode(glasmioHeaderBackdrop);
+            glasmioHeader.drawInto(canvas, glasmioHeaderBackdrop);
+            postInvalidateOnAnimation();
+            return true;
+        }
         if (!glassgramHeaderOwned) {
             // Frozen page layers may contain their old header. Rebuild them
             // once when Glasmio takes ownership, before freezing again.
@@ -1342,6 +1390,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         canvas.drawRenderNode(glasmioHeaderBackdrop);
         glasmioHeader.drawInto(canvas, glasmioHeaderBackdrop);
         postInvalidateOnAnimation();
+        if (glassgramHeaderLingering && !glassgramHeaderLingerEndPosted && (glasmioHeader.isSettled()
+                || SystemClock.uptimeMillis() - glassgramHeaderLingerStart >= GLASSGRAM_HEADER_LINGER_MAX_MS)) {
+            // Not from inside the draw: the reset unfreezes and invalidates the pages
+            glassgramHeaderLingerEndPosted = true;
+            post(this::glassgramEndHeaderLinger);
+        }
         return true;
     }
 
@@ -1352,7 +1406,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (fragmentsStack.size() >= 2 && containerView.getMeasuredWidth() > 0) {
             final float slide = Math.min(1f, value / containerView.getMeasuredWidth());
             if (value <= 0f || slide >= 1f) {
-                glassgramFinishHeaderTransition();
+                glassgramFinishHeaderTransition(slide >= 1f);
             } else {
                 // The swipe back: the swiped page's header goes, the one underneath comes
                 glassgramHeaderCrossfade(fragmentsStack.get(fragmentsStack.size() - 1), fragmentsStack.get(fragmentsStack.size() - 2),
