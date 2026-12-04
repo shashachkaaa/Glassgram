@@ -7,4 +7,5 @@
     <string name="GlasmioClear">Clear</string>
     <string name="GlasmioRegular">Regular</string>
     <string name="GlasmioTinted">Tinted</string>
+    <string name="GlasmioMessageActions">Message actions</string>
 </resources>
