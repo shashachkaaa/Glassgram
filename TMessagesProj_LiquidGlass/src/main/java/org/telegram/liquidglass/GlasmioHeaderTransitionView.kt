@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.RenderNode
 import android.view.View
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -123,6 +124,12 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
         // Do not also mutate Compose snapshot state from inside the draw pass.
         backdrop.notifySourceChanged()
         draw(canvas)
+        // Let the first frame actually present the source before retargeting the
+        // native springs. A composition side-effect alone is not a drawn frame.
+        if (!started) {
+            started = true
+            progress = requestedProgress
+        }
     }
 
     fun isSettled(): Boolean = settled
@@ -150,9 +157,11 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
             val actionKey = if (region == 2) pieces.lastIndex - i else i
             GlasmioHeaderAction(key = actionKey, visualKey = endpoint + ":" + i,
                 contentDescription = "", enabled = true, onClick = {},
-                hostedSurfaceColor = if (piece.tint == 0) null else Color(piece.tint)) {
+                hostedSurfaceColor = if (piece.tint == 0) null else Color(piece.tint),
+                hostedWidthPx = piece.width,
+                hostedLeftPx = piece.left - pieces.first().left) {
                 val innerWidth = with(density) { (piece.width.toDp() - 20.dp).coerceAtLeast(1.dp) }
-                Canvas(Modifier.width(innerWidth).height(44.dp)) {
+                Canvas(Modifier.width(innerWidth).height(with(density) { piece.height.toDp() })) {
                     drawIntoCanvas {
                         val c = it.nativeCanvas
                         c.drawBitmap(piece.bitmap, (size.width - piece.width) * .5f,
@@ -186,26 +195,38 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                         val plainProgress by animateFloatAsState(p,
                             animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
                             label = "GlasmioPlainHeaderTitle")
-                        Plain(f.from, 1f - plainProgress)
-                        Plain(f.to, plainProgress)
+                        // A title that isn't inside a glass piece occupies the same
+                        // center as the destination capsule. Do not show both labels
+                        // through the incoming/outgoing glass during the handoff.
+                        Plain(f.from, (1f - plainProgress * 2f).coerceIn(0f, 1f))
+                        Plain(f.to, (plainProgress * 2f - 1f).coerceIn(0f, 1f))
                         for (side in active) {
                             val old = oldGroups[side]
                             val new = newGroups[side]
-                            val reference = if (to[side].isNotEmpty()) to[side] else from[side]
-                            val y = reference.first().top
+                            val source = from[side].ifEmpty { to[side] }
+                            val target = to[side].ifEmpty { from[side] }
+                            fun offset(pieces: List<Piece>): Float = when (side) {
+                                0 -> pieces.first().left.toFloat()
+                                2 -> (pieces.last().left + pieces.last().width - f.width).toFloat()
+                                else -> (pieces.first().left + pieces.last().left +
+                                    pieces.last().width - f.width) * .5f
+                            }
                             val align = when (side) {
                                 0 -> Alignment.TopStart
                                 2 -> Alignment.TopEnd
                                 else -> Alignment.TopCenter
                             }
-                            val x = when (side) {
-                                0 -> reference.first().left
-                                2 -> reference.last().left + reference.last().width - f.width
-                                else -> (reference.first().left + reference.last().left +
-                                    reference.last().width - f.width) / 2
-                            }
-                            Box(Modifier.align(align).absoluteOffset { IntOffset(x, y) }) {
-                                GlasmioHostedHeaderGroup(old, new, p, tracking) {
+                            val x by animateFloatAsState(offset(source) + (offset(target) - offset(source)) * p,
+                                animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                                label = "GlasmioHeaderPositionX")
+                            val y by animateFloatAsState(source.first().top + (target.first().top - source.first().top) * p,
+                                animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                                label = "GlasmioHeaderPositionY")
+                            val height by animateFloatAsState(source.first().height + (target.first().height - source.first().height) * p,
+                                animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
+                                label = "GlasmioHeaderHeight")
+                            Box(Modifier.align(align).absoluteOffset { IntOffset(x.roundToInt(), y.roundToInt()) }) {
+                                GlasmioHostedHeaderGroup(old, new, p, tracking, height) {
                                     if (p >= 1f && !tracking && frame === f) {
                                         completed.add(side)
                                         if (completed.containsAll(active)) settled = true
@@ -217,15 +238,7 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                 }
             }
             SideEffect { if (frame === f) ready = true }
-            LaunchedEffect(f) {
-                // Commit the source endpoint before the native group receives the target.
-                withFrameNanos { }
-                if (frame === f) {
-                    started = true
-                    progress = requestedProgress
-                    if (active.isEmpty()) settled = true
-                }
-            }
+            SideEffect { if (frame === f && active.isEmpty()) settled = true }
         }
     }
 
