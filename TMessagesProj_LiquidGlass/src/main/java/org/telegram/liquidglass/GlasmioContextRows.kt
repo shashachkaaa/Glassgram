@@ -81,7 +81,8 @@ object GlasmioContextRows {
             clipToPadding = false
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(view: View) {
-                    if (childCount != 0) return
+                    post {
+                    if (!isAttachedToWindow || childCount != 0) return@post
                     val host = ComposeView(activity)
                     host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
                     ComposeOwners.install(this@apply)
@@ -116,9 +117,10 @@ object GlasmioContextRows {
                             }
                         }
                     }
+                    }
                 }
                 override fun onViewDetachedFromWindow(view: View) {
-                    removeAllViews()
+                    // Compose disposes automatically on detach; do not mutate a detaching ViewGroup.
                 }
             })
         }
