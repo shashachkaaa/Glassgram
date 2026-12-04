@@ -1151,6 +1151,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private android.graphics.RenderNode glasmioHeaderBackdrop;
     // Exactly one renderer owns the header during the page slide.
     private boolean glassgramHeaderOwned;
+    private boolean glassgramHeaderSkip;
+    private int glassgramHeaderWarmupFrames;
 
     private static ActionBar glassgramHeaderBar(BaseFragment fragment) {
         if (fragment instanceof org.telegram.ui.ViewPagerActivity) {
@@ -1180,10 +1182,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
             });
         }
-        if (!glasmioHeader.isAttachedToWindow()) return false;
+        if (!glasmioHeader.isAttachedToWindow() || glassgramHeaderSkip) return false;
         if (glassgramHeaderOut != barOut || glassgramHeaderIn != barIn) {
             glassgramResetHeaderAppear();
-            if (!tracking && progress >= .35f) return false;
+            // Never install a new header after the page has begun to slide.
+            if (!tracking && progress > 0f) return false;
             final org.telegram.liquidglass.GlasmioHeaderTransitionView.Endpoint from = captureGlasmioHeader(barOut);
             final org.telegram.liquidglass.GlasmioHeaderTransitionView.Endpoint to = captureGlasmioHeader(barIn);
             if (from == null || to == null) return false;
@@ -1233,7 +1236,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             x += child.getLeft();
             y += child.getTop() + child.getTranslationY();
             if (parent == this) break;
-            x += child.getTranslationX() - ((View) parent).getScrollX();
+            // The page translation is not part of a stationary header endpoint.
+            if (child != containerView && child != containerViewBack) x += child.getTranslationX();
+            x -= ((View) parent).getScrollX();
             y -= ((View) parent).getScrollY();
             child = (View) parent;
         }
@@ -1287,7 +1292,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramDrawNativeHeader(Canvas canvas) {
         if (glasmioHeader == null || glassgramHeaderOut == null || glassgramHeaderIn == null
                 || !canvas.isHardwareAccelerated()) return false;
-        if (!glasmioHeader.prepare(getWidth(), getHeight())) {
+        if (!glassgramHeaderOwned && !glasmioHeader.prepare(getWidth(), getHeight())) {
             postInvalidateOnAnimation();
             return false;
         }
@@ -2243,6 +2248,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private void startLayoutAnimation(final boolean open, final boolean first, final boolean preview) {
         if (first) {
             animationProgress = 0.0f;
+            glassgramHeaderSkip = false;
+            glassgramHeaderWarmupFrames = 0;
             lastFrameTime = System.nanoTime() / 1000000;
             // a slide cut short must not leave a page still for the next one
             containerView.glassgramSetFrozen(false);
@@ -2277,6 +2284,22 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     dt = iosSlide ? 20 : 18;
                 }
                 lastFrameTime = newTime;
+                if (iosSlide && animationProgress == 0f && !glassgramHeaderOwned && !glassgramHeaderSkip
+                        && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        && org.telegram.messenger.GlassgramConfig.iosChatsHeader
+                        && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
+                        && glassgramHeaderBar(oldFragment) != null && glassgramHeaderBar(newFragment) != null
+                        && glassgramHeaderBar(oldFragment) != glassgramHeaderBar(newFragment)) {
+                    // Establish the overlay while both pages are stationary. Do not
+                    // switch from a moving live header to a fixed overlay mid-slide.
+                    if (glassgramHeaderWarmupFrames++ < 4) {
+                        dt = 0;
+                        glassgramHeaderCrossfade(oldFragment, newFragment, 0f, false);
+                    } else {
+                        glassgramHeaderSkip = true;
+                        glassgramResetHeaderAppear();
+                    }
+                }
                 if (iosSlide && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     GlassgramFrameStats.step();
                 }
@@ -2327,7 +2350,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 } else {
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
-                if (iosSlide) {
+                if (iosSlide && !glassgramHeaderSkip) {
                     glassgramHeaderCrossfade(oldFragment, newFragment,
                         animationProgress, false);
                 }
@@ -2363,7 +2386,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     glassgramSlideTop = top;
                     glassgramSlideUnder = under;
                     glassgramSlideCover = cover;
-                    if (!first) {
+                    if (!first && (glassgramHeaderOwned || glassgramHeaderSkip || animationProgress > 0f)) {
                         // Drawn into their layers on the first frame, the page underneath and a
                         // closing page are still pictures from now on. The page opening is too, after
                         // its first frames, in which what it loaded just before shows: anything that
@@ -3944,6 +3967,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attached = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isLayersLayout) {
+            post(() -> {
+                if (!isAttachedToWindow() || glasmioHeader != null) return;
+                glasmioHeader = new org.telegram.liquidglass.GlasmioHeaderTransitionView(getContext());
+                glasmioHeader.attach(this);
+            });
+        }
     }
 
     @Override
