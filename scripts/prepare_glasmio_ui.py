@@ -79,6 +79,17 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     text = text[:icon_start] + replacement + text[icon_end:]
     text = replace_once(text, ".then(lensSourceAccentModifier),", ".then(if (LocalGlasmioNavigationArtwork.current == null) lensSourceAccentModifier else Modifier),")
     path.write_text(text, encoding="utf-8")
+    # Expose external dismissal for Java-hosted cascading menus while retaining
+    # upstream's own close(), child animation and anchor restoration.
+    cascade = stage / "java/io/github/neoruaa/glasmio/ui/IosCascadingMenu.kt"
+    text = cascade.read_text(encoding="utf-8")
+    text = replace_once(text,
+        "    separatorHeight: Dp = 12.dp,\n) {\n    var open",
+        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n) {\n    var open")
+    text = replace_once(text,
+        "    GlasmioMenu(\n        expanded = open,",
+        "    LaunchedEffect(hostVisible) { if (!hostVisible) close() }\n\n    GlasmioMenu(\n        expanded = open,")
+    cascade.write_text(text, encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)
