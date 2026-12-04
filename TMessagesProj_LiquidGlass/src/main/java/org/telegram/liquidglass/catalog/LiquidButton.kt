@@ -1,5 +1,6 @@
 package org.telegram.liquidglass.catalog
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -55,14 +56,16 @@ fun LiquidButton(
     tint: () -> Color = { Color.Unspecified },
     surfaceColor: () -> Color = { Color.Unspecified },
     cornerRadius: () -> Dp = { Dp.Infinity },
-    hasBackdrop: () -> Boolean = { true }
+    hasBackdrop: () -> Boolean = { true },
+    isDark: Boolean = isSystemInDarkTheme()
 ) {
     val motion = remember { LiquidButtonMotion() }
-    val dark = isSystemInDarkTheme()
+    val dark = isDark
     val hasSource = hasBackdrop()
     val surface = surfaceColor()
     val tintColor = tint()
     val useMaterial = hasSource && (!surface.isSpecified || surface.alpha < 0.99f)
+    val appearance = GlasmioAppearanceStore.appearance(LocalContext.current)
     val glassShape: () -> Shape = {
         val radius = cornerRadius()
         if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)
@@ -78,15 +81,25 @@ fun LiquidButton(
         }
     } else null
     if (useMaterial) {
-        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, tintColor.takeIf { it.isSpecified } ?: Color(0xFF0088FF)), appearance = GlasmioAppearanceStore.appearance(LocalContext.current)) {
+        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, tintColor.takeIf { it.isSpecified } ?: Color(0xFF0088FF)), appearance = appearance) {
             GlassSurface(
                 modifier = modifier.then(if (transform != null) Modifier.graphicsLayer(block = transform) else Modifier),
                 backdrop = backdrop,
                 shape = glassShape(),
-                material = NavigationGlassMaterial.RegularSmall,
+                // An explicit transparent surface selects Glasmio's uncoated optical path.
+                // The default RegularSmall recipe adds its own light/dark material fill.
+                material = if (appearance.reduceTransparency) NavigationGlassMaterial.RegularSmall else null,
+                navigationSurfaceColor = if (appearance.reduceTransparency) null else Color.Transparent,
+                navigationSurfaceAlphaMultiplier = 1f,
                 sampleBackdrop = true,
                 preserveBackdropColors = true,
-                content = {},
+                content = {
+                    // Only an explicitly colored action may tint the glass. The legacy
+                    // theme background is not a tint for ordinary navigation buttons.
+                    if (tintColor.isSpecified && tintColor.alpha > 0f) {
+                        Box(Modifier.fillMaxSize().background(tintColor, glassShape()))
+                    }
+                },
             )
         }
     } else {
