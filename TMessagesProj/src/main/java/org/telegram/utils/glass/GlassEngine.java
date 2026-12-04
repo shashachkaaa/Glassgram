@@ -444,7 +444,7 @@ public class GlassEngine {
                 // the visible consumers after any actual source invalidation, not
                 // just when the capture rectangles have moved. This also schedules
                 // the final frame after a fling and after content changes at rest.
-                if (capturesMoved || glassSettings.isLiquidGlassEnabled) {
+                if (capturesMoved || LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
                     for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
                         final ViewPositionState state = viewPositionStates.get(a);
                         if (state.visible) {
@@ -455,7 +455,7 @@ public class GlassEngine {
             }
 
             final boolean invalidateAll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_POSITIONS)
-                || (glassSettings.isLiquidGlassEnabled && BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_OTHER));
+                || (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) && BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_OTHER));
             final boolean invalidateScroll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL)
                 || BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL_EDGES);
 
