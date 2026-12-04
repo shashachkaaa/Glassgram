@@ -1154,14 +1154,20 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramHeaderSkip;
     private int glassgramHeaderWarmupFrames;
 
-    private static ActionBar glassgramHeaderBar(BaseFragment fragment) {
+    private static BaseFragment visibleHeaderFragment(BaseFragment fragment) {
         if (fragment instanceof org.telegram.ui.ViewPagerActivity) {
             final BaseFragment tab = ((org.telegram.ui.ViewPagerActivity) fragment).getCurrentVisibleFragment();
-            if (tab != null) fragment = tab;
+            if (tab != null) return tab;
         }
-        // A chat keeps its live glass throughout the slide, including interactive back.
-        // Switching to the hosted material and back makes the header jump at the handoff.
-        if (fragment instanceof org.telegram.ui.ChatActivity) return null;
+        return fragment;
+    }
+
+    private static ActionBar glassgramHeaderBar(BaseFragment fragment, BaseFragment peer) {
+        fragment = visibleHeaderFragment(fragment);
+        // The list and chat share the fixed Glasmio header. Other chat transitions
+        // animate the live buttons on the page instead.
+        if (fragment instanceof org.telegram.ui.ChatActivity
+                && !(visibleHeaderFragment(peer) instanceof org.telegram.ui.DialogsActivity)) return null;
         if (fragment instanceof org.telegram.ui.DialogsActivity && !((org.telegram.ui.DialogsActivity) fragment).glassgramHeaderInPlace()) return null;
         final ActionBar bar = fragment == null ? null : fragment.getActionBar();
         return bar != null && bar.hasLiquidGlassButtons() ? bar : null;
@@ -1180,15 +1186,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramHeaderCrossfade(BaseFragment out, BaseFragment in, float progress, boolean tracking) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !org.telegram.messenger.GlassgramConfig.iosChatsHeader
                 || !LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) return false;
-        final ActionBar chatOut = chatButtons(out), chatIn = chatButtons(in);
-        if (chatOut != pulsingOut || chatIn != pulsingIn) {
-            pulsingOut = chatOut;
-            pulsingIn = chatIn;
-            if (chatOut != null) chatOut.pulseChatButtons();
-            if (chatIn != null && chatIn != chatOut) chatIn.pulseChatButtons();
-        }
-        final ActionBar barOut = glassgramHeaderBar(out), barIn = glassgramHeaderBar(in);
+        final ActionBar barOut = glassgramHeaderBar(out, in), barIn = glassgramHeaderBar(in, out);
         if (barOut == null || barIn == null || barOut == barIn) {
+            final ActionBar chatOut = chatButtons(out), chatIn = chatButtons(in);
+            if (chatOut != pulsingOut || chatIn != pulsingIn) {
+                pulsingOut = chatOut;
+                pulsingIn = chatIn;
+                if (chatOut != null) chatOut.pulseChatButtons();
+                if (chatIn != null && chatIn != chatOut) chatIn.pulseChatButtons();
+            }
             glassgramResetHeaderAppear();
             return false;
         }
@@ -2310,8 +2316,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                         && org.telegram.messenger.GlassgramConfig.iosChatsHeader
                         && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
-                        && glassgramHeaderBar(oldFragment) != null && glassgramHeaderBar(newFragment) != null
-                        && glassgramHeaderBar(oldFragment) != glassgramHeaderBar(newFragment)) {
+                        && glassgramHeaderBar(oldFragment, newFragment) != null && glassgramHeaderBar(newFragment, oldFragment) != null
+                        && glassgramHeaderBar(oldFragment, newFragment) != glassgramHeaderBar(newFragment, oldFragment)) {
                     // Establish the overlay while both pages are stationary. Do not
                     // switch from a moving live header to a fixed overlay mid-slide.
                     if (glassgramHeaderWarmupFrames++ < 4) {

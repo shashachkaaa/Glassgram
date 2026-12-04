@@ -226,7 +226,9 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                                 animationSpec = spring(dampingRatio = .75f, stiffness = 228.125102f),
                                 label = "GlasmioHeaderHeight")
                             Box(Modifier.align(align).absoluteOffset { IntOffset(x.roundToInt(), y.roundToInt()) }) {
-                                GlasmioHostedHeaderGroup(old, new, p, tracking, height) {
+                                // Present the source group once before its first gesture target.
+                                // Glasmio triggers the stretch when the action signature changes.
+                                GlasmioHostedHeaderGroup(old, new, p, started && tracking, height) {
                                     if (p >= 1f && !tracking && frame === f) {
                                         completed.add(side)
                                         if (completed.containsAll(active)) settled = true
