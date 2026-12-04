@@ -10,8 +10,6 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -48,7 +46,6 @@ import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
-import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.GlassgramInlineCells;
@@ -2030,60 +2027,23 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
      * taken at the next start.
      */
     private void showFontChoice() {
-        final Context context = getParentActivity();
-        if (context == null) {
-            return;
-        }
+        if (getParentActivity() == null) return;
         final String[] ids = GlassgramFonts.ids();
         final boolean hasCustom = !GlassgramFonts.customIds().isEmpty();
-        final CharSequence[] items = new CharSequence[ids.length + (hasCustom ? 2 : 1)];
+        final String[] items = new String[ids.length + (hasCustom ? 2 : 1)];
+        final android.graphics.Typeface[] previews = new android.graphics.Typeface[items.length];
+        int selected = -1;
         for (int i = 0; i < ids.length; i++) {
-            final SpannableStringBuilder text = new SpannableStringBuilder(fontName(ids[i]));
-            final android.graphics.Typeface typeface = GlassgramFonts.preview(ids[i]);
-            if (typeface != null) {
-                text.setSpan(new org.telegram.ui.Components.TypefaceSpan(typeface), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            items[i] = text;
+            items[i] = fontName(ids[i]);
+            previews[i] = GlassgramFonts.preview(ids[i]);
+            if (ids[i].equals(GlassgramConfig.font)) selected = i;
         }
         items[ids.length] = getString(R.string.GlassgramFontImport);
-        if (hasCustom) {
-            items[ids.length + 1] = getString(R.string.GlassgramFontDelete);
-        }
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
-        builder.setTitle(getString(R.string.GlassgramFont));
-        final LinearLayout choices = new LinearLayout(context);
-        choices.setOrientation(LinearLayout.VERTICAL);
-        builder.setView(choices);
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        final AlertDialog picker = builder.create();
-        for (int i = 0; i < items.length; i++) {
-            final int index = i;
-            if (i < ids.length) {
-                RadioColorCell row = new RadioColorCell(context, getResourceProvider());
-                row.setTextAndValue(items[i], ids[i].equals(GlassgramConfig.font));
-                row.setBackground(Theme.getSelectorDrawable(false));
-                row.setOnClickListener(v -> {
-                    picker.dismiss();
-                    chooseFont(ids[index]);
-                });
-                choices.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            } else {
-                TextView row = new TextView(context);
-                row.setText(items[i]);
-                row.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                row.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
-                row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                row.setPadding(dp(24), dp(12), dp(24), dp(12));
-                row.setMinHeight(dp(48));
-                row.setBackground(Theme.getSelectorDrawable(false));
-                row.setOnClickListener(v -> {
-                    picker.dismiss();
-                    handleFontPickerAction(ids, index);
-                });
-                choices.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            }
-        }
-        showDialog(picker);
+        if (hasCustom) items[ids.length + 1] = getString(R.string.GlassgramFontDelete);
+        org.telegram.liquidglass.GlasmioNativeWindows.fontPicker(getParentActivity(),
+                getString(R.string.GlassgramFont), items, previews, selected, getString(R.string.Cancel),
+                Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton),
+                which -> handleFontPickerAction(ids, which));
     }
 
     private void handleFontPickerAction(String[] ids, int which) {
@@ -2121,24 +2081,23 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             return;
         }
         final java.util.ArrayList<String> ids = GlassgramFonts.customIds();
-        final CharSequence[] items = new CharSequence[ids.size()];
+        final String[] items = new String[ids.size()];
+        final android.graphics.Typeface[] previews = new android.graphics.Typeface[ids.size()];
         for (int i = 0; i < items.length; i++) {
             items[i] = fontName(ids.get(i));
+            previews[i] = GlassgramFonts.preview(ids.get(i));
         }
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(getString(R.string.GlassgramFontDelete));
-        builder.setItems(items, (dialog, which) -> {
-            final String id = ids.get(which);
-            GlassgramFonts.deleteFont(id);
-            if (id.equals(GlassgramConfig.font)) {
-                // the deleted font is the one in use: back to the standard one at the next start
-                chooseFont(GlassgramFonts.SYSTEM);
-            } else if (listView != null) {
-                listView.adapter.update(true);
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        builder.showGlasmio();
+        org.telegram.liquidglass.GlasmioNativeWindows.fontPicker(getParentActivity(),
+                getString(R.string.GlassgramFontDelete), items, previews, -1, getString(R.string.Cancel),
+                Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton), which -> {
+                    final String id = ids.get(which);
+                    GlassgramFonts.deleteFont(id);
+                    if (id.equals(GlassgramConfig.font)) {
+                        chooseFont(GlassgramFonts.SYSTEM);
+                    } else if (listView != null) {
+                        listView.adapter.update(true);
+                    }
+                });
     }
 
     // The capsule's tabs as on this page: every kind in its order, and which of them are shown
