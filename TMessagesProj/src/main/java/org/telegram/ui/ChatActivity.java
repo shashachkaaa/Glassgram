@@ -31651,8 +31651,9 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         final View nativeRows = org.telegram.liquidglass.GlasmioContextRows.create(
-                getParentActivity(), labels, icons, enabled, destructive, Theme.isCurrentThemeDark(),
-                getThemedColor(Theme.key_dialogButton), which -> {
+                getParentActivity(), getString(R.string.GlasmioMessageActions), getString(R.string.Cancel),
+                labels, icons, enabled, destructive, Theme.isCurrentThemeDark(),
+                getThemedColor(Theme.key_dialogButton), this::closeMenu, which -> {
                     if (scrimPopupWindow != null && selectedObject != null && which >= 0 && which < rows.size()) {
                         rows.get(which).performClick();
                     }
