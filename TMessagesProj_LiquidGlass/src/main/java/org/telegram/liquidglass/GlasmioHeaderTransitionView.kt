@@ -1,6 +1,8 @@
 package org.telegram.liquidglass
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.RenderNode
 import android.view.View
@@ -35,8 +37,8 @@ import io.github.neoruaa.glasmio.scaffold.GlasmioHostedHeaderGroup
  * the actual page backdrop. No legacy glass drawable, outline or rim is drawn.
  */
 class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(context) {
-    class Piece(val node: RenderNode, val left: Int, val top: Int, val width: Int, val height: Int)
-    class Endpoint(val pieces: Array<Piece>, val plain: RenderNode?, val plainX: Int, val plainY: Int)
+    class Piece(val bitmap: Bitmap, val left: Int, val top: Int, val width: Int, val height: Int)
+    class Endpoint(val pieces: Array<Piece>, val plain: Bitmap?, val plainX: Int, val plainY: Int)
     private class Frame(val id: Long, val from: Endpoint, val to: Endpoint,
                         val width: Int, val dark: Boolean, val accent: Int)
 
@@ -52,10 +54,9 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     private var hostWidth = 0
     private var hostHeight = 0
     private var page: RenderNode? = null
-    private var backdropTick by mutableIntStateOf(0)
+    private val artworkPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val backdrop = SourceBackdrop().apply {
         source = SourceBackdrop.Source { canvas ->
-            backdropTick
             if (canvas.isHardwareAccelerated) page?.let { canvas.drawRenderNode(it) }
         }
     }
@@ -93,14 +94,24 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     }
 
     fun prepare(width: Int, height: Int): Boolean {
-        if (!isAttachedToWindow || width <= 0 || height <= 0 || frame == null) return false
+        val f = frame ?: return false
+        if (!isAttachedToWindow || width <= 0 || height <= 0) return false
+        // This detached host contains only the top navigation groups. Keep room
+        // for the original Glasmio pulse, shadows and blur, not a full-screen layer.
+        val bottom = maxOf(
+            f.from.plainY + (f.from.plain?.height ?: 0),
+            f.to.plainY + (f.to.plain?.height ?: 0),
+            f.from.pieces.maxOfOrNull { it.top + it.height } ?: 0,
+            f.to.pieces.maxOfOrNull { it.top + it.height } ?: 0
+        )
+        val bandHeight = (bottom + (80 * resources.displayMetrics.density).toInt()).coerceIn(1, height)
         Snapshot.sendApplyNotifications()
-        if (hostWidth != width || hostHeight != height || isLayoutRequested || !ready) {
+        if (hostWidth != width || hostHeight != bandHeight || isLayoutRequested || !ready) {
             hostWidth = width
-            hostHeight = height
+            hostHeight = bandHeight
             measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            layout(0, 0, width, height)
+                View.MeasureSpec.makeMeasureSpec(bandHeight, View.MeasureSpec.EXACTLY))
+            layout(0, 0, width, bandHeight)
         }
         return ready
     }
@@ -108,9 +119,9 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     fun drawInto(canvas: AndroidCanvas, backdropNode: RenderNode) {
         if (!ready || !canvas.isHardwareAccelerated) return
         page = backdropNode
-        Snapshot.withoutReadObservation { backdropTick++ }
+        // One explicit source revision is enough for Glasmio's backdrop observers.
+        // Do not also mutate Compose snapshot state from inside the draw pass.
         backdrop.notifySourceChanged()
-        Snapshot.sendApplyNotifications()
         draw(canvas)
     }
 
@@ -132,10 +143,9 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
         }
     }
 
-    @Composable
-    private fun group(pieces: List<Piece>, region: Int, endpoint: String): GlasmioHeaderGroup? {
+    private fun group(pieces: List<Piece>, region: Int, endpoint: String,
+                      density: androidx.compose.ui.unit.Density): GlasmioHeaderGroup? {
         if (pieces.isEmpty()) return null
-        val density = LocalDensity.current
         val actions = pieces.mapIndexed { i, piece ->
             val actionKey = if (region == 2) pieces.lastIndex - i else i
             GlasmioHeaderAction(key = actionKey, visualKey = endpoint + ":" + i,
@@ -144,11 +154,8 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                 Canvas(Modifier.width(innerWidth).height(44.dp)) {
                     drawIntoCanvas {
                         val c = it.nativeCanvas
-                        if (!c.isHardwareAccelerated) return@drawIntoCanvas
-                        c.save()
-                        c.translate((size.width - piece.width) * .5f, (size.height - piece.height) * .5f)
-                        c.drawRenderNode(piece.node)
-                        c.restore()
+                        c.drawBitmap(piece.bitmap, (size.width - piece.width) * .5f,
+                            (size.height - piece.height) * .5f, artworkPaint)
                     }
                 }
             }
@@ -164,6 +171,9 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
             val p = progress
             val from = remember(f) { (0..2).map { side -> f.from.pieces.filter { region(it, f.width) == side } } }
             val to = remember(f) { (0..2).map { side -> f.to.pieces.filter { region(it, f.width) == side } } }
+            val density = LocalDensity.current
+            val oldGroups = remember(f, density) { (0..2).map { group(from[it], it, "from", density) } }
+            val newGroups = remember(f, density) { (0..2).map { group(to[it], it, "to", density) } }
             val active = remember(f) { (0..2).filter { from[it].isNotEmpty() || to[it].isNotEmpty() }.toSet() }
             val completed = remember(f, p, tracking) { mutableSetOf<Int>() }
             GlasmioTheme(isDark = f.dark, colors = defaultGlassColors(f.dark, Color(f.accent)),
@@ -178,8 +188,8 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
                         Plain(f.from, 1f - plainProgress)
                         Plain(f.to, plainProgress)
                         for (side in active) {
-                            val old = group(from[side], side, "from")
-                            val new = group(to[side], side, "to")
+                            val old = oldGroups[side]
+                            val new = newGroups[side]
                             val reference = if (to[side].isNotEmpty()) to[side] else from[side]
                             val y = reference.first().top
                             val align = when (side) {
@@ -225,7 +235,7 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
         Canvas(Modifier.absoluteOffset { IntOffset(endpoint.plainX, endpoint.plainY) }
             .size(with(density) { node.width.toDp() }, with(density) { node.height.toDp() })
             .graphicsLayer { this.alpha = alpha.coerceIn(0f, 1f) }) {
-            drawIntoCanvas { if (it.nativeCanvas.isHardwareAccelerated) it.nativeCanvas.drawRenderNode(node) }
+            drawIntoCanvas { it.nativeCanvas.drawBitmap(node, 0f, 0f, artworkPaint) }
         }
     }
 }
