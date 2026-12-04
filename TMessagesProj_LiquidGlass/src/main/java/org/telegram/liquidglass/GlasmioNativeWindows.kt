@@ -169,6 +169,32 @@ object GlasmioNativeWindows {
         }
     }
 
+    /** Native field alert with prefilled, numeric and multiline variants. */
+    @JvmStatic
+    fun editText(activity: Activity, title: String, message: String?, hint: String,
+                 initial: String?, kind: Int, positive: String, cancel: String,
+                 dark: Boolean, accent: Int, callback: OnSearch): Boolean =
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            var value by remember { mutableStateOf(TextFieldValue(initial.orEmpty())) }
+            GlasmioAlertDialog(title = title, message = message, visible = visible, backdrop = backdrop,
+                onDismissRequest = { dismiss {} }, buttonLayout = GlasmioAlertButtonLayout.Stacked,
+                buttons = listOf(
+                    GlasmioAlertButtonSpec(positive, { val text = value.text; dismiss { callback.search(text) } }),
+                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel)
+                )) {
+                GlasmioAlertFieldGroup {
+                    GlasmioAlertTextField(value = value, onValueChange = { next ->
+                        if (kind != 1 && kind != 2 || next.text.all { it in '0'..'9' || kind == 2 && it == '.' }) value = next
+                    }, placeholder = hint, singleLine = kind != 3, maxLines = if (kind == 3) 2 else 1,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = when (kind) {
+                            1 -> androidx.compose.ui.text.input.KeyboardType.Number
+                            2 -> androidx.compose.ui.text.input.KeyboardType.Decimal
+                            else -> androidx.compose.ui.text.input.KeyboardType.Text
+                        }))
+                }
+            }
+        }
+
     @JvmStatic
     fun input(activity: Activity, title: String, message: String?, hint: String, positive: String, cancel: String,
               dark: Boolean, accent: Int, callback: OnSearch) {
