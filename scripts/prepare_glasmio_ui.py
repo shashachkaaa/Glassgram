@@ -33,6 +33,10 @@ with tempfile.TemporaryDirectory(dir=output.parent) as temp:
                 continue
             if parts[1:4] == ("glasmio-ui", "src", "main"):
                 dest = stage.joinpath(*parts[4:])
+            elif parts[1:] == ("glasmio-scaffold", "src", "main", "java", "io", "github", "neoruaa", "glasmio", "scaffold", "HeaderMotion.kt"):
+                # The exact upstream navigation-header oscillator and pulse, shared by
+                # the Compose demo and the Android-hosted glassGram header.
+                dest = stage.joinpath(*parts[4:])
             elif parts[1:] in (("LICENSE",), ("THIRD_PARTY_NOTICES.md",), ("licenses", "Apache-2.0.txt")):
                 dest = stage / "resources" / "META-INF" / "glasmio" / "glasmio-ui" / pathlib.Path(*parts[1:])
             else:
