@@ -89,10 +89,13 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     text = cascade.read_text(encoding="utf-8")
     text = replace_once(text,
         "    separatorHeight: Dp = 12.dp,\n) {\n    var open",
-        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n    onNearEnd: (() -> Unit)? = null,\n) {\n    var open")
+        "    separatorHeight: Dp = 12.dp,\n    hostVisible: Boolean = true,\n    onNearEnd: (() -> Unit)? = null,\n    onHostAnchorHidden: ((Boolean) -> Unit)? = null,\n) {\n    var open")
     text = replace_once(text,
         "    GlasmioMenu(\n        expanded = open,",
         "    LaunchedEffect(hostVisible) { if (!hostVisible) close() }\n\n    GlasmioMenu(\n        expanded = open,")
+    text = replace_once(text,
+        "        menuAnchorState = menuAnchorState,\n",
+        "        menuAnchorState = menuAnchorState,\n        onHostAnchorHidden = onHostAnchorHidden,\n")
     # Let the Android profile music provider fetch more tracks as the native list scrolls.
     text = replace_once(text,
         "    val menuScroll = rememberScrollState()\n",
@@ -111,6 +114,38 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     menu_text = replace_once(menu_text,
         "Box(Modifier.width(20.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {",
         "Box(Modifier.width(24.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {")
+    # Android owns the real source View, not the Compose portal. Put its
+    # visibility in the same window handoff transaction as Glasmio's source lease.
+    menu_text = replace_once(menu_text,
+        "    anchorEnabled: Boolean = true,\n",
+        "    anchorEnabled: Boolean = true,\n    onHostAnchorHidden: ((Boolean) -> Unit)? = null,\n")
+    menu_text = replace_once(menu_text,
+        "showMenuAnchorPreview(hostView, view, sourceAnchor)",
+        "showMenuAnchorPreview(hostView, view, sourceAnchor, onHostAnchorHidden)")
+    menu_text = replace_once(menu_text,
+        "restoreMenuAnchor(hostView, closingView, sourceAnchor)",
+        "restoreMenuAnchor(hostView, closingView, sourceAnchor, onHostAnchorHidden)")
+    menu_text = replace_once(menu_text,
+        "private suspend fun showMenuAnchorPreview(sourceView: View, popupView: View, anchor: GlasmioMenuAnchorState) {",
+        "private suspend fun showMenuAnchorPreview(sourceView: View, popupView: View, anchor: GlasmioMenuAnchorState, onHostAnchorHidden: ((Boolean) -> Unit)?) {")
+    menu_text = replace_once(menu_text,
+        "                Snapshot.withMutableSnapshot { anchor.hideLiveSource() }\n                popupView.alpha = 1f",
+        "                Snapshot.withMutableSnapshot { anchor.hideLiveSource() }\n                onHostAnchorHidden?.invoke(true)\n                popupView.alpha = 1f")
+    menu_text = replace_once(menu_text,
+        "    Snapshot.withMutableSnapshot { anchor.hideLiveSource() }\n}",
+        "    Snapshot.withMutableSnapshot { anchor.hideLiveSource() }\n    onHostAnchorHidden?.invoke(true)\n}")
+    menu_text = replace_once(menu_text,
+        "private suspend fun restoreMenuAnchor(sourceView: View, popupView: View, anchor: GlasmioMenuAnchorState) {",
+        "private suspend fun restoreMenuAnchor(sourceView: View, popupView: View, anchor: GlasmioMenuAnchorState, onHostAnchorHidden: ((Boolean) -> Unit)?) {")
+    menu_text = replace_once(menu_text,
+        "                Snapshot.withMutableSnapshot { anchor.restoreLiveSource() }\n                popupView.alpha = 0f",
+        "                Snapshot.withMutableSnapshot { anchor.restoreLiveSource() }\n                onHostAnchorHidden?.invoke(false)\n                popupView.alpha = 0f")
+    menu_text = replace_once(menu_text,
+        "        awaitMenuWindowFrame(sourceView) { Snapshot.withMutableSnapshot { anchor.restoreLiveSource() } }",
+        "        awaitMenuWindowFrame(sourceView) {\n            Snapshot.withMutableSnapshot { anchor.restoreLiveSource() }\n            onHostAnchorHidden?.invoke(false)\n        }")
+    menu_text = replace_once(menu_text,
+        "    popupView.alpha = 0f\n}\n\nprivate suspend fun awaitMenuWindowFrame",
+        "    onHostAnchorHidden?.invoke(false)\n    popupView.alpha = 0f\n}\n\nprivate suspend fun awaitMenuWindowFrame")
     menus.write_text(menu_text, encoding="utf-8")
     cascade.write_text(text, encoding="utf-8")
     # Reuse the demo's actual navigation HeaderGroup and HeaderSide, not an
