@@ -746,6 +746,7 @@ public class ActionBarMenuItem extends FrameLayout {
         layoutParams.height = AndroidUtilities.dp(48);
         cell.setLayoutParams(layoutParams);
         int swipeBackIndex = popupLayout.addViewToSwipeBack(viewToSwipeBack);
+        cell.glasmioSubmenuPage = viewToSwipeBack;
         cell.openSwipeBackLayout = () -> {
             if (popupLayout.getSwipeBack() != null) {
                 popupLayout.getSwipeBack().openForeground(swipeBackIndex);
@@ -2757,6 +2758,7 @@ public class ActionBarMenuItem extends FrameLayout {
                     swipeBackViewFactory = null;
                 }
                 int swipeBackIndex = parent.popupLayout.addViewToSwipeBack(viewToSwipeBack);
+                cell.glasmioSubmenuPage = viewToSwipeBack;
                 cell.openSwipeBackLayout = () -> {
                     if (parent.popupLayout.getSwipeBack() != null) {
                         parent.popupLayout.getSwipeBack().openForeground(swipeBackIndex);
