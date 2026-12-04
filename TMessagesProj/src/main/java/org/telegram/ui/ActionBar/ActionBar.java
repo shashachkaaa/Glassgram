@@ -1555,6 +1555,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
                 glass.setColors(itemsColor, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
                 glass.setAlpha((int) (255 * glassButtonAlpha(child)));
+                if (glassgramContentOnly) {
+                    final boolean result = drawChildContent(canvas, child, drawingTime);
+                    canvas.restore();
+                    return result;
+                }
                 // glassGram: the capsule is the library's LiquidButton over what is under the bar
                 glassButtonBackdrop.setArea(r);
                 final GlassLayer.Backdrop liquidBackdrop = !glassButtonBackdrop.isDrawing() && glassButtonBackdrop.isAvailable() ? glassButtonBackdrop : null;
@@ -1587,7 +1592,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private boolean drawChildContent(Canvas canvas, View child, long drawingTime) {
-        if (parentFragment != null && parentFragment.getParentLayout() != null && parentFragment.getParentLayout().isActionBarInCrossfade()) {
+        if (!glassgramContentOnly && parentFragment != null && parentFragment.getParentLayout() != null && parentFragment.getParentLayout().isActionBarInCrossfade()) {
             return false;
         }
         if (drawBackButton && child == backButtonImageView) {
@@ -3922,7 +3927,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
 
         isAnimationsAllowed = true;
-        if (doNotDrawChild) {
+        if (doNotDrawChild && !glassgramContentOnly) {
             if (skipDrawChildBackAlpha > 0f && backButtonImageView != null && backButtonImageView.getVisibility() == VISIBLE) {
                 canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * skipDrawChildBackAlpha));
                 drawChild(canvas, backButtonImageView, getDrawingTime());
