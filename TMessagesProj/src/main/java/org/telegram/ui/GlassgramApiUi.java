@@ -422,7 +422,7 @@ public final class GlassgramApiUi {
                         showText(fragment, "#" + report.optLong("id"), text.toString());
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -561,7 +561,7 @@ public final class GlassgramApiUi {
                     .setTitle(name)
                     .setMessage(formatString(R.string.GlassgramApiBadgeLocked, badge))
                     .setPositiveButton(getString(R.string.OK), null)
-                    .show();
+                    .showGlasmio();
             return;
         }
         final JSONArray allowed = kinds.optJSONArray("allowed");
@@ -588,7 +588,7 @@ public final class GlassgramApiUi {
                     }
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                .showGlasmio();
     }
 
     private static void askBadgeText(BaseFragment fragment, String holder, String badge) {
@@ -722,7 +722,7 @@ public final class GlassgramApiUi {
                     });
                 })
                 .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                .showGlasmio();
     }
 
     public static boolean canManageUsernameBubbles(int account) {
@@ -884,7 +884,7 @@ public final class GlassgramApiUi {
                                     .setTitle(getString(R.string.GlassgramProfileGiftMenu))
                                     .setMessage(response.message())
                                     .setPositiveButton(getString(R.string.OK), null)
-                                    .show();
+                                    .showGlasmio();
                         }
                     }
                 });
@@ -1668,7 +1668,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -1707,7 +1707,7 @@ public final class GlassgramApiUi {
                     }
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                .showGlasmio();
     }
 
     /** Adds a rule, or changes one; for a model, from its phones, the model is filled in. */
@@ -1849,7 +1849,7 @@ public final class GlassgramApiUi {
                             .setMessage(getString(R.string.GlassgramApiRuleAllPhonesConfirm))
                             .setPositiveButton(getString(R.string.Save), (d2, w2) -> send.run())
                             .setNegativeButton(getString(R.string.Cancel), null)
-                            .show();
+                            .showGlasmio();
                 } else {
                     send.run();
                 }
@@ -1880,7 +1880,7 @@ public final class GlassgramApiUi {
                     .setMessage(getString(R.string.GlassgramApiUnbanConfirm))
                     .setPositiveButton(getString(R.string.GlassgramApiUnban), (d, w) -> GlassgramApi.call(account, "DELETE", "/bans/" + userId, null, done))
                     .setNegativeButton(getString(R.string.Cancel), null)
-                    .show();
+                    .showGlasmio();
             return;
         }
         final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiBanReasonHint), false, true);
@@ -2002,7 +2002,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -2054,11 +2054,11 @@ public final class GlassgramApiUi {
                                 .setMessage(formatString(R.string.GlassgramApiProxyDelete, proxyAddress(proxy)))
                                 .setPositiveButton(getString(R.string.Delete), (d2, w) -> saveProxy(fragment, "DELETE", "/proxies/" + id, null))
                                 .setNegativeButton(getString(R.string.Cancel), null)
-                                .show();
+                                .showGlasmio();
                     }
                 })
                 .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                .showGlasmio();
     }
 
     /** How long the proxy takes to answer from this phone, the way Telegram's proxy list checks it. */
@@ -2150,7 +2150,7 @@ public final class GlassgramApiUi {
                         .setTitle(getString(R.string.GlassgramApiTunnel))
                         .setMessage(getString(R.string.GlassgramApiTunnelNotSet))
                         .setPositiveButton(getString(R.string.OK), null)
-                        .show();
+                        .showGlasmio();
                 return;
             }
             final JSONObject settings = response.json.optJSONObject("settings");
@@ -2190,7 +2190,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
             final String error = response.json.optString("error");
             if (!TextUtils.isEmpty(error)) {
                 BulletinFactory.of(fragment).createErrorBulletin(error).show();
@@ -2263,7 +2263,7 @@ public final class GlassgramApiUi {
                             .show();
                 })
                 .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                .showGlasmio();
     }
 
     /** Asks whose key to look at: a Telegram id, or a @username found through Telegram. */
@@ -2340,7 +2340,7 @@ public final class GlassgramApiUi {
                         });
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -2414,7 +2414,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
