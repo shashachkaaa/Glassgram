@@ -110,6 +110,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private Utilities.Callback0Return<SimpleActionBarMenuOverlay> menuOverlayProvider;
     private SimpleActionBarMenuOverlay openMenuOverlay;
     private ActionBarMenuItem openMenuItem;
+    private boolean nativeMenuPillHidden;
 
     private final BoolAnimator searchAnimator = new BoolAnimator(ANIMATOR_SEARCH, this, CubicBezierInterpolator.EASE_OUT_QUINT, DURATION);
     private final BoolAnimator actionModeAnimator = new BoolAnimator(ANIMATOR_ACTION_MODE, this, CubicBezierInterpolator.EASE_OUT_QUINT, DURATION);
@@ -307,7 +308,16 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return openMenuOverlay;
     }
 
+    @Override
+    public void setNativeMenuPillHidden(boolean hidden) {
+        if (nativeMenuPillHidden == hidden) return;
+        nativeMenuPillHidden = hidden;
+        invalidate();
+        if (menu != null) menu.invalidate();
+    }
+
     private boolean isMenuPillInOverlay() {
+        if (nativeMenuPillHidden) return true;
         return openMenuItem != null && openMenuItem.getParent() == menu;
     }
 
