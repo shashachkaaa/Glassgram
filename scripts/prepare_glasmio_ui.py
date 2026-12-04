@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory(dir=output.parent) as temp:
 val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     (@Composable (Any?, Modifier, Dp) -> Unit)?
 > { null }
+/** The host transfers only this item’s foreground to its native menu. */
+val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
 """)
     start = text.index("private fun <T> NavigationTabContent(")
     icon_start = text.index("    SfIcon(", start)
@@ -81,6 +83,14 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
         + "    }"
     )
     text = text[:icon_start] + replacement + text[icon_end:]
+    # Hide the transferred tab in both the visible and refracted content planes.
+    start = text.index("private fun <T> NavigationTabContent(")
+    end = text.index("private fun Modifier.navigationTabIconPadding", start)
+    section = text[start:end]
+    section = replace_once(section, "    val customArtwork = LocalGlasmioNavigationArtwork.current", "    val customArtwork = LocalGlasmioNavigationArtwork.current\n    val hostHidden = LocalGlasmioHiddenNavigationItem.current == item.key")
+    section = replace_once(section, "customArtwork(item.key, iconModifier, ExpandedNavigationIconSize)", "customArtwork(item.key, iconModifier.graphicsLayer { if (hostHidden) alpha = 0f }, ExpandedNavigationIconSize)")
+    section = replace_once(section, "            .widthIn(max = labelMaxWidth)", "            .widthIn(max = labelMaxWidth)\n            .graphicsLayer { if (hostHidden) alpha = 0f }")
+    text = text[:start] + section + text[end:]
     text = replace_once(text, ".then(lensSourceAccentModifier),", ".then(if (LocalGlasmioNavigationArtwork.current == null) lensSourceAccentModifier else Modifier),")
     path.write_text(text, encoding="utf-8")
     # Expose external dismissal for Java-hosted cascading menus while retaining
