@@ -32,6 +32,11 @@ import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.ui.GlasmioMenu
 import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
+import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenu
+import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
+import io.github.neoruaa.glasmio.glass.glasmioMenuAnchor
+import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
+import io.github.neoruaa.glasmio.ui.GlasmioMenuSeparator
 
 /**
  * Native anchored Glasmio menu. Its actual anchor is a snapshot of the tapped Telegram row
@@ -39,6 +44,36 @@ import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
  * Glasmio owns acquisition, the two-lobe morph, window synchronization and dismissal.
  */
 object GlasmioChoiceMenu {
+    class Entry(
+        val title: String, val icon: Drawable?, val enabled: Boolean,
+        val destructive: Boolean, val checked: Boolean?, val subtitle: String?,
+        val separatorBefore: Boolean, val children: Array<Entry>?, val action: Runnable?
+    )
+
+    @Composable
+    private fun iconContent(drawable: Drawable?): (@Composable () -> Unit)? =
+        drawable?.let {
+            { Canvas(Modifier.size(24.dp)) {
+                drawIntoCanvas { canvas ->
+                    val old = AndroidRect(it.bounds)
+                    try {
+                        it.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                        it.draw(canvas.nativeCanvas)
+                    } finally { it.bounds = old }
+                }
+            } }
+        }
+
+    @Composable
+    private fun cascadeEntry(entry: Entry, execute: (Runnable?) -> Unit): GlasmioCascadingMenuItem {
+        val children = mutableListOf<GlasmioCascadingMenuItem>()
+        entry.children?.forEach { children.add(cascadeEntry(it, execute)) }
+        return GlasmioCascadingMenuItem(title = entry.title, systemName = null,
+            destructive = entry.destructive, separatorBefore = entry.separatorBefore,
+            children = children, enabled = entry.enabled, onClick = { execute(entry.action) },
+            subtitle = entry.subtitle, icon = iconContent(entry.icon), checked = entry.checked)
+    }
+
     class Session internal constructor() {
         internal var expanded by mutableStateOf(true)
         internal var mounted = false
@@ -62,10 +97,20 @@ object GlasmioChoiceMenu {
     @JvmStatic
     fun openRows(activity: Activity, anchor: View, labels: Array<String>, icons: Array<Drawable?>,
                  enabled: BooleanArray, selected: Int, dark: Boolean, accent: Int,
-                 onClosed: Runnable?, callback: GlasmioStatisticsDialog.OnSelect): Session? {
+                 onClosed: Runnable?, callback: GlasmioStatisticsDialog.OnSelect): Session? =
+        openTree(activity, anchor, Array(labels.size) { i ->
+            Entry(labels[i], icons.getOrNull(i), enabled.getOrElse(i) { true }, false,
+                if (selected >= 0) i == selected else null, null, false, null,
+                Runnable { callback.select(i) })
+        }, dark, accent, onClosed, "Options", "Expanded", "Collapsed")
+
+    @JvmStatic
+    fun openTree(activity: Activity, anchor: View, entries: Array<Entry>,
+                 dark: Boolean, accent: Int, onClosed: Runnable?,
+                 title: String, expandedDescription: String, collapsedDescription: String): Session? {
         val root = activity.window.decorView as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
-            anchor.width <= 0 || anchor.height <= 0 || labels.isEmpty() || root.width <= 0 || root.height <= 0) return null
+            anchor.width <= 0 || anchor.height <= 0 || entries.isEmpty() || root.width <= 0 || root.height <= 0) return null
         if (anchor.rootView !== root.rootView) return null
 
         val origin = IntArray(2).also { root.getLocationOnScreen(it) }
@@ -105,7 +150,7 @@ object GlasmioChoiceMenu {
         val session = Session()
         val previousAlpha = anchor.alpha
         var finished = false
-        var selectedIndex = -1
+        var pendingAction: Runnable? = null
         fun dispose(notify: Boolean) {
             if (finished) return
             finished = true
@@ -116,7 +161,7 @@ object GlasmioChoiceMenu {
                 root.removeView(host)
                 if (notify && !activity.isFinishing && !activity.isDestroyed) {
                     onClosed?.run()
-                    if (selectedIndex >= 0) callback.select(selectedIndex)
+                    pendingAction?.run()
                 }
             }
         }
@@ -141,49 +186,56 @@ object GlasmioChoiceMenu {
             }
             GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
                 appearance = GlasmioAppearanceStore.appearance(activity)) {
-                GlasmioMenu(
-                    expanded = session.expanded,
-                    onExpandedChange = { session.expanded = it },
-                    itemCount = labels.size,
-                    modifier = Modifier.fillMaxSize(),
-                    backdrop = backdrop,
-                    morphFromAnchor = true,
-                    alignToAnchorStart = false,
-                    menuWidth = 240.dp,
-                    onClosed = { dispose(true) },
-                    anchor = {
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawIntoCanvas {
-                                val canvas = it.nativeCanvas
-                                if (canvas.isHardwareAccelerated) canvas.drawRenderNode(picture)
+                if (entries.any { !it.children.isNullOrEmpty() }) {
+                    val anchorState = rememberGlasmioMenuAnchorState()
+                    Canvas(Modifier.fillMaxSize().glasmioMenuAnchor(anchorState)) {
+                        drawIntoCanvas { if (it.nativeCanvas.isHardwareAccelerated) it.nativeCanvas.drawRenderNode(picture) }
+                    }
+                    val items = mutableListOf<GlasmioCascadingMenuItem>()
+                    entries.forEach { entry ->
+                        items.add(cascadeEntry(entry) { action ->
+                            // The library calls its pending action immediately after onDismiss;
+                            // dispose posts removal and the action to the original Android window.
+                            pendingAction = action
+                        })
+                    }
+                    GlasmioCascadingMenu(
+                        anchorBounds = anchorState.bounds, menuAnchorState = anchorState,
+                        items = items, title = title, expandedDescription = expandedDescription,
+                        collapsedDescription = collapsedDescription, backdrop = backdrop,
+                        useAccentIcons = false, hostVisible = session.expanded,
+                        onDismiss = { dispose(true) },
+                    )
+                } else {
+                    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.60f).dp
+                    GlasmioMenu(
+                        expanded = session.expanded,
+                        onExpandedChange = { session.expanded = it },
+                        itemCount = entries.size,
+                        modifier = Modifier.fillMaxSize(), backdrop = backdrop,
+                        morphFromAnchor = true, alignToAnchorStart = false,
+                        menuWidth = 240.dp,
+                        heightOverride = minOf(maxHeight, (entries.size * 44 + 20 +
+                            entries.count { it.separatorBefore } * 12).dp),
+                        onClosed = { dispose(true) },
+                        anchor = {
+                            Canvas(Modifier.fillMaxSize()) {
+                                drawIntoCanvas {
+                                    if (it.nativeCanvas.isHardwareAccelerated) it.nativeCanvas.drawRenderNode(picture)
+                                }
                             }
                         }
-                    }
-                ) { childBackdrop, close ->
-                    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.60f).dp
-                    Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
-                    labels.forEachIndexed { index, label ->
-                        val artwork = icons.getOrNull(index)
-                        GlasmioMenuItem(title = label,
-                            checked = if (selected >= 0) index == selected else null,
-                            backdrop = childBackdrop,
-                            enabled = enabled.getOrElse(index) { true },
-                            icon = artwork?.let { drawable ->
-                                { Canvas(Modifier.size(24.dp)) {
-                                    drawIntoCanvas {
-                                        val bounds = AndroidRect(drawable.bounds)
-                                        try {
-                                            drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-                                            drawable.draw(it.nativeCanvas)
-                                        } finally { drawable.bounds = bounds }
-                                    }
-                                } }
-                            },
-                            onClick = {
-                                selectedIndex = index
-                                close()
-                            })
-                    }
+                    ) { childBackdrop, close ->
+                        Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
+                            entries.forEach { entry ->
+                                if (entry.separatorBefore) GlasmioMenuSeparator()
+                                GlasmioMenuItem(title = entry.title, checked = entry.checked,
+                                    backdrop = childBackdrop, enabled = entry.enabled,
+                                    destructive = entry.destructive, subtitle = entry.subtitle,
+                                    icon = iconContent(entry.icon),
+                                    onClick = { pendingAction = entry.action; close() })
+                            }
+                        }
                     }
                 }
             }
