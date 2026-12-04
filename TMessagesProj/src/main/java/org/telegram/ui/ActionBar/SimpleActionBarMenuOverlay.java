@@ -365,8 +365,16 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         } else {
             if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
                     || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
-            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
-                    dark, accent, closed, title, expanded, collapsed);
+            if (anchor == null && source == bar.getMenuView()) {
+                // Both ActionBar implementations draw the pill glass themselves,
+                // outside the menu View. Transfer that surface and its children
+                // together in Glasmio's synchronized open/close handoff.
+                nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeWithVisibility(activity, source, entries,
+                        dark, accent, closed, title, expanded, collapsed, bar::setNativeMenuPillHidden);
+            } else {
+                nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
+                        dark, accent, closed, title, expanded, collapsed);
+            }
         }
         if (nativeMenu == null) return false;
         opened = true;
