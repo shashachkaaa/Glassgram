@@ -905,6 +905,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
         public void update() {
             final int percent = LiteMode.getPowerSaverLevel();
+            if (!seekBarView.isDragging()) {
+                seekBarView.setProgress(percent / 100F);
+            }
 
             middleTextView.cancelAnimation();
             if (percent <= 0) {
