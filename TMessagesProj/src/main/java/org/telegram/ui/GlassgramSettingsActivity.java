@@ -824,7 +824,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
                                         .addCategory(Intent.CATEGORY_OPENABLE), REQUEST_BACKUP_RESTORE))
                         .setNegativeButton(getString(R.string.Cancel), null)
-                        .show();
+                        .showGlasmio();
                 return;
             case ID_TEAM: {
                 final GlassgramApi.Session session = GlassgramApi.getSession(currentAccount);
@@ -863,7 +863,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                         .setMessage(getString(R.string.GlassgramSpyClearText))
                         .setPositiveButton(getString(R.string.Delete), (d, w) -> {
                             GlassgramSpyStorage.clear(this::refreshSpySettings);
-                        }).setNegativeButton(getString(R.string.Cancel), null).show();
+                        }).setNegativeButton(getString(R.string.Cancel), null).showGlasmio();
                 return;
             case ID_GHOST_MODE:
                 ghostExpanded = !ghostExpanded;
@@ -1048,7 +1048,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                             }, 300);
                         })
                         .setNegativeButton(getString(R.string.Cancel), null)
-                        .show();
+                        .showGlasmio();
                 } else {
                     downloadTranscriptionModel();
                 }
@@ -2516,7 +2516,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         builder.setMessage(getString(R.string.GlassgramFontRestart));
         builder.setPositiveButton(getString(R.string.GlassgramFontRestartNow), (d, w) -> restartApp(context));
         builder.setNegativeButton(getString(R.string.GlassgramFontRestartLater), null);
-        builder.show();
+        builder.showGlasmio();
     }
 
     /** Starts the app anew: the font is set as the process starts. */
