@@ -8,4 +8,7 @@
     <string name="GlasmioRegular">Regular</string>
     <string name="GlasmioTinted">Tinted</string>
     <string name="GlasmioMessageActions">Message actions</string>
+    <string name="GlasmioMenuOptions">Options</string>
+    <string name="GlasmioMenuExpanded">Expanded</string>
+    <string name="GlasmioMenuCollapsed">Collapsed</string>
 </resources>
