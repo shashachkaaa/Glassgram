@@ -512,18 +512,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiHolderHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiGiveBadge))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String holder = field.getText().toString().trim().replace("https://t.me/", "").replace("t.me/", "");
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiGiveBadge),
+                null, getString(R.string.GlassgramApiHolderHint), "", 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String holder = value.trim().replace("https://t.me/", "").replace("t.me/", "");
                     if (!holder.isEmpty()) {
                         editBadge(fragment, holder, holder);
                     }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** Gives, changes or takes the badge of a holder, as far as the signed-in admin may. */
@@ -596,13 +592,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiBadgeTextHint), false, true);
-        new AlertDialog.Builder(context)
-                .setTitle(formatString(R.string.GlassgramApiGiveBadgeNamed, badge))
-                .setMessage(getString(R.string.GlassgramApiBadgeTextInfo))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.GlassgramApiGive), (d, w) -> {
-                    final String text = field.getText().toString().trim();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, formatString(R.string.GlassgramApiGiveBadgeNamed, badge),
+                getString(R.string.GlassgramApiBadgeTextInfo), getString(R.string.GlassgramApiBadgeTextHint), "", 3,
+                getString(R.string.GlassgramApiGive), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String text = value.trim();
                     Object description = null;
                     final String[] parts = text.split("(?m)^\\s*---\\s*$");
                     if (parts.length == 2 && !parts[0].trim().isEmpty() && !parts[1].trim().isEmpty()) {
@@ -621,9 +614,7 @@ public final class GlassgramApiUi {
                                     showError(fragment, response);
                                 }
                             });
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     private static void takeBadge(BaseFragment fragment, String holder, String badge) {
@@ -647,18 +638,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiUserIdHint), true, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiGivePerks))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String id = field.getText().toString().trim();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiGivePerks),
+                null, getString(R.string.GlassgramApiUserIdHint), "", 1,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String id = value.trim();
                     if (id.matches("\\d{1,15}")) {
                         editPerks(fragment, Long.parseLong(id), id);
                     }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** Gives or takes a user's winter decorations (the garland, the winter profile), each by a tap. */
@@ -1831,15 +1818,10 @@ public final class GlassgramApiUi {
                     .showGlasmio();
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiBanReasonHint), false, true);
-        new AlertDialog.Builder(context)
-                .setTitle(formatString(R.string.GlassgramApiBanTitle, name))
-                .setMessage(getString(R.string.GlassgramApiBanInfo))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.GlassgramApiBan), (d, w) -> GlassgramApi.call(account, "PUT", "/bans/" + userId,
-                        GlassgramApi.json("reason", field.getText().toString().trim()), done))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, formatString(R.string.GlassgramApiBanTitle, name),
+                getString(R.string.GlassgramApiBanInfo), getString(R.string.GlassgramApiBanReasonHint), "", 3,
+                getString(R.string.GlassgramApiBan), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> GlassgramApi.call(account, "PUT", "/bans/" + userId,
+                        GlassgramApi.json("reason", value.trim()), done));
     }
 
     /** The banned accounts: tap one to lift its ban, or ban another by id or @username. */
@@ -1885,12 +1867,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiHolderHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiBanByHolder))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String text = field.getText().toString().trim().replace("https://t.me/", "").replace("t.me/", "");
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiBanByHolder),
+                null, getString(R.string.GlassgramApiHolderHint), "", 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String text = value.trim().replace("https://t.me/", "").replace("t.me/", "");
                     if (text.matches("\\d{1,15}")) {
                         final long id = Long.parseLong(text);
                         toggleBan(fragment, id, text);
@@ -1909,9 +1889,7 @@ public final class GlassgramApiUi {
                             toggleBan(fragment, id, "@" + username);
                         }
                     }));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     // --- Proxies ----------------------------------------------------------------------------------
@@ -2220,12 +2198,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiHolderHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiTunnel))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String text = field.getText().toString().trim().replace("https://t.me/", "").replace("t.me/", "");
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiTunnel),
+                null, getString(R.string.GlassgramApiHolderHint), "", 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String text = value.trim().replace("https://t.me/", "").replace("t.me/", "");
                     if (text.matches("\\d{1,15}")) {
                         showTunnelKey(fragment, Long.parseLong(text));
                         return;
@@ -2243,9 +2219,7 @@ public final class GlassgramApiUi {
                             showTunnelKey(fragment, id);
                         }
                     }));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** An account's key, without the key: when made and renewed, until when, its traffic; and revoking it. */
@@ -2371,18 +2345,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiUserIdHint), true, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiAppoint))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final long id = Utilities.parseLong(field.getText().toString());
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiAppoint),
+                null, getString(R.string.GlassgramApiUserIdHint), "", 1,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final long id = Utilities.parseLong(value);
                     if (id > 0) {
                         showAdmin(fragment, id, levels, rights, null);
                     }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** An admin's level, rights and removal; a new one (admin null) is appointed with a level, or as a moderator with chosen rights. */
