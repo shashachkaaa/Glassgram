@@ -1485,29 +1485,15 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         if (getParentActivity() == null) {
             return;
         }
-        final org.telegram.ui.Components.EditTextBoldCursor editText = new org.telegram.ui.Components.EditTextBoldCursor(getParentActivity());
-        editText.setText(GlassgramConfig.saveFolder);
-        editText.setHint("glassGram");
-        editText.setSingleLine(true);
-        editText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18);
-        editText.setTextColor(getThemedColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
-        editText.setHintTextColor(getThemedColor(org.telegram.ui.ActionBar.Theme.key_dialogTextHint));
-        editText.setCursorColor(getThemedColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
-        editText.setBackground(null);
-        final android.widget.FrameLayout container = new android.widget.FrameLayout(getParentActivity());
-        container.addView(editText, org.telegram.ui.Components.LayoutHelper.createFrame(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, 36, android.view.Gravity.TOP, 24, 8, 24, 0));
-        new AlertDialog.Builder(getParentActivity())
-            .setTitle(getString(R.string.GlassgramSaveFolder))
-            .setView(container)
-            .setPositiveButton(getString(R.string.OK), (d, w) -> {
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(getParentActivity(), getString(R.string.GlassgramSaveFolder),
+                null, "glassGram", GlassgramConfig.saveFolder, 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton), value -> {
                 // A folder name only: no separators, nothing that leaves the media folders
-                final String name = editText.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "").replace("..", "");
+                final String name = value.trim().replaceAll("[\\\\/:*?\"<>|]", "").replace("..", "");
                 GlassgramConfig.saveFolder = name;
                 GlassgramConfig.putString("saveFolder", name);
                 if (listView != null) listView.adapter.update(true);
-            })
-            .setNegativeButton(getString(R.string.Cancel), null)
-            .show();
+            });
     }
 
     private static int ghostOptionsEnabled() {
@@ -1901,23 +1887,10 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             final String report = org.telegram.messenger.camera.CameraReport.build(context.getApplicationContext(), size);
             AndroidUtilities.runOnUIThread(() -> {
                 if (getParentActivity() == null) return;
-                final TextView text = new TextView(context);
-                text.setText(report);
-                text.setTextIsSelectable(true);
-                text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-                text.setTypeface(android.graphics.Typeface.MONOSPACE);
-                text.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-                text.setPadding(dp(24), dp(4), dp(24), dp(4));
-                final android.widget.ScrollView scroll = new android.widget.ScrollView(context);
-                scroll.addView(text);
-                final FrameLayout container = new FrameLayout(context);
-                container.addView(scroll, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (int) (AndroidUtilities.displaySize.y * 0.55f)));
-                new AlertDialog.Builder(context)
-                        .setTitle(getString(R.string.GlassgramRoundCameraInfo))
-                        .setView(container)
-                        .setPositiveButton(getString(R.string.Copy), (d, w) -> AndroidUtilities.addToClipboard(report))
-                        .setNegativeButton(getString(R.string.Close), null)
-                        .show();
+                org.telegram.liquidglass.GlasmioNativeWindows.textDialog(getParentActivity(),
+                        getString(R.string.GlassgramRoundCameraInfo), report, getString(R.string.Close), getString(R.string.Copy),
+                        () -> AndroidUtilities.addToClipboard(report), null, null,
+                        Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton));
             });
         });
     }
@@ -2165,7 +2138,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
-        builder.show();
+        builder.showGlasmio();
     }
 
     // The capsule's tabs as on this page: every kind in its order, and which of them are shown
@@ -2538,27 +2511,10 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor editText = new EditTextBoldCursor(context);
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
-        editText.setHint(getString(R.string.AppName));
-        editText.setText(GlassgramConfig.titleText);
-        editText.setSingleLine(true);
-        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        editText.setCursorColor(Theme.getColor(Theme.key_dialogTextBlack));
-        editText.setLineColors(Theme.getColor(Theme.key_dialogInputField), Theme.getColor(Theme.key_dialogInputFieldActivated), Theme.getColor(Theme.key_text_RedBold));
-        editText.setPadding(0, dp(8), 0, dp(8));
-
-        final FrameLayout container = new FrameLayout(context);
-        container.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 4, 24, 0));
-
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(getString(R.string.GlassgramTitleText));
-        builder.setMessage(getString(R.string.GlassgramTitleTextInfo));
-        builder.setView(container);
-        builder.setPositiveButton(getString(R.string.Save), (dialog, which) -> {
-            GlassgramConfig.setTitleText(editText.getText().toString());
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(getParentActivity(), getString(R.string.GlassgramTitleText),
+                getString(R.string.GlassgramTitleTextInfo), getString(R.string.AppName), GlassgramConfig.titleText, 0,
+                getString(R.string.Save), getString(R.string.Cancel), Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton), value -> {
+            GlassgramConfig.setTitleText(value);
             if (listView != null) {
                 listView.adapter.update(true);
             }
@@ -2566,10 +2522,6 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
                 parentLayout.rebuildAllFragmentViews(false, false);
             }
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        builder.show();
-        editText.requestFocus();
-        AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(editText), 200);
     }
 
     @Override
