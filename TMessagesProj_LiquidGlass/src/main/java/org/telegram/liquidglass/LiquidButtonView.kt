@@ -6,7 +6,6 @@ import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -254,7 +253,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
         // successful (re)composition can change its glass after that owner's
         // last draw, without invalidating the owner itself. Request a new
         // frame after Compose applies the material, including for pooled buttons.
-        SideEffect {
+        androidx.compose.runtime.LaunchedEffect(sourceState, themeDarkState, tintState, surfaceColorState, cornerRadiusState) {
             removeCallbacks(redrawOwner)
             postOnAnimation(redrawOwner)
         }
