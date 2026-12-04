@@ -6,6 +6,7 @@ import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     private var sourceState by mutableStateOf<Source?>(null)
     private var invalidateListener: InvalidateListener? = null
+    private val redrawOwner = Runnable { invalidateListener?.onInvalidate() }
 
     private var themeDarkState by mutableStateOf(false)
     private var tintState by mutableIntStateOf(0)
@@ -194,6 +196,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(redrawOwner)
         super.onDetachedFromWindow()
         scope.coroutineContext.cancelChildren()
         watchJob = null
@@ -247,6 +250,14 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     @Composable
     override fun Content() {
+        // This GONE host is drawn manually into another View's display list. A
+        // successful (re)composition can change its glass after that owner's
+        // last draw, without invalidating the owner itself. Request a new
+        // frame after Compose applies the material, including for pooled buttons.
+        SideEffect {
+            removeCallbacks(redrawOwner)
+            postOnAnimation(redrawOwner)
+        }
         val density = LocalDensity.current
         // Read as the button is drawn: the owner draws it right after setting them
         LiquidButton(
@@ -268,6 +279,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     /** Back at rest, without an owner: no source, no colors, no press. */
     private fun resetForPool() {
+        removeCallbacks(redrawOwner)
         setSource(null)
         invalidateListener = null
         tintState = 0

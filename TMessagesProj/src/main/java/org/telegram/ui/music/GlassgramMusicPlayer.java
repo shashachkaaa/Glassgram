@@ -362,6 +362,13 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
     public void show() {
         super.show();
         instance = this;
+        // A newly attached player may already have the cover palette cached.
+        // In that case there is no cover-color animation to invalidate its glass.
+        root.postOnAnimation(() -> {
+            if (root.isAttachedToWindow() && isShowing() && !isDismissed()) {
+                invalidateGlass();
+            }
+        });
     }
 
     /** Shuffle or repeat changed elsewhere (the media notification). */
