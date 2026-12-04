@@ -242,7 +242,10 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     /** Repaints the tabs after one of the tab views changed. */
     fun invalidateTabs() {
-        tabsTick++
+        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { tabsTick++ }
+        // The moving lens samples the hidden tab artwork as well as the page.
+        sourceChanges.notifyChanged()
+        invalidate()
     }
 
     /** Repaints the glass after the content behind it moved. */
