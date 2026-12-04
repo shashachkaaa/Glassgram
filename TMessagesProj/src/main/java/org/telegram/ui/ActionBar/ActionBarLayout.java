@@ -1149,8 +1149,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private ActionBar glassgramHeaderOut, glassgramHeaderIn;
     private org.telegram.liquidglass.GlasmioHeaderTransitionView glasmioHeader;
     private android.graphics.RenderNode glasmioHeaderBackdrop;
-    private boolean glassgramHeaderSettling;
-    private long glassgramHeaderSettleStart;
+    // Exactly one renderer owns the header during the page slide.
+    private boolean glassgramHeaderOwned;
 
     private static ActionBar glassgramHeaderBar(BaseFragment fragment) {
         if (fragment instanceof org.telegram.ui.ViewPagerActivity) {
@@ -1181,8 +1181,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             });
         }
         if (!glasmioHeader.isAttachedToWindow()) return false;
-        if (glassgramHeaderSettling || glassgramHeaderOut != barOut || glassgramHeaderIn != barIn) {
+        if (glassgramHeaderOut != barOut || glassgramHeaderIn != barIn) {
             glassgramResetHeaderAppear();
+            if (!tracking && progress >= .35f) return false;
             final org.telegram.liquidglass.GlasmioHeaderTransitionView.Endpoint from = captureGlasmioHeader(barOut);
             final org.telegram.liquidglass.GlasmioHeaderTransitionView.Endpoint to = captureGlasmioHeader(barIn);
             if (from == null || to == null) return false;
@@ -1196,25 +1197,28 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void glassgramResetHeaderAppear() {
-        glassgramHeaderSettling = false;
+        final boolean wasOwned = glassgramHeaderOwned;
+        final boolean hadHeader = glassgramHeaderOut != null || glassgramHeaderIn != null;
+        glassgramHeaderOwned = false;
+        if (wasOwned) {
+            containerView.glassgramSetFrozen(false);
+            containerViewBack.glassgramSetFrozen(false);
+        }
         if (glassgramHeaderOut != null) glassgramHeaderOut.setGlassgramAppear(1f);
         if (glassgramHeaderIn != null) glassgramHeaderIn.setGlassgramAppear(1f);
         glassgramHeaderOut = glassgramHeaderIn = null;
-        if (glasmioHeader != null) glasmioHeader.clear();
-        invalidate();
+        if (hadHeader && glasmioHeader != null) glasmioHeader.clear();
+        if (wasOwned) {
+            containerView.invalidate();
+            containerViewBack.invalidate();
+        }
+        if (hadHeader) invalidate();
     }
 
     private void glassgramFinishHeaderTransition() {
-        if (glasmioHeader == null || glassgramHeaderOut == null || glassgramHeaderIn == null
-                || glassgramHeaderBar(getLastFragment()) != glassgramHeaderIn || glasmioHeader.isSettled()) {
-            glassgramResetHeaderAppear();
-            return;
-        }
-        glassgramHeaderOut.setGlassgramAppear(1f);
-        glasmioHeader.update(1f, false);
-        glassgramHeaderSettling = true;
-        glassgramHeaderSettleStart = System.nanoTime();
-        postInvalidateOnAnimation();
+        // Commit the live destination in the same frame as the page.
+        // Never keep a transition snapshot over an already stationary page.
+        glassgramResetHeaderAppear();
     }
 
     /** The only snapshot here is original foreground pixels, without any glass face or outline. */
@@ -1264,7 +1268,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final Canvas ac = new Canvas(artwork);
             ac.drawBitmap(foreground, -rect.left, -rect.top, null);
             pieces.add(new org.telegram.liquidglass.GlasmioHeaderTransitionView.Piece(artwork,
-                    Math.round(x + rect.left), Math.round(y + rect.top), w, h));
+                    Math.round(x + rect.left), Math.round(y + rect.top), w, h, tints[i]));
         }
         final android.graphics.Bitmap plain = android.graphics.Bitmap.createBitmap(
                 bar.getWidth(), bar.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
@@ -1283,18 +1287,21 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramDrawNativeHeader(Canvas canvas) {
         if (glasmioHeader == null || glassgramHeaderOut == null || glassgramHeaderIn == null
                 || !canvas.isHardwareAccelerated()) return false;
-        if (glassgramHeaderSettling && (glassgramHeaderBar(getLastFragment()) != glassgramHeaderIn
-                || !glassgramHeaderIn.isAttachedToWindow() || glasmioHeader.isSettled()
-                || System.nanoTime() - glassgramHeaderSettleStart > 1000000000L)) {
-            glassgramResetHeaderAppear();
-            return false;
-        }
         if (!glasmioHeader.prepare(getWidth(), getHeight())) {
             postInvalidateOnAnimation();
             return false;
         }
-        if (!glassgramHeaderSettling) glassgramHeaderOut.setGlassgramAppear(0f);
-        glassgramHeaderIn.setGlassgramAppear(0f);
+        if (!glassgramHeaderOwned) {
+            // Frozen page layers may contain their old header. Rebuild them
+            // once when Glasmio takes ownership, before freezing again.
+            containerView.glassgramSetFrozen(false);
+            containerViewBack.glassgramSetFrozen(false);
+            glassgramHeaderOut.setGlassgramAppear(0f);
+            glassgramHeaderIn.setGlassgramAppear(0f);
+            containerView.invalidate();
+            containerViewBack.invalidate();
+            glassgramHeaderOwned = true;
+        }
         if (glasmioHeaderBackdrop == null) glasmioHeaderBackdrop = new android.graphics.RenderNode("GlasmioNavigationBackdrop");
         glasmioHeaderBackdrop.setPosition(0, 0, getWidth(), getHeight());
         final android.graphics.RecordingCanvas recording = glasmioHeaderBackdrop.beginRecording();
