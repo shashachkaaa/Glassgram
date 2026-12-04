@@ -364,6 +364,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onResume() {
         super.onResume();
+        checkUi_liquidTabsOptions();
         refreshGlassgramUpdateBar();
         blur3_updateColors();
         blur3_onFragmentGlassCaptured();
@@ -1482,6 +1483,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         });
         liquidTabs.setInset(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
+        liquidTabs.setSearchListener(this::glassgramOpenChatsSearch);
+        checkUi_liquidTabsOptions();
         tabsView.setExternalRenderer(() -> {
             if (liquidTabs != null) {
                 liquidTabs.invalidateTabs();
@@ -1562,6 +1565,52 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         public void setTabsVisible(boolean visible) {
             animatorTabsVisible.setValue(visible, true);
         }
+
+        @Override
+        public boolean hasTabBarSearch() {
+            return GlassgramConfig.tabBarSearch && useLiquidTabs();
+        }
+
+        @Override
+        public void onChatsListScrollState(int state) {
+            if (liquidTabs != null) {
+                liquidTabs.onListScrollStateChanged(state);
+            }
+        }
+
+        @Override
+        public void onChatsListScrolled(int dy, boolean atStart, boolean atEnd, int range) {
+            if (liquidTabs != null) {
+                liquidTabs.onListScrolled(dy, atStart, atEnd, range);
+            }
+        }
+    }
+
+    /** The bottom bar's search circle: the chats list's search, from whichever tab is shown. */
+    private void glassgramOpenChatsSearch() {
+        if (dialogsActivity == null || tabs == null || tabs[INDEX_CHATS] == null) {
+            return;
+        }
+        final BaseFragment shown = getCurrentVisibleFragment();
+        if (shown == dialogsActivity) {
+            dialogsActivity.glassgramOpenSearch();
+            return;
+        }
+        tabs[INDEX_CHATS].performClick();
+        // after the pages settle on the chats list
+        AndroidUtilities.runOnUIThread(() -> {
+            if (dialogsActivity != null && getCurrentVisibleFragment() == dialogsActivity) {
+                dialogsActivity.glassgramOpenSearch();
+            }
+        }, 320);
+    }
+
+    private void checkUi_liquidTabsOptions() {
+        if (liquidTabs == null) {
+            return;
+        }
+        liquidTabs.setCompactEnabled(GlassgramConfig.compactTabBar);
+        liquidTabs.setSearchEnabled(GlassgramConfig.tabBarSearch, getString(R.string.Search));
     }
 
 

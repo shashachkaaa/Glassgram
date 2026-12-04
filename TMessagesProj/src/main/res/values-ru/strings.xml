@@ -411,6 +411,9 @@
     <string name="GlassgramTabs">Вкладки внизу</string>
     <string name="GlassgramTabsHeader">Вкладки</string>
     <string name="GlassgramTabsInfo">Отметь вкладки, которые нужны, и удерживай вкладку, чтобы перетащить её на своё место. Чаты остаются всегда. Панель изменится, как только вернёшься назад.</string>
+    <string name="GlassgramCompactTabBar">Компактная панель вкладок</string>
+    <string name="GlassgramTabBarSearch">Поиск в панели вкладок</string>
+    <string name="GlassgramCompactTabBarInfo">Компактная панель: при прокрутке списка чатов вниз панель сжимается в круг с текущей вкладкой; вернись к началу списка или нажми на круг, чтобы вкладки вернулись. Поиск в панели вкладок: кнопка поиска в круге в конце панели вместо строки под заголовком.</string>
     <string name="GlassgramTabsApply">Перезапустить и применить</string>
     <string name="GlassgramTabsReset">Вернуть стандартные вкладки</string>
     <string name="GlassgramTabsDefault">Стандартные</string>

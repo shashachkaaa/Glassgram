@@ -141,6 +141,8 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_GLASS_HEADER = 92;
     private static final int ID_GLASS_PANELS = 93;
     private static final int ID_HIDE_FAB = 22;
+    private static final int ID_COMPACT_TAB_BAR = 990;
+    private static final int ID_TAB_BAR_SEARCH = 991;
     private static final int ID_SPLIT_INPUT = 118;
     private static final int ID_IOS_TRANSITIONS = 119;
 
@@ -694,7 +696,9 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         items.add(GlassgramAppearancePreview.of(GlassgramAppearancePreview.TABS, 0,
                 TextUtils.join(" · ", names), getString(R.string.GlassgramTabs), tabKinds));
         items.add(UItem.asButton(ID_TABS, getString(R.string.GlassgramTabs), tabsSummary()));
-        items.add(UItem.asShadow(getString(R.string.GlassgramTabsInfo)));
+        items.add(UItem.asCheck(ID_COMPACT_TAB_BAR, getString(R.string.GlassgramCompactTabBar)).setChecked(GlassgramConfig.compactTabBar));
+        items.add(UItem.asCheck(ID_TAB_BAR_SEARCH, getString(R.string.GlassgramTabBarSearch)).setChecked(GlassgramConfig.tabBarSearch));
+        items.add(UItem.asShadow(getString(R.string.GlassgramTabsInfo) + "\n\n" + getString(R.string.GlassgramCompactTabBarInfo)));
 
         items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramAppearanceGlass)));
         items.add(GlassgramAppearancePreview.of(GlassgramAppearancePreview.COMPOSER,
@@ -1168,6 +1172,14 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             case ID_HIDE_FAB:
                 value = GlassgramConfig.hideFloatingButton = !GlassgramConfig.hideFloatingButton;
                 GlassgramConfig.putBoolean("hideFloatingButton", value);
+                break;
+            case ID_COMPACT_TAB_BAR:
+                value = GlassgramConfig.compactTabBar = !GlassgramConfig.compactTabBar;
+                GlassgramConfig.putBoolean("compactTabBar", value);
+                break;
+            case ID_TAB_BAR_SEARCH:
+                value = GlassgramConfig.tabBarSearch = !GlassgramConfig.tabBarSearch;
+                GlassgramConfig.putBoolean("tabBarSearch", value);
                 break;
             case ID_SPLIT_INPUT:
                 value = GlassgramConfig.splitInput = !GlassgramConfig.splitInput;

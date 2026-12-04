@@ -110,6 +110,10 @@ public class GlassgramConfig {
     /** The app's font (GlassgramFonts), taken at start. */
     public static String font = GlassgramFonts.SYSTEM;
     public static boolean hideFloatingButton;
+    /** The bottom capsule turns into a circle as the chats list scrolls down, as in Glasmio. */
+    public static boolean compactTabBar;
+    /** Search is a circle at the end of the bottom bar instead of a row under the chats' header. */
+    public static boolean tabBarSearch;
     // Keep the existing IDs stable: the capsule stores its tabs as digits in display order.
     public static final int TAB_CHATS = 0, TAB_CONTACTS = 1, TAB_SETTINGS = 2, TAB_CALLS = 3, TAB_PROFILE = 4, TAB_NEWS = 5;
     public static final int TAB_KINDS = 6;
@@ -413,6 +417,8 @@ public class GlassgramConfig {
         font = p.getString("font", GlassgramFonts.SYSTEM);
         mainTabs = loadMainTabs(p);
         hideFloatingButton = p.getBoolean("hideFloatingButton", false);
+        compactTabBar = p.getBoolean("compactTabBar", false);
+        tabBarSearch = p.getBoolean("tabBarSearch", false);
         hideTimeOnStickers = p.getBoolean("hideTimeOnStickers", false);
         disableGreetingSticker = p.getBoolean("disableGreetingSticker", false);
         hideKeyboardOnScroll = p.getBoolean("hideKeyboardOnScroll", false);

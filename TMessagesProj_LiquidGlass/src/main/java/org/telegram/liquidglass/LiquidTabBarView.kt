@@ -55,6 +55,10 @@ import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.height
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
+import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.TransformOrigin
 import io.github.neoruaa.glasmio.ui.LocalGlasmioNavigationArtwork
 import io.github.neoruaa.glasmio.ui.LocalGlasmioHiddenNavigationItem
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
@@ -92,6 +96,8 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     private val nativeGesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
         override fun onLongPress(e: MotionEvent) {
+            // the circle is one tab standing for all: no tab's menu on it
+            if (compactDriver.isCompact) return
             val location = IntArray(2)
             getLocationInWindow(location)
             val point = Offset(location[0] + e.x, location[1] + e.y)
@@ -140,6 +146,139 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     private val sourceLocation = IntArray(2)
 
+    /* Compact bar and search circle, as Glasmio's demo bottom bar */
+
+    private var compactEnabledState by mutableStateOf(false)
+    private var searchEnabledState by mutableStateOf(false)
+    private var searchLabel = "Search"
+    private var searchListener: Runnable? = null
+    private val compactDriver = CompactScrollDriver()
+
+    /**
+     * Glasmio's scroll-away driver (GlasmioNavigationScrollState) fed by a RecyclerView instead
+     * of Compose nested scroll: 64dp of a drag (or its fling) down turns the capsule into a
+     * circle, as it did there; only the list's start, an overscroll past its end or a tap on
+     * the circle bring the tabs back. In between, the bar shrinks by up to 5% as a hint.
+     */
+    private inner class CompactScrollDriver {
+        var isCompact by mutableStateOf(false)
+        var progress by mutableFloatStateOf(0f)
+        var tracking by mutableStateOf(false)
+        private var phase = INACTIVE
+        private var initialProgress = 0f
+        private var userSession = false
+        private var decelerating = false
+
+        private val activeDistancePx get() = 64f * resources.displayMetrics.density
+        private val minimumRangePx get() = activeDistancePx * 1.5f
+
+        fun onScrollState(state: Int) {
+            when (state) {
+                1 -> { // dragging
+                    userSession = true
+                    tracking = true
+                    decelerating = false
+                    phase = AWAITING
+                    initialProgress = progress
+                }
+                2 -> if (userSession) { // settling: a fling
+                    tracking = false
+                    decelerating = true
+                }
+                else -> finish()
+            }
+        }
+
+        fun onScrolled(dy: Float, atStart: Boolean, atEnd: Boolean, range: Float) {
+            if (!userSession || dy == 0f) return
+            if (dy < 0f && atStart && isCompact) {
+                setEndpoint(false)
+                phase = INACTIVE
+                return
+            }
+            if (phase == INACTIVE) return
+            if (phase == AWAITING) {
+                if (dy > 0f && atEnd && progress != 0f) {
+                    setEndpoint(false)
+                    phase = INACTIVE
+                    return
+                }
+                // reverse interior motion never begins a new scroll-away
+                if (dy < 0f || range < minimumRangePx) return
+                phase = ACTIVE
+                initialProgress = progress
+            }
+            if (atStart && dy < 0f && initialProgress != 0f) {
+                setEndpoint(false)
+                phase = INACTIVE
+            } else if (progress != 1f) {
+                progress = (progress + dy / activeDistancePx).coerceIn(.01f, 1f)
+                if (progress == 1f) {
+                    isCompact = true
+                    phase = INACTIVE
+                }
+            }
+        }
+
+        fun finish() {
+            if (!userSession) return
+            userSession = false
+            tracking = false
+            decelerating = false
+            phase = INACTIVE
+            setEndpoint(kotlin.math.floor(progress) == 1f)
+        }
+
+        fun expand() {
+            userSession = false
+            tracking = false
+            phase = INACTIVE
+            setEndpoint(false)
+        }
+
+        private fun setEndpoint(compact: Boolean) {
+            progress = if (compact) 1f else 0f
+            isCompact = compact
+        }
+    }
+
+    /** Lets the bar turn into a circle as the chats list scrolls ([onListScrolled]). */
+    fun setCompactEnabled(enabled: Boolean) {
+        if (compactEnabledState != enabled) {
+            compactEnabledState = enabled
+            if (!enabled) compactDriver.expand()
+        }
+    }
+
+    /** A search circle at the bar's end, as in Glasmio's demo. */
+    fun setSearchEnabled(enabled: Boolean, label: String) {
+        searchLabel = label
+        searchEnabledState = enabled
+    }
+
+    fun setSearchListener(listener: Runnable?) {
+        searchListener = listener
+    }
+
+    /** RecyclerView.SCROLL_STATE_* of the list under the bar. */
+    fun onListScrollStateChanged(state: Int) {
+        if (compactEnabledState && useNativeNavigation()) compactDriver.onScrollState(state)
+    }
+
+    /** The list under the bar moved by dy px (down is positive); range is all it can scroll, px. */
+    fun onListScrolled(dy: Int, atStart: Boolean, atEnd: Boolean, range: Int) {
+        if (compactEnabledState && useNativeNavigation()) {
+            compactDriver.onScrolled(dy.toFloat(), atStart, atEnd, range.toFloat())
+        }
+    }
+
+    /** Brings the tabs back from the circle. */
+    fun expand() {
+        compactDriver.expand()
+    }
+
+    private var swallowGesture = false
+
     init {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
     }
@@ -151,12 +290,28 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
+            swallowGesture = useNativeNavigation() && compactDriver.isCompact && !inCompactControl(event.x)
+        }
+        if (swallowGesture) {
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                swallowGesture = false
+            }
+            return true
         }
         if (useNativeNavigation()) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) nativeLongPressed = false
             nativeGesture.onTouchEvent(event)
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    /** In the circles' columns at the bar's start and (with search) its end. */
+    private fun inCompactControl(x: Float): Boolean {
+        val slot = insetPx + 58f * resources.displayMetrics.density
+        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val fromStart = if (rtl) width - x else x
+        val fromEnd = width - fromStart
+        return fromStart <= slot || (searchEnabledState && fromEnd <= slot)
     }
 
     // Both tab strips attach a GONE host before knowing whether the titles fit.
@@ -456,7 +611,18 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             }
             GlasmioTabItem(index, tab.nativeLabel(), symbol)
         }
-        val compact = remember { mutableFloatStateOf(0f) }
+        val compactOn = compactEnabledState
+        val compact = animateFloatAsState(
+            targetValue = if (compactOn && compactDriver.isCompact) 1f else 0f,
+            animationSpec = navigationSpring(.3f),
+            label = "LiquidTabBarCompact",
+        )
+        val interior = compactOn && compactDriver.progress > 0f && compactDriver.progress < 1f
+        val hint = animateFloatAsState(
+            targetValue = if (interior) compactDriver.progress else 0f,
+            animationSpec = navigationSpring(if (!interior) .3f else if (compactDriver.tracking) .1f else .5f),
+            label = "LiquidTabBarScrollHint",
+        )
         val external = selectedIndexState.coerceIn(tabs.indices)
         var selected by remember { mutableIntStateOf(external) }
         LaunchedEffect(external, resetTick) { selected = external }
@@ -475,20 +641,46 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 }
             }) {
                 Box(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
-                    GlasmioNavigationBar(
-                        items = items, selectedKey = selected,
-                        onSelected = { index ->
-                            if (!nativeLongPressed) {
-                                selected = index
-                                if (index != external) listener?.onTabSelected(index)
-                            }
-                        },
-                        onReselect = { if (!nativeLongPressed) reselectListener?.onTabReselected(it) },
-                        onExpand = {}, compactProgress = compact, compactSize = 44.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                        backdrop = backdrop,
-                        onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
-                    )
+                    val onSelected: (Int) -> Unit = { index ->
+                        if (index == SEARCH_KEY) {
+                            searchListener?.run()
+                        } else if (!nativeLongPressed) {
+                            selected = index
+                            if (index != external) listener?.onTabSelected(index)
+                        }
+                    }
+                    val onReselect: (Int) -> Unit = { if (!nativeLongPressed) reselectListener?.onTabReselected(it) }
+                    val barModifier = Modifier.fillMaxWidth().graphicsLayer {
+                        // Glasmio's scroll hint: the whole bar, its circle included, 5% at most
+                        val scale = 1f - .05f * hint.value
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin.Center
+                    }
+                    if (searchEnabledState) {
+                        GlasmioNavigationBarWithTrailingItem(
+                            items = items,
+                            trailingItem = GlasmioTabItem(SEARCH_KEY, searchLabel, SfSymbol.Search),
+                            selectedKey = selected,
+                            onSelected = onSelected,
+                            onReselect = onReselect,
+                            onExpand = { compactDriver.expand() },
+                            compactProgress = compact, compactSize = 44.dp,
+                            modifier = barModifier,
+                            backdrop = backdrop,
+                            onItemBoundsChanged = { index, bounds -> if (index != SEARCH_KEY) nativeBounds[index] = bounds },
+                        )
+                    } else {
+                        GlasmioNavigationBar(
+                            items = items, selectedKey = selected,
+                            onSelected = onSelected,
+                            onReselect = onReselect,
+                            onExpand = { compactDriver.expand() }, compactProgress = compact, compactSize = 44.dp,
+                            modifier = barModifier,
+                            backdrop = backdrop,
+                            onItemBoundsChanged = { index, bounds -> nativeBounds[index] = bounds },
+                        )
+                    }
                 }
             }
         }
@@ -540,6 +732,18 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     }
 
     companion object {
+        private const val SEARCH_KEY = -1
+        private const val INACTIVE = 0
+        private const val AWAITING = 1
+        private const val ACTIVE = 2
+
+        /** Glasmio's navigation spring: .8 damping, the given response, s. */
+        private fun navigationSpring(response: Float) = spring<Float>(
+            dampingRatio = .8f,
+            stiffness = ((2.0 * Math.PI / response) * (2.0 * Math.PI / response)).toFloat(),
+            visibilityThreshold = .0001f,
+        )
+
         /** The glass needs RenderEffect; below Android 12 the bar stays Telegram's own. */
         @JvmStatic
         fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

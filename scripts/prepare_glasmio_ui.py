@@ -223,6 +223,18 @@ fun GlasmioHostedHeaderGroup(
         onEndpoints = { _, _ -> }, onGone = {}, onSettled = onSettled, staticArtwork = true, hostedHeightPx = heightPx)
 }
 """, encoding="utf-8")
+    # The demo's own bottom bar with the detached trailing (search) circle and its compact
+    # morph. Only the navigation part is taken: the floating search field stays the host's.
+    with zipfile.ZipFile(archive) as source:
+        search_suffix = "/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioFloatingSearch.kt"
+        search_paths = [name for name in source.namelist() if name.endswith(search_suffix)]
+        if len(search_paths) != 1:
+            raise RuntimeError("Pinned Glasmio floating search source not found")
+        floating = source.read(search_paths[0]).decode("utf-8")
+    nav_start = floating.index("/**\n * A navigation item can share the main capsule")
+    nav_end = floating.index("private fun Context.findActivity")
+    navigation = stage / "java/io/github/neoruaa/glasmio/scaffold/NavigationBarWithTrailingItem.kt"
+    navigation.write_text(floating[:floating.index("/**")] + floating[nav_start:nav_end], encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)

@@ -11706,6 +11706,9 @@
     <string name="GlassgramTabs">Bottom tabs</string>
     <string name="GlassgramTabsHeader">Tabs</string>
     <string name="GlassgramTabsInfo">Tick the tabs to show and hold one to drag it to its place. Chats always stay. The bar changes as soon as you go back.</string>
+    <string name="GlassgramCompactTabBar">Compact Tab Bar</string>
+    <string name="GlassgramTabBarSearch">Search in Tab Bar</string>
+    <string name="GlassgramCompactTabBarInfo">Compact Tab Bar: as the chats list scrolls down, the bar turns into a circle with the current tab; scroll back to the top or tap it to bring the tabs back. Search in Tab Bar puts search in a circle at the end of the bar instead of the row under the header.</string>
     <string name="GlassgramTabsApply">Restart to apply</string>
     <string name="GlassgramTabsReset">Reset to default tabs</string>
     <string name="GlassgramTabsDefault">Standard</string>
