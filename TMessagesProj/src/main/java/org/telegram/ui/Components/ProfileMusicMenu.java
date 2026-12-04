@@ -250,7 +250,8 @@ public class ProfileMusicMenu extends View {
                 }, LocaleController.getString(R.string.GlasmioMenuOptions),
                 LocaleController.getString(R.string.GlasmioMenuExpanded),
                 LocaleController.getString(R.string.GlasmioMenuCollapsed),
-                hidden -> source.setMenuHide(hidden ? 1f : 0f));
+                hidden -> source.setMenuHide(hidden ? 1f : 0f),
+                () -> { if (delegate != null) delegate.loadMore(); });
         if (nativeSession == null) return false;
         open = true;
         setVisibility(VISIBLE);
