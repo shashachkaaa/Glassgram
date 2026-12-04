@@ -150,6 +150,13 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
+        if (org.telegram.messenger.GlassgramConfig.glassPanels && context.getWindow().getDecorView().getWidth() > 0) {
+            org.telegram.liquidglass.GlasmioNativeWindows.textDialog(context, title.toString(), text,
+                    getString(R.string.Close), getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(text),
+                    extra == null ? null : extra.toString(), extraAction,
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
+            return;
+        }
         final TextView view = new TextView(context);
         view.setText(text);
         view.setTextIsSelectable(true);
@@ -1223,10 +1230,7 @@ public final class GlassgramApiUi {
         final java.util.Calendar end = winter != null ? dayOf(winter.optString("end")) : null;
         final boolean set = start != null && end != null;
         final String now = set ? formatString(R.string.GlassgramApiWinterNow, dayText(start), dayText(end)) : getString(R.string.GlassgramApiWinterDefault);
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiWinterDays))
-                .setMessage(now + "\n\n" + getString(R.string.GlassgramApiWinterInfo))
-                .setPositiveButton(getString(R.string.GlassgramApiWinterChange), (d, w) -> {
+        final Runnable change = () -> {
                     // the days to start from: the team's, or the coming winter's own
                     final java.util.Calendar today = java.util.Calendar.getInstance();
                     java.util.Calendar first = start;
@@ -1250,10 +1254,8 @@ public final class GlassgramApiUi {
                             saveWinterDays(fragment, picked, pickedLast);
                         });
                     });
-                })
-                .setNegativeButton(getString(R.string.Close), null);
-        if (set) {
-            builder.setNeutralButton(getString(R.string.GlassgramApiWinterReset), (d, w) -> {
+        };
+        final Runnable reset = () -> {
                 final AlertDialog progress = progress(fragment);
                 GlassgramApi.call(fragment.getCurrentAccount(), "DELETE", "/config/winter", null, response -> {
                     progress.dismiss();
@@ -1264,9 +1266,22 @@ public final class GlassgramApiUi {
                         showError(fragment, response);
                     }
                 });
-            });
+        };
+        final String title = getString(R.string.GlassgramApiWinterDays);
+        final String message = now + "\n\n" + getString(R.string.GlassgramApiWinterInfo);
+        if (org.telegram.messenger.GlassgramConfig.glassPanels && context.getWindow().getDecorView().getWidth() > 0) {
+            org.telegram.liquidglass.GlasmioNativeWindows.alert(context, title, message,
+                    getString(R.string.Close), getString(R.string.GlassgramApiWinterChange), change,
+                    set ? getString(R.string.GlassgramApiWinterReset) : null, set ? reset : null,
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
+        } else {
+            final AlertDialog.Builder builder = new AlertDialog.Builder(context)
+                    .setTitle(title).setMessage(message)
+                    .setPositiveButton(getString(R.string.GlassgramApiWinterChange), (d, w) -> change.run())
+                    .setNegativeButton(getString(R.string.Close), null);
+            if (set) builder.setNeutralButton(getString(R.string.GlassgramApiWinterReset), (d, w) -> reset.run());
+            builder.show();
         }
-        builder.show();
     }
 
     private static void pickDay(Activity context, CharSequence title, java.util.Calendar initial, Utilities.Callback<java.util.Calendar> onPicked) {
