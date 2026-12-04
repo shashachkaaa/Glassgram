@@ -1718,143 +1718,91 @@ public final class GlassgramApiUi {
         }
         final JSONObject match = rule != null ? rule.optJSONObject("match") : null;
         final JSONArray off = rule != null ? rule.optJSONArray("off") : null;
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        final EditTextBoldCursor[] fields = new EditTextBoldCursor[MATCH_KEYS.length];
-        for (int i = 0; i < MATCH_KEYS.length; i++) {
-            final boolean number = MATCH_KEYS[i].startsWith("sdk_");
-            fields[i] = field(context, getString(MATCH_HINTS[i]), number, false);
-            if (MATCH_KEYS[i].startsWith("version_")) {
-                fields[i].setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-                fields[i].setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));
-            }
-            if (match != null && match.has(MATCH_KEYS[i])) {
-                fields[i].setText(String.valueOf(match.opt(MATCH_KEYS[i])));
-            } else if ("model".equals(MATCH_KEYS[i]) && model != null) {
-                fields[i].setText(model);
-            }
-            layout.addView(fields[i], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 4, 24, 0));
-        }
-        final TextView offHeader = new TextView(context);
-        offHeader.setText(getString(R.string.GlassgramApiRuleOff));
-        offHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        offHeader.setTypeface(AndroidUtilities.bold());
-        offHeader.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        layout.addView(offHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 16, 24, 4));
         final String[] features = org.telegram.messenger.GlassgramRemoteConfig.FEATURES;
-        final org.telegram.ui.Cells.CheckBoxCell[] checks = new org.telegram.ui.Cells.CheckBoxCell[features.length];
+        final String[] hints = new String[MATCH_KEYS.length + 1];
+        final String[] initial = new String[hints.length];
+        final int[] kinds = new int[hints.length];
+        for (int i = 0; i < MATCH_KEYS.length; i++) {
+            hints[i] = getString(MATCH_HINTS[i]);
+            kinds[i] = MATCH_KEYS[i].startsWith("sdk_") ? 1 : MATCH_KEYS[i].startsWith("version_") ? 2 : 0;
+            initial[i] = match != null && match.has(MATCH_KEYS[i]) ? String.valueOf(match.opt(MATCH_KEYS[i]))
+                    : "model".equals(MATCH_KEYS[i]) && model != null ? model : "";
+        }
+        hints[MATCH_KEYS.length] = getString(R.string.GlassgramApiRuleNote);
+        initial[MATCH_KEYS.length] = rule == null ? "" : rule.optString("note");
+        kinds[MATCH_KEYS.length] = 3;
+        final String[] labels = new String[features.length];
+        final boolean[] checked = new boolean[features.length];
         for (int i = 0; i < features.length; i++) {
-            boolean checked = false;
-            for (int j = 0; off != null && j < off.length(); j++) {
-                checked |= features[i].equals(off.optString(j));
-            }
-            final org.telegram.ui.Cells.CheckBoxCell check = new org.telegram.ui.Cells.CheckBoxCell(context, 1);
-            check.setBackground(Theme.getSelectorDrawable(false));
-            check.setText(featureLabel(features[i]), "", checked, false);
-            check.setOnClickListener(v -> check.setChecked(!check.isChecked(), true));
-            checks[i] = check;
-            layout.addView(check, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+            labels[i] = featureLabel(features[i]).toString();
+            for (int j = 0; off != null && j < off.length(); j++) checked[i] |= features[i].equals(off.optString(j));
         }
-        final EditTextBoldCursor note = field(context, getString(R.string.GlassgramApiRuleNote), false, true);
-        if (rule != null) {
-            note.setText(rule.optString("note"));
-        }
-        layout.addView(note, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 8, 24, 8));
-        final TextView info = new TextView(context);
-        info.setText(getString(R.string.GlassgramApiRuleInfo));
-        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        info.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        layout.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 8));
-        final ScrollView scroll = new ScrollView(context);
-        scroll.addView(layout);
-
-        final AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(getString(rule != null ? R.string.GlassgramApiRuleEdit : R.string.GlassgramApiRuleNew))
-                .setView(scroll)
-                .setPositiveButton(getString(R.string.Save), null)
-                .setNeutralButton(getString(R.string.GlassgramApiRuleCheck), null)
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .create();
         final int account = fragment.getCurrentAccount();
-        final Utilities.Callback<JSONObject> collect = target -> {
-            for (int i = 0; i < MATCH_KEYS.length; i++) {
-                final String value = fields[i].getText().toString().trim();
-                if (value.isEmpty()) {
-                    continue;
-                }
-                try {
-                    if (MATCH_KEYS[i].startsWith("sdk_")) {
-                        target.put(MATCH_KEYS[i], Utilities.parseInt(value));
-                    } else {
-                        target.put(MATCH_KEYS[i], value);
+        final boolean[] busy = {false};
+        org.telegram.liquidglass.GlasmioFormSheet.show(context,
+                getString(rule != null ? R.string.GlassgramApiRuleEdit : R.string.GlassgramApiRuleNew),
+                null, hints, initial, kinds, getString(R.string.GlassgramApiRuleOff), labels, checked,
+                getString(R.string.GlassgramApiRuleInfo), getString(R.string.Cancel), getString(R.string.Save),
+                getString(R.string.GlassgramApiRuleCheck), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                (action, values, selected, dismiss) -> {
+                    if (busy[0]) return;
+                    final JSONObject newMatch = new JSONObject();
+                    for (int i = 0; i < MATCH_KEYS.length; i++) {
+                        final String value = values[i].trim();
+                        if (value.isEmpty()) continue;
+                        try {
+                            if (MATCH_KEYS[i].startsWith("sdk_")) newMatch.put(MATCH_KEYS[i], Utilities.parseInt(value));
+                            else newMatch.put(MATCH_KEYS[i], value);
+                        } catch (Exception ignore) {}
                     }
-                } catch (Exception ignore) {
-                }
-            }
-        };
-        dialog.show();
-        final View check = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
-        if (check != null) {
-            check.setOnClickListener(v -> {
-                final JSONObject newMatch = new JSONObject();
-                collect.run(newMatch);
-                GlassgramApi.call(account, "POST", "/config/preview", GlassgramApi.json("match", newMatch), response -> {
-                    if (!response.ok()) {
-                        Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
+                    if (action == 1) {
+                        busy[0] = true;
+                        GlassgramApi.call(account, "POST", "/config/preview", GlassgramApi.json("match", newMatch), response -> {
+                            busy[0] = false;
+                            if (!response.ok()) {
+                                Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            final JSONArray models = response.json.optJSONArray("models");
+                            final StringBuilder text = new StringBuilder(formatString(R.string.GlassgramApiRulePreview, response.json.optInt("installs")));
+                            for (int i = 0; models != null && i < Math.min(5, models.length()); i++) {
+                                final JSONArray row = models.optJSONArray(i);
+                                if (row != null) text.append(i == 0 ? ": " : ", ").append(row.optString(0)).append(" (").append(row.optInt(1)).append(')');
+                            }
+                            Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+                        });
                         return;
                     }
-                    final JSONArray models = response.json.optJSONArray("models");
-                    final StringBuilder text = new StringBuilder(formatString(R.string.GlassgramApiRulePreview, response.json.optInt("installs")));
-                    for (int i = 0; models != null && i < Math.min(5, models.length()); i++) {
-                        final JSONArray row = models.optJSONArray(i);
-                        text.append(i == 0 ? ": " : ", ").append(row.optString(0)).append(" (").append(row.optInt(1)).append(')');
+                    final JSONArray newOff = new JSONArray();
+                    for (int i = 0; i < features.length; i++) if (selected[i]) newOff.put(features[i]);
+                    if (newOff.length() == 0) {
+                        Toast.makeText(context, getString(R.string.GlassgramApiRuleNothingOff), Toast.LENGTH_SHORT).show();
+                        return;
                     }
-                    Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+                    final JSONObject body = GlassgramApi.json("match", newMatch, "off", newOff,
+                            "note", values[MATCH_KEYS.length].trim(), "enabled", rule == null || rule.optBoolean("enabled", true));
+                    final Runnable send = () -> {
+                        if (busy[0]) return;
+                        busy[0] = true;
+                        GlassgramApi.call(account, rule == null ? "POST" : "PUT",
+                                rule == null ? "/config/rules" : "/config/rules/" + rule.optLong("id"), body, response -> {
+                                    busy[0] = false;
+                                    if (response.ok()) {
+                                        dismiss.run();
+                                        showDone(fragment, getString(R.string.GlassgramApiSaved));
+                                        org.telegram.messenger.GlassgramRemoteConfig.refresh(0, null);
+                                    } else {
+                                        Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                    };
+                    if (newMatch.length() == 0) {
+                        org.telegram.liquidglass.GlasmioNativeWindows.alert(context,
+                                getString(R.string.GlassgramApiRuleAllPhones), getString(R.string.GlassgramApiRuleAllPhonesConfirm),
+                                getString(R.string.Cancel), getString(R.string.Save), send, null, null,
+                                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
+                    } else send.run();
                 });
-            });
-        }
-        final View save = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (save != null) {
-            save.setOnClickListener(v -> {
-                final JSONObject newMatch = new JSONObject();
-                collect.run(newMatch);
-                final JSONArray newOff = new JSONArray();
-                for (int i = 0; i < features.length; i++) {
-                    if (checks[i].isChecked()) {
-                        newOff.put(features[i]);
-                    }
-                }
-                if (newOff.length() == 0) {
-                    AndroidUtilities.shakeViewSpring(offHeader);
-                    Toast.makeText(context, getString(R.string.GlassgramApiRuleNothingOff), Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                final JSONObject body = GlassgramApi.json("match", newMatch, "off", newOff, "note", note.getText().toString().trim(),
-                        "enabled", rule == null || rule.optBoolean("enabled", true));
-                final Runnable send = () -> GlassgramApi.call(account, rule == null ? "POST" : "PUT",
-                        rule == null ? "/config/rules" : "/config/rules/" + rule.optLong("id"), body, response -> {
-                            if (response.ok()) {
-                                dialog.dismiss();
-                                showDone(fragment, getString(R.string.GlassgramApiSaved));
-                                // this phone follows the change at once
-                                org.telegram.messenger.GlassgramRemoteConfig.refresh(0, null);
-                            } else {
-                                Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
-                            }
-                        });
-                if (newMatch.length() == 0) {
-                    // every phone: worth a second look
-                    new AlertDialog.Builder(context)
-                            .setTitle(getString(R.string.GlassgramApiRuleAllPhones))
-                            .setMessage(getString(R.string.GlassgramApiRuleAllPhonesConfirm))
-                            .setPositiveButton(getString(R.string.Save), (d2, w2) -> send.run())
-                            .setNegativeButton(getString(R.string.Cancel), null)
-                            .showGlasmio();
-                } else {
-                    send.run();
-                }
-            });
-        }
     }
 
     // --- Bans -------------------------------------------------------------------------------------
@@ -2490,54 +2438,38 @@ public final class GlassgramApiUi {
         for (int i = 0; current != null && i < current.length(); i++) {
             theirs.add(current.optString(i));
         }
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        final TextView info = new TextView(context);
         String infoText = getString(R.string.GlassgramApiRightsInfo);
         if (existing) {
             infoText = getString(admin.optBoolean("custom_rights") ? R.string.GlassgramApiRightsOwn : R.string.GlassgramApiRightsByLevel) + "\n\n" + infoText;
         }
-        info.setText(infoText);
-        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        info.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        layout.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 4, 24, 8));
         final String[] ids = new String[rights.length()];
-        final org.telegram.ui.Cells.CheckBoxCell[] checks = new org.telegram.ui.Cells.CheckBoxCell[rights.length()];
+        final String[] labels = new String[rights.length()];
+        final boolean[] checked = new boolean[rights.length()];
         for (int i = 0; i < rights.length(); i++) {
             final JSONObject right = rights.optJSONObject(i);
             ids[i] = right.optString("id");
-            final org.telegram.ui.Cells.CheckBoxCell check = new org.telegram.ui.Cells.CheckBoxCell(context, 1);
-            check.setBackground(Theme.getSelectorDrawable(false));
-            check.setText(rightLabel(ids[i], right.optString("name")), "", theirs.contains(ids[i]), false);
-            check.setOnClickListener(v -> check.setChecked(!check.isChecked(), true));
-            checks[i] = check;
-            layout.addView(check, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+            labels[i] = rightLabel(ids[i], right.optString("name")).toString();
+            checked[i] = theirs.contains(ids[i]);
         }
-        final ScrollView scroll = new ScrollView(context);
-        scroll.addView(layout);
         final int account = fragment.getCurrentAccount();
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(existing ? formatString(R.string.GlassgramApiRightsTitle, adminTitle(userId, admin)) : getString(R.string.GlassgramApiModeratorWithRights))
-                .setView(scroll)
-                .setPositiveButton(getString(R.string.Save), (d, w) -> {
-                    final JSONArray chosen = new JSONArray();
-                    for (int i = 0; i < checks.length; i++) {
-                        if (checks[i].isChecked()) {
-                            chosen.put(ids[i]);
-                        }
+        org.telegram.liquidglass.GlasmioFormSheet.show(context,
+                existing ? formatString(R.string.GlassgramApiRightsTitle, adminTitle(userId, admin)) : getString(R.string.GlassgramApiModeratorWithRights),
+                infoText, new String[0], new String[0], new int[0], null, labels, checked, null,
+                getString(R.string.Cancel), getString(R.string.Save),
+                existing && admin.optBoolean("custom_rights") ? getString(R.string.GlassgramApiRightsLevel) : null,
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), (action, values, selected, dismiss) -> {
+                    final JSONObject body;
+                    if (action == 1) {
+                        body = GlassgramApi.json("rights", JSONObject.NULL);
+                    } else {
+                        final JSONArray chosen = new JSONArray();
+                        for (int i = 0; i < ids.length; i++) if (selected[i]) chosen.put(ids[i]);
+                        body = existing ? GlassgramApi.json("rights", chosen)
+                                : GlassgramApi.json("level", levels.optJSONObject(0).optInt("level"), "rights", chosen);
                     }
-                    // a new one is appointed at the lowest level, with just these rights
-                    final JSONObject body = existing ? GlassgramApi.json("rights", chosen)
-                            : GlassgramApi.json("level", levels.optJSONObject(0).optInt("level"), "rights", chosen);
+                    dismiss.run();
                     GlassgramApi.call(account, "PUT", "/admins/" + userId, body, adminSaved(fragment, progress(fragment)));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null);
-        if (existing && admin.optBoolean("custom_rights")) {
-            builder.setNeutralButton(getString(R.string.GlassgramApiRightsLevel), (d, w) ->
-                    GlassgramApi.call(account, "PUT", "/admins/" + userId, GlassgramApi.json("rights", JSONObject.NULL),
-                            adminSaved(fragment, progress(fragment))));
-        }
-        builder.show();
+                });
     }
 
     private static String adminTitle(long userId, JSONObject admin) {
