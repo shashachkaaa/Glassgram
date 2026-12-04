@@ -353,7 +353,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         opened = true;
         openedAt = SystemClock.uptimeMillis();
         reportShown(true);
-        bar.setMenuOverlay(this, item);
+        // Keep the overlay registered for dismissal, but do not activate the
+        // legacy ActionBar pill suppression: native Glasmio owns its visibility.
+        bar.setMenuOverlay(this, null);
         return true;
     }
 
