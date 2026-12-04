@@ -128,6 +128,14 @@ object GlasmioChoiceMenu {
             collapsedDescription, null, false, null, null)
 
     fun interface AnchorVisibility { fun setHidden(hidden: Boolean) }
+
+    @JvmStatic
+    fun openTreeWithVisibility(activity: Activity, anchor: View, entries: Array<Entry>,
+                 dark: Boolean, accent: Int, onClosed: Runnable?,
+                 title: String, expandedDescription: String, collapsedDescription: String,
+                 visibility: AnchorVisibility): Session? =
+        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, null, false, visibility, null)
     fun interface AnchorArtwork { fun draw(canvas: android.graphics.Canvas, width: Int, height: Int) }
 
     @JvmStatic
