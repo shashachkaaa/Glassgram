@@ -68,6 +68,7 @@ public class ProfileMusicMenu extends View {
         void loadMore();
     }
 
+    public static final int MAX_PREVIEW_TRACKS = 5;
     private static final long OPEN_MS = 400, CLOSE_MS = 290;
     /**
      * The way open, as on iOS: to DROP the pill swells down into a big drop of frosted glass under
@@ -210,10 +211,14 @@ public class ProfileMusicMenu extends View {
         } else if (getVisibility() == VISIBLE) invalidate();
     }
 
+    private int previewTrackCount() {
+        return delegate == null ? 0 : Math.min(MAX_PREVIEW_TRACKS, delegate.getTrackCount());
+    }
+
     private GlasmioChoiceMenu.Entry[] nativeEntries() {
         final ArrayList<GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
         if (delegate == null) return new GlasmioChoiceMenu.Entry[0];
-        for (int i = 0; i < delegate.getTrackCount(); i++) {
+        for (int i = 0; i < previewTrackCount(); i++) {
             final MessageObject track = delegate.getTrack(i);
             if (track == null) continue;
             final CharSequence title = track.getMusicTitle();
@@ -251,7 +256,7 @@ public class ProfileMusicMenu extends View {
                 LocaleController.getString(R.string.GlasmioMenuExpanded),
                 LocaleController.getString(R.string.GlasmioMenuCollapsed),
                 hidden -> source.setMenuHide(hidden ? 1f : 0f),
-                () -> { if (delegate != null) delegate.loadMore(); });
+                () -> { if (delegate != null && previewTrackCount() < MAX_PREVIEW_TRACKS) delegate.loadMore(); });
         if (nativeSession == null) return false;
         open = true;
         setVisibility(VISIBLE);
@@ -338,7 +343,7 @@ public class ProfileMusicMenu extends View {
     }
 
     private float contentHeight() {
-        final int count = delegate != null ? delegate.getTrackCount() : 0;
+        final int count = previewTrackCount();
         return dp(PAD_TOP_DP) + count * dp(ROW_DP) + dp(DIVIDER_DP) + dp(FOOTER_DP) + dp(PAD_BOTTOM_DP);
     }
 
@@ -494,7 +499,7 @@ public class ProfileMusicMenu extends View {
         if (delegate == null) return;
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         final int grayColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-        final int count = delegate.getTrackCount();
+        final int count = previewTrackCount();
         final float left = panel.left, right = panel.right;
         final float rowHeight = dp(ROW_DP);
         float y = panel.top + dp(PAD_TOP_DP) - scrollY;
@@ -553,7 +558,7 @@ public class ProfileMusicMenu extends View {
                     titlePaint, Math.max(0f, footerWidth), TextUtils.TruncateAt.END), 15.5f);
         }
         footerText.draw(canvas, footerX, cy, textColor, alpha);
-        if (delegate != null && scrollY >= maxScroll() - rowHeight * 2) delegate.loadMore();
+        if (delegate != null && count < MAX_PREVIEW_TRACKS && scrollY >= maxScroll() - rowHeight * 2) delegate.loadMore();
     }
 
     private final RectF pressedRect = new RectF();
@@ -568,7 +573,7 @@ public class ProfileMusicMenu extends View {
     private int hit(float x, float y) {
         if (!panel.contains(x, y) || delegate == null) return NONE;
         final float inside = y - panel.top - dp(PAD_TOP_DP) + scrollY;
-        final int count = delegate.getTrackCount();
+        final int count = previewTrackCount();
         if (inside >= 0 && inside < count * dp(ROW_DP)) return (int) (inside / dp(ROW_DP));
         final float footerTop = count * dp(ROW_DP) + dp(DIVIDER_DP);
         if (inside >= footerTop && inside < footerTop + dp(FOOTER_DP)) return FOOTER;
@@ -629,7 +634,7 @@ public class ProfileMusicMenu extends View {
         if (delegate == null) return;
         if (at == FOOTER) {
             delegate.onShowPlaylist();
-        } else if (at >= 0 && at < delegate.getTrackCount()) {
+        } else if (at >= 0 && at < previewTrackCount()) {
             final MessageObject track = delegate.getTrack(at);
             if (track != null) delegate.onTrackClick(track);
         }

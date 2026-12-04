@@ -639,6 +639,11 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
 
     /* Pages: the cover, the lyrics, the queue */
 
+    /** Open the full queue directly from a profile's playlist shortcut. */
+    public void showPlaylist() {
+        setPage(PAGE_QUEUE);
+    }
+
     private void setPage(int newPage) {
         if (page == newPage) {
             return;

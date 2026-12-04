@@ -9545,11 +9545,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public void loadMore() {
-                if (savedMusicList != null && !savedMusicList.loading && !savedMusicList.endReached) savedMusicList.load();
+                if (savedMusicList != null && savedMusicList.list.size() < ProfileMusicMenu.MAX_PREVIEW_TRACKS
+                        && !savedMusicList.loading && !savedMusicList.endReached) savedMusicList.load();
             }
         });
         musicMenu.show(musicView);
-        if (!savedMusicList.loading && !savedMusicList.endReached) savedMusicList.load();
+        if (savedMusicList.list.size() < ProfileMusicMenu.MAX_PREVIEW_TRACKS
+                && !savedMusicList.loading && !savedMusicList.endReached) savedMusicList.load();
     }
 
     /** Plays the track of this profile's music picked, or pauses it if it is the one playing. */
@@ -9575,7 +9577,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (savedMusicList.list.isEmpty()) return;
             playProfileTrack(savedMusicList.list.get(0));
         }
-        showDialog(org.telegram.ui.music.GlassgramMusicPlayer.create(getParentActivity(), resourcesProvider));
+        final android.app.Dialog player = org.telegram.ui.music.GlassgramMusicPlayer.create(getParentActivity(), resourcesProvider);
+        if (showDialog(player) != null && player instanceof org.telegram.ui.music.GlassgramMusicPlayer) {
+            ((org.telegram.ui.music.GlassgramMusicPlayer) player).showPlaylist();
+        }
     }
 
     /* The profile color over the whole page, see ProfilePageColors */
