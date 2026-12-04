@@ -125,6 +125,14 @@ object GlasmioChoiceMenu {
     fun interface AnchorVisibility { fun setHidden(hidden: Boolean) }
 
     @JvmStatic
+    fun openCropped(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
+                    dark: Boolean, accent: Int, onClosed: Runnable?, title: String,
+                    expandedDescription: String, collapsedDescription: String,
+                    visibility: AnchorVisibility): Session? =
+        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, bounds, false, visibility, null)
+
+    @JvmStatic
     fun openProfile(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
                     dark: Boolean, accent: Int, onClosed: Runnable?, title: String,
                     expandedDescription: String, collapsedDescription: String,
