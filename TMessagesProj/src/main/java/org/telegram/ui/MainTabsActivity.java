@@ -817,6 +817,35 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session accountSelectorSession;
+
+    private android.graphics.drawable.Drawable accountMenuIcon(int resId) {
+        final android.graphics.drawable.Drawable icon = getContext().getResources().getDrawable(resId).mutate();
+        icon.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                getThemedColor(Theme.key_actionBarDefaultSubmenuItem), android.graphics.PorterDuff.Mode.SRC_IN));
+        return icon;
+    }
+
+    private android.graphics.drawable.Drawable accountMenuAvatar(int account, TLRPC.User user) {
+        final AvatarDrawable placeholder = new AvatarDrawable(user);
+        android.graphics.Bitmap bitmap = null;
+        final org.telegram.messenger.ImageLocation location = org.telegram.messenger.ImageLocation.getForUserOrChat(
+                account, user, org.telegram.messenger.ImageLocation.TYPE_SMALL);
+        if (location != null) {
+            final android.graphics.drawable.BitmapDrawable cached = org.telegram.messenger.ImageLoader.getInstance()
+                    .getImageFromMemory(location.location, null, "50_50");
+            if (cached != null) bitmap = cached.getBitmap();
+        }
+        if (bitmap == null && user.photo != null && user.photo.strippedBitmap != null) {
+            bitmap = user.photo.strippedBitmap.getBitmap();
+        }
+        if (bitmap == null || bitmap.isRecycled()) return placeholder;
+        final androidx.core.graphics.drawable.RoundedBitmapDrawable avatar =
+                androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(getContext().getResources(), bitmap);
+        avatar.setCircular(true);
+        return avatar;
+    }
+
     public boolean openAccountSelector(View button) {
         final ArrayList<Integer> accountNumbers = new ArrayList<>();
 
@@ -837,28 +866,85 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return 0;
         });
 
-        ItemOptions o = ItemOptions.makeOptions(this, button);
-        if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
-            o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), () -> {
-                int freeAccounts = 0;
-                Integer availableAccount = null;
-                for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
-                    if (!UserConfig.getInstance(a).isClientActivated()) {
-                        freeAccounts++;
-                        if (availableAccount == null) {
-                            availableAccount = a;
-                        }
+        if (accountSelectorSession != null) {
+            accountSelectorSession.close();
+            return true;
+        }
+
+        final Runnable addAccount = () -> {
+            int freeAccounts = 0;
+            Integer availableAccount = null;
+            for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
+                if (!UserConfig.getInstance(a).isClientActivated()) {
+                    freeAccounts++;
+                    if (availableAccount == null) {
+                        availableAccount = a;
                     }
                 }
-                if (!UserConfig.hasPremiumOnAccounts()) {
-                    freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
-                }
-                if (freeAccounts > 0 && availableAccount != null) {
-                    presentFragment(new LoginActivity(availableAccount));
-                } else if (!UserConfig.hasPremiumOnAccounts()) {
-                    showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
-                }
-            });
+            }
+            if (!UserConfig.hasPremiumOnAccounts()) {
+                freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
+            }
+            if (freeAccounts > 0 && availableAccount != null) {
+                presentFragment(new LoginActivity(availableAccount));
+            } else if (!UserConfig.hasPremiumOnAccounts()) {
+                showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
+            }
+        };
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && GlassgramConfig.glassPanels
+                && GlassgramConfig.iosTransitions && getParentActivity() != null) {
+            final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+            final boolean canAdd = UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT;
+            if (canAdd) {
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(getString(R.string.AddAccount),
+                        accountMenuIcon(R.drawable.msg_addbot), true, false, null, null, false, null, addAccount));
+            }
+            if (BuildConfig.DEBUG_PRIVATE_VERSION) {
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry("Dump Canvas",
+                        accountMenuIcon(R.drawable.menu_download_round), true, false, null, null, false, null,
+                        () -> AndroidUtilities.runOnUIThread(this::dumpCanvas, 1000)));
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry("Test",
+                        accountMenuIcon(R.drawable.menu_feature_paid), true, false, null, null, false, null,
+                        () -> presentFragment(new NestedRecyclerCoordinatorTestActivity())));
+            }
+            boolean separator = !entries.isEmpty();
+            for (int account : accountNumbers) {
+                final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                if (user == null) continue;
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(UserObject.getUserName(user),
+                        accountMenuAvatar(account, user), true, false, currentAccount == account, null,
+                        separator, null, () -> {
+                            if (currentAccount != account && LaunchActivity.instance != null) {
+                                LaunchActivity.instance.switchToAccount(account, true);
+                            }
+                        }));
+                separator = false;
+            }
+            final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] menuEntries =
+                    entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]);
+            final Runnable closed = () -> accountSelectorSession = null;
+            if (liquidTabs != null && useLiquidTabs()) {
+                accountSelectorSession = liquidTabs.openNativeTabMenu(getParentActivity(), button, menuEntries,
+                        Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton), closed,
+                        getString(R.string.GlasmioMenuOptions), getString(R.string.GlasmioMenuExpanded),
+                        getString(R.string.GlasmioMenuCollapsed));
+            }
+            if (accountSelectorSession == null) {
+                accountSelectorSession = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(
+                        getParentActivity(), button, menuEntries, Theme.isCurrentThemeDark(),
+                        getThemedColor(Theme.key_dialogButton), closed, getString(R.string.GlasmioMenuOptions),
+                        getString(R.string.GlasmioMenuExpanded), getString(R.string.GlasmioMenuCollapsed));
+            }
+            if (accountSelectorSession != null) {
+                HintsController.Hint.AccountSwitchHint.doNotShowAgain();
+                return true;
+            }
+        }
+
+        ItemOptions o = ItemOptions.makeOptions(this, button);
+        if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
+            o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), addAccount);
         }
 
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
@@ -1261,6 +1347,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onFragmentDestroy() {
+        if (accountSelectorSession != null) {
+            accountSelectorSession.dispose();
+            accountSelectorSession = null;
+        }
         AndroidUtilities.cancelRunOnUIThread(winterGreeting);
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
