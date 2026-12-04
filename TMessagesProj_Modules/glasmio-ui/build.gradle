@@ -34,7 +34,8 @@ android {
     }
     sourceSets {
         main {
-            java.srcDir(generatedMain.get().dir('java').asFile)
+            // AGP built-in Kotlin ignores additional Kotlin files registered as Java sources.
+            kotlin.directories.add(generatedMain.get().dir('java').asFile.absolutePath)
             res.srcDir(generatedMain.get().dir('res').asFile)
             assets.srcDir(generatedMain.get().dir('assets').asFile)
             resources.srcDir(generatedMain.get().dir('resources').asFile)
