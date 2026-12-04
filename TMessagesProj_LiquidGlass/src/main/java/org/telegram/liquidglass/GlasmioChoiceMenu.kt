@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
@@ -279,6 +284,15 @@ object GlasmioChoiceMenu {
                     )
                 } else {
                     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.60f).dp
+                    val density = LocalDensity.current
+                    val textMeasurer = rememberTextMeasurer()
+                    val longestTitle = currentEntries.maxOfOrNull { entry ->
+                        textMeasurer.measure(entry.title, style = TextStyle(fontSize = 17.sp),
+                            maxLines = if ('\n' in entry.title) 2 else 1).size.width
+                    } ?: 0
+                    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+                    val width = maxOf(240.dp, with(density) { longestTitle.toDp() } + 104.dp)
+                        .coerceAtMost((windowWidth - 24.dp).coerceAtLeast(1.dp))
                     GlasmioMenu(
                         expanded = session.expanded,
                         onExpandedChange = { session.expanded = it },
@@ -286,9 +300,10 @@ object GlasmioChoiceMenu {
                         modifier = Modifier.fillMaxSize(), backdrop = backdrop,
                         morphFromAnchor = true, alignToAnchorStart = false, anchorEnabled = false,
                         onHostAnchorHidden = handoff,
-                        menuWidth = 240.dp,
-                        heightOverride = minOf(maxHeight, (currentEntries.size * 44 + 20 +
-                            currentEntries.count { it.separatorBefore } * 12).dp),
+                        menuWidth = width,
+                        heightOverride = minOf(maxHeight, (20 + currentEntries.sumOf { entry ->
+                            44 + (if ('\n' in entry.title) 20 else 0) + (if (entry.subtitle != null) 12 else 0)
+                        }).dp),
                         onClosed = { dispose(true) },
                         anchor = {
                             Canvas(Modifier.fillMaxSize()) {
