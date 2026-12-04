@@ -5,6 +5,11 @@ import android.graphics.RenderNode
 import android.graphics.Rect as AndroidRect
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
@@ -155,6 +160,8 @@ object GlasmioChoiceMenu {
                         }
                     }
                 ) { childBackdrop, close ->
+                    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.60f).dp
+                    Column(Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
                     labels.forEachIndexed { index, label ->
                         val artwork = icons.getOrNull(index)
                         GlasmioMenuItem(title = label,
@@ -176,6 +183,7 @@ object GlasmioChoiceMenu {
                                 selectedIndex = index
                                 close()
                             })
+                    }
                     }
                 }
             }
