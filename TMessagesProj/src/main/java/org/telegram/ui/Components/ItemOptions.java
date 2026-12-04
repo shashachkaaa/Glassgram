@@ -1407,7 +1407,7 @@ public class ItemOptions {
         return this;
     }
     public ItemOptions show() {
-        if (actionBarPopupWindow != null || linearLayout != null || menuOverlayShown) {
+        if (actionBarPopupWindow != null || linearLayout != null || menuOverlayShown || nativeMenu != null) {
             return this;
         }
 
@@ -1440,7 +1440,7 @@ public class ItemOptions {
             }
         }
 
-        if (showInMenuOverlay()) {
+        if (showInMenuOverlay() || tryShowNativeMenu()) {
             return this;
         }
 
@@ -2040,12 +2040,13 @@ public class ItemOptions {
     }
 
     public boolean isShown() {
-        return actionBarPopupWindow != null && actionBarPopupWindow.isShowing() || menuOverlayShown;
+        return actionBarPopupWindow != null && actionBarPopupWindow.isShowing() || menuOverlayShown || nativeMenu != null;
     }
 
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menuOverlay;
     private org.telegram.ui.ActionBar.MenuOverlayHost menuOverlayHost;
     private boolean menuOverlayShown;
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session nativeMenu;
 
     /**
      * Shows the options in the screen's menu overlay instead of a popup window: the menu grows out of the host
@@ -2074,6 +2075,35 @@ public class ItemOptions {
         return true;
     }
 
+    /** Ordinary anchored button menus can use the native menu without moving the scrim.
+     * Complex previews, persistent selectors and custom positioning retain their own lifecycle. */
+    private boolean tryShowNativeMenu() {
+        if (!org.telegram.messenger.GlassgramConfig.glassPanels || !org.telegram.messenger.GlassgramConfig.iosTransitions
+                || layout != lastLayout || swipeback || !dismissWithButtons || scrimView == null
+                || scrimView instanceof ScrimView || allowMoveScrim || hideScrimUnder || ignoreX || offsetByContainer
+                || translateX != 0 || translateY != 0 || animateToWidth != 0 || animateToHeight != 0
+                || scrimViewPadding != 0 || scrimViewRoundRadius != 0 || maxHeight > 0
+                || scrimView.getHeight() > dp(100) || scrimView.getWidth() > dp(240)) return false;
+        final android.app.Activity activity = AndroidUtilities.findActivity(context);
+        if (activity == null) return false;
+        ThemeBind.updateTree(lastLayout, false);
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries =
+                org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay.nativeEntries(lastLayout, resourcesProvider, false);
+        if (entries == null) return false;
+        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, scrimView, entries,
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, resourcesProvider),
+                () -> {
+                    nativeMenu = null;
+                    if (dismissListener != null) {
+                        final Runnable listener = dismissListener;
+                        dismissListener = null;
+                        listener.run();
+                    }
+                }, getString(R.string.GlasmioMenuOptions),
+                getString(R.string.GlasmioMenuExpanded), getString(R.string.GlasmioMenuCollapsed));
+        return nativeMenu != null;
+    }
+
     public ItemOptions setOnDismiss(Runnable dismissListener) {
         this.dismissListener = dismissListener;
         return this;
@@ -2084,7 +2114,9 @@ public class ItemOptions {
             dontDismiss = false;
             return;
         }
-        if (menuOverlayShown && menuOverlay != null) {
+        if (nativeMenu != null) {
+            nativeMenu.close();
+        } else if (menuOverlayShown && menuOverlay != null) {
             menuOverlay.close(true);
         } else if (actionBarPopupWindow != null) {
             actionBarPopupWindow.dismiss();
