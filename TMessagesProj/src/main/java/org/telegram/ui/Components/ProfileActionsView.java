@@ -347,7 +347,7 @@ public class ProfileActionsView extends View {
         }
         for (int i = 0; i < c && !glassDrawn; i++) {
             Action action = actions.get(i);
-            if (action.isDeleted) {
+            if (action.isDeleted || moreMenuHidden && action.key == KEY_MORE) {
                 continue;
             }
             getCircle(AndroidUtilities.rectTmp, action);
@@ -427,7 +427,7 @@ public class ProfileActionsView extends View {
         final float white = whiteContent();
         for (int i = 0, c = actions.size(); i < c; i++) {
             final Action action = actions.get(i);
-            if (action.isDeleted) {
+            if (action.isDeleted || moreMenuHidden && action.key == KEY_MORE) {
                 continue;
             }
             getCircle(glassRect, action);
@@ -519,6 +519,11 @@ public class ProfileActionsView extends View {
         canvas.scale(action.textScale, action.textScale, cx, textY);
         action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
         canvas.restore();
+
+        if (moreMenuHidden && action.key == KEY_MORE) {
+            canvas.restore();
+            return;
+        }
 
         if (glassDrawn && action.press != null && action.press.isLibraryButton()) {
             canvas.translate(glassRect.left, glassRect.top);
@@ -1020,6 +1025,15 @@ public class ProfileActionsView extends View {
             }
         }
         return null;
+    }
+
+    private boolean moreMenuHidden;
+
+    /** Only the More circle is transferred to Glasmio; its caption and siblings stay live. */
+    public void setMoreMenuHidden(boolean hidden) {
+        if (moreMenuHidden == hidden) return;
+        moreMenuHidden = hidden;
+        invalidate();
     }
 
     public boolean getMoreButtonBounds(RectF out) {
