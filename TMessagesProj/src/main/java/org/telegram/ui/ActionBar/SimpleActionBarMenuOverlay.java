@@ -281,8 +281,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     /** Convert the existing declarative action rows, not their legacy rendering or listeners. */
     @Nullable
-    private org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] nativeEntries(
-            ActionBarPopupWindow.ActionBarPopupWindowLayout page, MenuOverlayHost bar, boolean nested) {
+    public static org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] nativeEntries(
+            ActionBarPopupWindow.ActionBarPopupWindowLayout page, Theme.ResourcesProvider resources, boolean nested) {
         final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
         boolean separator = false;
         for (int i = 0; i < page.getItemsCount(); i++) {
@@ -302,7 +302,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             if (row.glasmioSubmenuPage != null) {
                 // Glasmio 0.1.6 supports a root and a cascading child; retain arbitrary custom pages.
                 if (nested || !(row.glasmioSubmenuPage instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) return null;
-                children = nativeEntries((ActionBarPopupWindow.ActionBarPopupWindowLayout) row.glasmioSubmenuPage, bar, true);
+                children = nativeEntries((ActionBarPopupWindow.ActionBarPopupWindowLayout) row.glasmioSubmenuPage, resources, true);
                 if (children == null || children.length == 0) return null;
             } else if (row.openSwipeBackLayout != null || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE) {
                 return null;
@@ -314,8 +314,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 icon.setColorFilter(row.getImageView().getColorFilter());
             }
             final int color = row.getTextView().getCurrentTextColor();
-            final boolean destructive = color == Theme.getColor(Theme.key_text_RedRegular, bar.getMenuResourcesProvider())
-                    || color == Theme.getColor(Theme.key_text_RedBold, bar.getMenuResourcesProvider());
+            final boolean destructive = color == Theme.getColor(Theme.key_text_RedRegular, resources)
+                    || color == Theme.getColor(Theme.key_text_RedBold, resources);
             final Boolean checked = row.getCheckView() == null ? null : row.getCheckView().isChecked();
             final String subtitle = row.getSubtextView() != null && row.getSubtextView().getVisibility() == VISIBLE
                     ? row.getSubtextView().getText().toString() : null;
@@ -334,7 +334,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
         if (activity == null) return false;
         ThemeBind.updateTree(content, false);
-        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries = nativeEntries(content, bar, false);
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries = nativeEntries(content, bar.getMenuResourcesProvider(), false);
         if (entries == null) return false;
         final View source = anchor != null ? anchor
                 : item == null || bar.getMenuItemGlassRect(item, tmpRect) ? bar.getMenuView() : item;
