@@ -1541,6 +1541,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private boolean drawChildGlass(Canvas canvas, View child, long drawingTime) {
+        // In glass-buttons-only bars the surface is drawn here, rather than in dispatchDraw.
+        if (child == menu && nativeMenuPillHidden) {
+            glassShown[GLASS_MENU] = false;
+            return false;
+        }
         final int surface = glassSurfaceOf(child);
         if (surface == GLASS_NONE) {
             return drawChildContent(canvas, child, drawingTime);
