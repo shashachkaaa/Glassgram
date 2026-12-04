@@ -8,7 +8,7 @@ repositories {
 
 dependencies {
     // Glasmio owns backdrop capture, optics, native materials and control lenses.
-    implementation 'io.github.neoruaa.glasmio:glasmio-ui:0.1.6'
+    implementation project(':TMessagesProj_Modules:glasmio-ui')
     // Capsule() of the catalog components
     implementation 'io.github.kyant0:shapes:1.2.1'
 
