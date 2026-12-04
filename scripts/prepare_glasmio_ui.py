@@ -97,7 +97,11 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     # Reuse the demo's actual navigation HeaderGroup and HeaderSide, not an
     # approximation of the spring, rim, or foreground rendering in Java.
     with zipfile.ZipFile(archive) as source:
-        header = source.read(f"Glasmio-{commit}/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioNavigationScaffold.kt").decode("utf-8")
+        header_suffix = "/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioNavigationScaffold.kt"
+        header_paths = [name for name in source.namelist() if name.endswith(header_suffix)]
+        if len(header_paths) != 1:
+            raise RuntimeError("Pinned Glasmio navigation scaffold source not found")
+        header = source.read(header_paths[0]).decode("utf-8")
     imports = header[:header.index("/** Navigation adapters")]
     specs = header[header.index("data class GlasmioHeaderGroup("):header.index("private class HeaderOverflowState")]
     specs = replace_once(specs, "    val search: GlasmioHeaderSearchState? = null,\n", "")
