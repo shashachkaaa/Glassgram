@@ -96,6 +96,47 @@ internal object GlasmioModalHost {
 object GlasmioNativeWindows {
     fun interface OnSearch { fun search(query: String) }
 
+    /** Currency-style list with real typeface previews, including imported Android fonts. */
+    @JvmStatic
+    fun fontPicker(activity: Activity, title: String, names: Array<String>,
+                   previews: Array<android.graphics.Typeface?>, selected: Int,
+                   cancel: String, dark: Boolean, accent: Int,
+                   onSelect: GlasmioStatisticsDialog.OnSelect): Boolean =
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            GlasmioAlertDialog(
+                title = title, visible = visible, backdrop = backdrop,
+                onDismissRequest = { dismiss {} },
+                buttonLayout = GlasmioAlertButtonLayout.Stacked,
+                buttons = listOf(GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
+            ) {
+                val maxHeight = minOf(360.dp, (LocalConfiguration.current.screenHeightDp * 0.52f).dp)
+                Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
+                    .clipToBounds().verticalScroll(rememberScrollState())) {
+                    names.forEachIndexed { index, name ->
+                        val typeface = previews.getOrNull(index)
+                        val family = remember(typeface) {
+                            typeface?.let { androidx.compose.ui.text.font.FontFamily(it) }
+                        }
+                        GlasmioListRow(
+                            titleContent = {
+                                Text(
+                                    text = if (index == selected) "✓  $name" else name,
+                                    style = if (family == null) IosTypography.body
+                                        else IosTypography.body.copy(fontFamily = family),
+                                    color = io.github.neoruaa.glasmio.core.LocalGlassColors.current.content,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            },
+                            showTopSeparator = index != 0,
+                            showDisclosure = true,
+                            onClick = { dismiss { onSelect.select(index) } },
+                        )
+                    }
+                }
+            }
+        }
+
     /** The same alert, list rows and full-width footer as the currency picker. */
     @JvmStatic
     fun menu(activity: Activity, title: String, message: String?, items: Array<out CharSequence?>?,
