@@ -63,6 +63,9 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     # Real artwork already carries its own selected tint and avatar colors.
     # Preserve the library's sizing and animation but don't tint it to a monochrome glyph.
     modifier = modifier.replace("colorFilter = selectedColorFilter?.value", "colorFilter = if (customArtwork == null) selectedColorFilter?.value else null")
+    # The Telegram unread badge extends outside its icon slot; an offscreen raster
+    # of that slot would cut it off. The enclosing native source layer records it instead.
+    modifier = modifier.replace("if (rasterizeBeforeScale) compositingStrategy", "if (rasterizeBeforeScale && customArtwork == null) compositingStrategy")
     fallback = original[:modifier_start] + "        modifier = iconModifier,\n    )"
     replacement = (
         "    val customArtwork = LocalGlasmioNavigationArtwork.current\n"
