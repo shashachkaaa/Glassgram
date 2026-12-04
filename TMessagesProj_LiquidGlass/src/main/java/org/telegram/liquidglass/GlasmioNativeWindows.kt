@@ -91,6 +91,50 @@ internal object GlasmioModalHost {
 object GlasmioNativeWindows {
     fun interface OnSearch { fun search(query: String) }
 
+    /** Native alert for simple text and action dialogs; callbacks run after exit. */
+    @JvmStatic
+    fun alert(activity: Activity, title: String, message: String, close: String,
+              positive: String, action: Runnable, extra: String?, extraAction: Runnable?,
+              dark: Boolean, accent: Int) {
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            val buttons = buildList {
+                add(GlasmioAlertButtonSpec(close, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
+                if (extra != null && extraAction != null) {
+                    add(GlasmioAlertButtonSpec(extra, { dismiss { extraAction.run() } }))
+                }
+                add(GlasmioAlertButtonSpec(positive, { dismiss { action.run() } }))
+            }
+            GlasmioAlertDialog(title = title, message = message, visible = visible,
+                backdrop = backdrop, onDismissRequest = { dismiss {} }, buttons = buttons)
+        }
+    }
+
+    /** Keep long reports scrollable and selectable without a hand-drawn Android alert. */
+    @JvmStatic
+    fun textDialog(activity: Activity, title: String, report: String, close: String,
+                   copy: String, copyAction: Runnable, extra: String?, extraAction: Runnable?,
+                   dark: Boolean, accent: Int) {
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            val buttons = buildList {
+                add(GlasmioAlertButtonSpec(close, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
+                if (extra != null && extraAction != null) {
+                    add(GlasmioAlertButtonSpec(extra, { dismiss { extraAction.run() } }))
+                }
+                add(GlasmioAlertButtonSpec(copy, { dismiss { copyAction.run() } }))
+            }
+            GlasmioAlertDialog(title = title, visible = visible, backdrop = backdrop,
+                onDismissRequest = { dismiss {} }, buttons = buttons) {
+                val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
+                Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
+                    .verticalScroll(rememberScrollState())) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(report, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+    }
+
     @JvmStatic
     fun input(activity: Activity, title: String, message: String?, hint: String, positive: String, cancel: String,
               dark: Boolean, accent: Int, callback: OnSearch) {
