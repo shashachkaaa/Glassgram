@@ -266,6 +266,7 @@ public class LiquidPressEffect {
         buttonWidth = right - left;
         buttonHeight = bottom - top;
         button.setSource(buttonGlass != null || buttonBackdrop != null ? buttonSource : null);
+        button.setThemeDark(org.telegram.ui.ActionBar.Theme.isCurrentThemeDark());
         button.setSurfaceColor(surfaceColor);
         button.setTint(tint);
         button.setCornerRadius(radius >= Math.min(buttonWidth, buttonHeight) / 2f - 0.5f ? Float.POSITIVE_INFINITY : radius);
@@ -291,9 +292,9 @@ public class LiquidPressEffect {
         if (Color.alpha(backgroundColor) == 0) {
             return 0;
         }
-        final boolean dark = androidx.core.graphics.ColorUtils.calculateLuminance(backgroundColor | 0xFF000000) < 0.5f;
-        final float alpha = Math.min(Color.alpha(backgroundColor) / 255f, org.telegram.liquidglass.BackdropGlass.tintAlpha(dark));
-        return androidx.core.graphics.ColorUtils.setAlphaComponent(backgroundColor, (int) (alpha * 255));
+        // Theme backgrounds describe legacy panel paint, not the glass face.
+        // Preserve opaque non-glass buttons and explicit action tints separately.
+        return Color.alpha(backgroundColor) == 255 ? backgroundColor : Color.TRANSPARENT;
     }
 
     private SpringAnimation spring(FloatValueHolder holder, float threshold) {
