@@ -47,6 +47,37 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
     }
 
     private var listener: Listener? = null
+    private var gestureActive = false
+    private var dispatchingUserValue = false
+    private var pendingColors: Triple<Int, Int, Int>? = null
+    private var bufferedTrackState by mutableStateOf(false)
+
+    /** The Compose value is controlled by this View, not by a delegate echo. */
+    private fun publishValue(value: Float, stop: Boolean) {
+        if (!value.isFinite()) return
+        val next = value.coerceIn(0f, 1f)
+        valueState = next
+        // Delegate callbacks can synchronously normalize the value (e.g. discrete options).
+        dispatchingUserValue = true
+        try {
+            listener?.onValueChange(next, stop)
+        } finally {
+            dispatchingUserValue = false
+        }
+    }
+
+    private fun publishPressed(pressed: Boolean) {
+        if (gestureActive == pressed) return
+        gestureActive = pressed
+        if (!pressed) {
+            pendingColors?.let { (accent, track, buffered) ->
+                applyColors(accent, track, buffered)
+            }
+            pendingColors = null
+            if (bufferedState > 0f) bufferedTrackState = true
+        }
+        listener?.onPressedChange(pressed)
+    }
     private var valueState by mutableFloatStateOf(0f)
     private var syncTickState by mutableIntStateOf(0)
     private var animateState = true
@@ -80,8 +111,11 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
 
     /** Puts the thumb at [value], a fraction of the track; not while the user holds it. */
     fun setValue(value: Float, animated: Boolean) {
+        if (!value.isFinite() || (gestureActive && !dispatchingUserValue)) return
+        val next = value.coerceIn(0f, 1f)
         animateState = animated && isAttachedToWindow
-        valueState = value
+        if (valueState == next) return
+        valueState = next
         syncTickState++
     }
 
@@ -105,9 +139,19 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
 
     fun setBuffered(value: Float) {
         bufferedState = value
+        // Once a media slider has a buffered track, keep the same renderer at zero.
+        if (value > 0f && !gestureActive) bufferedTrackState = true
     }
 
     fun setColors(accent: Int, track: Int, buffered: Int) {
+        if (gestureActive) {
+            pendingColors = Triple(accent, track, buffered)
+            return
+        }
+        applyColors(accent, track, buffered)
+    }
+
+    private fun applyColors(accent: Int, track: Int, buffered: Int) {
         accentColorState = accent
         trackColorState = track
         bufferedColorState = buffered
@@ -134,26 +178,22 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
         // Telegram's sliders go left to right in every language
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             // Buffered and bipolar tracks are Telegram-specific, not supplied by Glasmio.
-            if (stepsState <= 1 && minValueState <= 0f && !twoSidedState && bufferedState <= 0f) {
+            if (stepsState <= 1 && minValueState <= 0f && !twoSidedState && !bufferedTrackState) {
                 val dark = Color(trackColorState).alpha > .28f
                 val accent = Color(accentColorState)
-                val latest = remember { mutableFloatStateOf(valueState) }
-                GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent), appearance = GlasmioAppearanceStore.appearance(context)) {
+                val colors = remember(dark, accent) { defaultGlassColors(dark, accent) }
+                GlasmioTheme(isDark = dark, colors = colors, appearance = GlasmioAppearanceStore.appearance(context)) {
                     Box(Modifier.fillMaxSize().padding(horizontal = with(density) { trackInsetState.toDp() }),
                         contentAlignment = Alignment.Center) {
                         GlasmioSlider(
                                 value = valueState.coerceIn(0f, 1f),
-                                onValueChange = { value ->
-                                    latest.floatValue = value
-                                    listener?.onValueChange(value, false)
-                                },
-                                onValueChangeFinished = { listener?.onValueChange(latest.floatValue, true) },
+                                onValueChange = { value -> publishValue(value, false) },
+                                onValueChangeFinished = { publishValue(valueState, true) },
                                 backdrop = sourceBackdrop,
                                 modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
                                     awaitEachGesture {
                                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                        latest.floatValue = valueState
-                                        listener?.onPressedChange(true)
+                                        publishPressed(true)
                                         try {
                                             var pressed: Boolean
                                             do {
@@ -161,7 +201,7 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
                                                 pressed = event.changes.any { it.pressed }
                                             } while (pressed)
                                         } finally {
-                                            listener?.onPressedChange(false)
+                                            publishPressed(false)
                                         }
                                     }
                                 },
@@ -170,8 +210,8 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
                 }
             } else LiquidSlider(
                 value = { valueState },
-                onValueChange = { value, stop -> listener?.onValueChange(value, stop) },
-                onPressedChange = { pressed -> listener?.onPressedChange(pressed) },
+                onValueChange = { value, stop -> publishValue(value, stop) },
+                onPressedChange = { pressed -> publishPressed(pressed) },
                 backdrop = sourceBackdrop,
                 accentColor = Color(accentColorState),
                 trackColor = Color(trackColorState),
