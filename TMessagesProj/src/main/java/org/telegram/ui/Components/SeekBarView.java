@@ -295,6 +295,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         }
         final int background = getThemedColor(Theme.key_windowBackgroundWhite);
         final boolean dark = ColorUtils.calculateLuminance(background | 0xFF000000) < 0.5f;
+        liquidView.setBackdropColor(background);
         liquidView.setColors(outerPaint1.getColor(), LiquidSliderView.trackColor(dark), getThemedColor(Theme.key_player_progressCachedBackground));
     }
 
