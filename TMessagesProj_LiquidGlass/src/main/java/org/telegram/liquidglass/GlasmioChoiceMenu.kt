@@ -276,8 +276,12 @@ object GlasmioChoiceMenu {
         }
         initialPicture.density = Bitmap.DENSITY_NONE
         // What the collapsing menu ends in: taken again while the hidden anchor still changes
-        // (its press springing back), so the menu lands on the button as it is now.
+        // (its press springing back), so the menu lands on the button as it is now. Only an anchor
+        // hidden by its alpha, which View.draw leaves out: one hidden through a callback
+        // (a header pill, a profile button, a tab) then draws nothing, and the menu collapsed
+        // into an empty spot.
         var picture by mutableStateOf(initialPicture)
+        val retakePicture = visibility == null && artwork == null
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
             override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
@@ -332,7 +336,7 @@ object GlasmioChoiceMenu {
             }
             true
         }
-        observer.addOnPreDrawListener(anchorChanges)
+        if (retakePicture) observer.addOnPreDrawListener(anchorChanges)
         fun dispose(notify: Boolean) {
             if (finished) return
             finished = true
