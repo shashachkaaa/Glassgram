@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -216,7 +218,18 @@ object GlasmioNativeWindows {
                     })
                 }
             ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp).heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                // The native sheet overlays its toolbar on the body. Reserve its measured
+                // chrome and navigation inset outside the scroll viewport so neither the
+                // first nor the last row can end up underneath it.
+                val chrome = LocalGlasmioSheetContentPadding.current
+                val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
+                Column(
+                    Modifier.fillMaxWidth().padding(chrome)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .heightIn(max = maxBodyHeight)
+                        .clipToBounds()
+                        .verticalScroll(rememberScrollState())
+                ) {
                     GlasmioGroupedList {
                         report.lineSequence().filter { it.isNotBlank() }.forEachIndexed { index, text ->
                             GlasmioListRow(title = text, showTopSeparator = index != 0, showDisclosure = false)
@@ -245,7 +258,15 @@ object GlasmioAppearanceSettings {
                     })
                 }
             ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
+                val chrome = LocalGlasmioSheetContentPadding.current
+                val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
+                Column(
+                    Modifier.fillMaxWidth().padding(chrome)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .heightIn(max = maxBodyHeight)
+                        .clipToBounds()
+                        .verticalScroll(rememberScrollState())
+                ) {
                     GlasmioSectionTitle(diffusion)
                     GlasmioAdaptiveSlider(
                         value = a.glassDiffusion,
