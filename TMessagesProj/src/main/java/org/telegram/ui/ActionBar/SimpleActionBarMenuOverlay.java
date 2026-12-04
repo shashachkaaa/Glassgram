@@ -279,58 +279,76 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
     }
 
-    /**
-     * Native Glasmio owns the full menu surface and two-contour transition for flat action menus.
-     * Retain Telegram's complex swipe pages and custom cells until they have equivalent native UI.
-     */
+    /** Convert the existing declarative action rows, not their legacy rendering or listeners. */
+    @Nullable
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] nativeEntries(
+            ActionBarPopupWindow.ActionBarPopupWindowLayout page, MenuOverlayHost bar, boolean nested) {
+        final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+        boolean separator = false;
+        for (int i = 0; i < page.getItemsCount(); i++) {
+            final View child = page.getItemAt(i);
+            if (child.getVisibility() != VISIBLE) continue;
+            if (child instanceof ActionBarPopupWindow.GapView) {
+                separator = !entries.isEmpty();
+                continue;
+            }
+            if (!(child instanceof ActionBarMenuSubItem)) return null;
+            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
+            final String label = row.getTextView().getText().toString();
+            // The native child header already supplies collapse/back navigation.
+            if (nested && entries.isEmpty() && label.equals(LocaleController.getString(org.telegram.messenger.R.string.Back))) continue;
+            if (!child.hasOnClickListeners() && row.isEnabled()) return null;
+            org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] children = null;
+            if (row.glasmioSubmenuPage != null) {
+                // Glasmio 0.1.6 supports a root and a cascading child; retain arbitrary custom pages.
+                if (nested || !(row.glasmioSubmenuPage instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) return null;
+                children = nativeEntries((ActionBarPopupWindow.ActionBarPopupWindowLayout) row.glasmioSubmenuPage, bar, true);
+                if (children == null || children.length == 0) return null;
+            } else if (row.openSwipeBackLayout != null || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE) {
+                return null;
+            }
+            final Drawable original = row.getImageView() == null ? null : row.getImageView().getDrawable();
+            Drawable icon = original;
+            if (original != null && original.getConstantState() != null) {
+                icon = original.getConstantState().newDrawable().mutate();
+                icon.setColorFilter(row.getImageView().getColorFilter());
+            }
+            final int color = row.getTextView().getCurrentTextColor();
+            final boolean destructive = color == Theme.getColor(Theme.key_text_RedRegular, bar.getMenuResourcesProvider())
+                    || color == Theme.getColor(Theme.key_text_RedBold, bar.getMenuResourcesProvider());
+            final Boolean checked = row.getCheckView() == null ? null : row.getCheckView().isChecked();
+            final String subtitle = row.getSubtextView() != null && row.getSubtextView().getVisibility() == VISIBLE
+                    ? row.getSubtextView().getText().toString() : null;
+            entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(label, icon, row.isEnabled(),
+                    destructive, checked, subtitle, separator, children, () -> row.performClick()));
+            separator = false;
+        }
+        return entries.isEmpty() ? null : entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]);
+    }
+
+    /** The same native menu components and anchor morph as the Glasmio demo. */
     private boolean tryOpenNative(MenuOverlayHost bar, ActionBarMenuItem item,
                                   ActionBarPopupWindow.ActionBarPopupWindowLayout content,
                                   View anchor, RectF bounds) {
-        if (!org.telegram.messenger.GlassgramConfig.iosTransitions || item == null
-                || (content.getSwipeBack() != null && content.getSwipeBack().getChildCount() > 1)) return false;
+        if (!org.telegram.messenger.GlassgramConfig.iosTransitions || !org.telegram.messenger.GlassgramConfig.glassPanels) return false;
         final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
         if (activity == null) return false;
-        final ArrayList<ActionBarMenuSubItem> rows = new ArrayList<>();
-        for (int i = 0; i < content.getItemsCount(); i++) {
-            final View child = content.getItemAt(i);
-            if (child.getVisibility() != VISIBLE) continue;
-            if (!(child instanceof ActionBarMenuSubItem) || !child.hasOnClickListeners()) return false;
-            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
-            if (row.getCheckView() != null
-                    || row.getSubtextView() != null && row.getSubtextView().getVisibility() == VISIBLE
-                    || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE) return false;
-            rows.add(row);
-        }
-        if (rows.isEmpty() || rows.size() > 8) return false;
         ThemeBind.updateTree(content, false);
-        final String[] labels = new String[rows.size()];
-        final Drawable[] icons = new Drawable[rows.size()];
-        final boolean[] enabled = new boolean[rows.size()];
-        for (int i = 0; i < rows.size(); i++) {
-            final ActionBarMenuSubItem row = rows.get(i);
-            labels[i] = row.getTextView().getText().toString();
-            enabled[i] = row.isEnabled();
-            final Drawable icon = row.getImageView() == null ? null : row.getImageView().getDrawable();
-            if (icon != null) {
-                icons[i] = icon.getConstantState() == null ? icon : icon.getConstantState().newDrawable().mutate();
-                if (icons[i] != icon) icons[i].setColorFilter(row.getImageView().getColorFilter());
-            }
-        }
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries = nativeEntries(content, bar, false);
+        if (entries == null) return false;
         final View source = anchor != null ? anchor
-                : bar.getMenuItemGlassRect(item, tmpRect) ? bar.getMenuView() : item;
+                : item == null || bar.getMenuItemGlassRect(item, tmpRect) ? bar.getMenuView() : item;
         if (source == null) return false;
-        // An explicitly cropped anchor must keep its exact original geometry.
         if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
                 || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
         final long generation = ++nativeMenuGeneration;
-        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openRows(activity, source, labels, icons,
-                enabled, -1, Theme.isCurrentThemeDark(),
-                Theme.getColor(Theme.key_dialogButton, bar.getMenuResourcesProvider()),
+        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, bar.getMenuResourcesProvider()),
                 () -> {
                     if (nativeMenuGeneration == generation && nativeMenu != null) finish();
-                }, which -> {
-                    if (which >= 0 && which < rows.size()) rows.get(which).performClick();
-                });
+                }, LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuOptions),
+                LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuExpanded),
+                LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuCollapsed));
         if (nativeMenu == null) return false;
         opened = true;
         openedAt = SystemClock.uptimeMillis();
