@@ -339,6 +339,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         glassgramAppear = appear;
         invalidate();
+        glassgramFollowerAppear(appear);
         if (appear >= 1f) {
             setRenderEffect(null);
             setTransitionAlpha(1f);
@@ -3774,6 +3775,49 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         } finally {
             glassgramContentOnly = previous;
         }
+        // What lies on the pill from outside the bar (the stories collapsed into the chats list's
+        // header, their avatars and title) is the header's too: left out, the moving header had
+        // an empty pill, and the row stayed on the sliding page under it, a second header
+        final View follower = glassPillFollower;
+        if (glassgramFollowerOnPill() && follower.getAlpha() > 0.5f) {
+            canvas.save();
+            canvas.clipRect(0, 0, getWidth(), getHeight());
+            canvas.translate(follower.getX() - getX(), follower.getY() - getY());
+            try {
+                follower.draw(canvas);
+            } catch (RuntimeException e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+            canvas.restore();
+        }
+    }
+
+    private boolean glassgramFollowerHidden;
+
+    private boolean glassgramFollowerOnPill() {
+        final View follower = glassPillFollower;
+        return follower != null && glassMode && glassShown[GLASS_PILL] && follower.getVisibility() == VISIBLE
+                && follower.getParent() == getParent();
+    }
+
+    /** The pill's follower goes and comes back with the bar while ActionBarLayout draws the header in place. */
+    private void glassgramFollowerAppear(float appear) {
+        final View follower = glassPillFollower;
+        if (follower == null) {
+            return;
+        }
+        if (appear >= 1f) {
+            if (glassgramFollowerHidden) {
+                glassgramFollowerHidden = false;
+                follower.setTransitionAlpha(1f);
+            }
+            return;
+        }
+        if (!glassgramFollowerHidden && !glassgramFollowerOnPill()) {
+            return;
+        }
+        glassgramFollowerHidden = true;
+        follower.setTransitionAlpha(appear);
     }
 
     @Override
