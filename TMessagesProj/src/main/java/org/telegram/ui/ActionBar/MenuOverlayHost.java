@@ -43,6 +43,9 @@ public interface MenuOverlayHost {
     /** The pill with its buttons, drawn by the overlay while a menu grows out of it. */
     View getMenuView();
 
+    /** Native Glasmio owns both the foreground and the glass of this pill during its window handoff. */
+    default void setNativeMenuPillHidden(boolean hidden) { }
+
     /** The overlay draws the glass of {@code item} while its menu is shown; null when it has closed. */
     void setMenuOverlay(@Nullable SimpleActionBarMenuOverlay overlay, @Nullable ActionBarMenuItem item);
 
