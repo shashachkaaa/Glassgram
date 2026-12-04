@@ -439,7 +439,12 @@ public class GlassEngine {
                 // only a redraw of their view brings up to date; until then what is under them
                 // was the captures' new content at the old places, shifted with the button. The
                 // drawables' own display lists are recorded again just below.
-                if (haveCapturesMoved()) {
+                final boolean capturesMoved = haveCapturesMoved();
+                // Native Glasmio layers cache the sampled Android source. Re-record
+                // the visible consumers after any actual source invalidation, not
+                // just when the capture rectangles have moved. This also schedules
+                // the final frame after a fling and after content changes at rest.
+                if (capturesMoved || glassSettings.isLiquidGlassEnabled) {
                     for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
                         final ViewPositionState state = viewPositionStates.get(a);
                         if (state.visible) {
@@ -449,7 +454,8 @@ public class GlassEngine {
                 }
             }
 
-            final boolean invalidateAll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_POSITIONS);
+            final boolean invalidateAll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_POSITIONS)
+                || (glassSettings.isLiquidGlassEnabled && BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_OTHER));
             final boolean invalidateScroll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL)
                 || BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL_EDGES);
 
