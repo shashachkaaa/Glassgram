@@ -34,10 +34,10 @@ android {
     }
     sourceSets {
         main {
-            java.srcDir(generatedMain.map { it.dir('java') })
-            res.srcDir(generatedMain.map { it.dir('res') })
-            assets.srcDir(generatedMain.map { it.dir('assets') })
-            resources.srcDir(generatedMain.map { it.dir('resources') })
+            java.srcDir(generatedMain.get().dir('java').asFile)
+            res.srcDir(generatedMain.get().dir('res').asFile)
+            assets.srcDir(generatedMain.get().dir('assets').asFile)
+            resources.srcDir(generatedMain.get().dir('resources').asFile)
         }
     }
 }
@@ -61,7 +61,8 @@ dependencies {
 // Generated sources and resources must exist before AGP snapshots their contents.
 tasks.named('preBuild').configure { dependsOn(prepareGlasmioUi) }
 tasks.configureEach {
-    if (name.startsWith('compile') && (name.endsWith('Kotlin') || name.endsWith('JavaWithJavac'))) {
+    if ((name.startsWith('compile') && (name.endsWith('Kotlin') || name.endsWith('JavaWithJavac'))) ||
+            name.matches('(?i)(merge|package|generate|process|parse|map).*?(resources|res|assets|javares|sources|rfile|sourcepaths)')) {
         dependsOn(prepareGlasmioUi)
     }
 }
