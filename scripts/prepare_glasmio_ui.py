@@ -94,6 +94,37 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
         "    GlasmioMenu(\n        expanded = open,",
         "    LaunchedEffect(hostVisible) { if (!hostVisible) close() }\n\n    GlasmioMenu(\n        expanded = open,")
     cascade.write_text(text, encoding="utf-8")
+    # Reuse the demo's actual navigation HeaderGroup and HeaderSide, not an
+    # approximation of the spring, rim, or foreground rendering in Java.
+    with zipfile.ZipFile(archive) as source:
+        header = source.read(f"Glasmio-{commit}/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioNavigationScaffold.kt").decode("utf-8")
+    imports = header[:header.index("/** Navigation adapters")]
+    specs = header[header.index("data class GlasmioHeaderGroup("):header.index("private class HeaderOverflowState")]
+    specs = replace_once(specs, "    val search: GlasmioHeaderSearchState? = null,\n", "")
+    tracks = header[header.index("private data class LayerKey("):header.index("@Composable\nprivate fun GlasmioNavigationHeader(")]
+    groups = header[header.index("@Composable\nprivate fun HeaderSide("):]
+    start = groups.index("    val search = owner?.search")
+    end = groups.index("    val presentationBoundsProvider", start)
+    # This host has no search field; leave the exact normal group implementation.
+    groups = groups[:start] + "    val searchOwnsSurface = false\n" + groups[end:]
+    groups = replace_once(groups, "            .onGloballyPositioned { coordinates -> search?.sourceBounds = coordinates.boundsInWindow() }\n", "")
+    groups = replace_once(groups, "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n", "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n    onSettled: () -> Unit = {},\n")
+    groups = replace_once(groups, "        state.lastTick = 0L\n    }", "        state.lastTick = 0L\n        onSettled()\n    }")
+    hosted = stage / "java/io/github/neoruaa/glasmio/scaffold/HostedHeaderGroups.kt"
+    hosted.parent.mkdir(parents=True, exist_ok=True)
+    hosted.write_text(imports + specs + tracks + groups + """
+
+/** Android View hosts only supply the original icon/title content and endpoint placement. */
+@Composable
+fun GlasmioHostedHeaderGroup(
+    from: GlasmioHeaderGroup?, to: GlasmioHeaderGroup?,
+    progress: Float, tracking: Boolean, onSettled: () -> Unit,
+) {
+    val fallback = to ?: from ?: return
+    HeaderGroup(from, to, if (progress < .5f) from else to, fallback, progress, tracking,
+        onEndpoints = { _, _ -> }, onGone = {}, onSettled = onSettled)
+}
+""", encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)
