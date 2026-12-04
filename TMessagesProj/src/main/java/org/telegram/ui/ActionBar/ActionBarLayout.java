@@ -1154,8 +1154,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     // property of their RenderNodes: the pages stay still pictures) and this draws them over the
     // pages, in place. Only between two glass headers (the chats list, a chat), on Android 12+
     private ActionBar glassgramHeaderOut, glassgramHeaderIn;
-    private float glassgramHeaderOutAppear, glassgramHeaderInAppear, glassgramHeaderMorph;
+    private org.telegram.liquidglass.GlasmioHeaderMotion glassgramHeaderMotion;
     private float glassgramHeaderTransitionProgress;
+    private boolean glassgramHeaderTracking;
     private Object glassgramHeaderNodes;
 
     /** The glass bar a page shows: a tabs page shows its tab's. */
@@ -1175,7 +1176,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     /** Crossfades the headers of the page going away and the one coming; false when they are not both glass. */
-    private boolean glassgramHeaderCrossfade(BaseFragment out, BaseFragment in, float outAppear, float inAppear, float morph, float progress) {
+    private boolean glassgramHeaderCrossfade(BaseFragment out, BaseFragment in, float progress, boolean tracking) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !org.telegram.messenger.GlassgramConfig.iosChatsHeader) {
             return false;
         }
@@ -1189,14 +1190,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             glassgramResetHeaderAppear();
             glassgramHeaderOut = barOut;
             glassgramHeaderIn = barIn;
+            if (glassgramHeaderMotion == null) glassgramHeaderMotion = new org.telegram.liquidglass.GlasmioHeaderMotion();
+            glassgramHeaderMotion.reset(tracking, !android.animation.ValueAnimator.areAnimatorsEnabled());
         }
         // their own drawing in the pages goes away: this draws them
         barOut.setGlassgramAppear(0f);
         barIn.setGlassgramAppear(0f);
-        glassgramHeaderOutAppear = outAppear;
-        glassgramHeaderInAppear = inAppear;
-        glassgramHeaderMorph = morph;
         glassgramHeaderTransitionProgress = progress;
+        glassgramHeaderTracking = tracking;
         invalidate();
         return true;
     }
@@ -1227,8 +1228,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (glassgramHeaderNodes == null) {
             glassgramHeaderNodes = new GlassgramHeaderNodes();
         }
-        ((GlassgramHeaderNodes) glassgramHeaderNodes).draw(canvas, this, glassgramHeaderOut, glassgramHeaderIn,
-            glassgramHeaderOutAppear, glassgramHeaderInAppear, glassgramHeaderMorph, glassgramHeaderTransitionProgress);
+        // Do not feed the eased page fraction into a second interpolation. Glasmio
+        // advances its own damped oscillator on the monotonic frame clock.
+        glassgramHeaderMotion.frame(System.nanoTime(), glassgramHeaderTransitionProgress, glassgramHeaderTracking);
+        ((GlassgramHeaderNodes) glassgramHeaderNodes).draw(canvas, this, glassgramHeaderOut, glassgramHeaderIn, glassgramHeaderMotion);
+        if (!glassgramHeaderMotion.settled()) postInvalidateOnAnimation();
     }
 
     @androidx.annotation.RequiresApi(api = Build.VERSION_CODES.S)
@@ -1261,7 +1265,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
          * 1), piece by piece, while their contents cross through a blur (outAppear, inAppear); the
          * leaving title stays sharp, fading as it moves a little towards the start.
          */
-        void draw(Canvas canvas, View layout, ActionBar barOut, ActionBar barIn, float outAppear, float inAppear, float morph, float progress) {
+        void draw(Canvas canvas, View layout, ActionBar barOut, ActionBar barIn, org.telegram.liquidglass.GlasmioHeaderMotion motion) {
+            final float outAppear = glassgramClamp(motion.outgoing());
+            final float inAppear = glassgramClamp(motion.incoming());
+            final float morph = motion.morph();
             if (barOut.getWidth() <= 0 || barIn.getWidth() <= 0 || !position(layout, barIn)) {
                 return;
             }
@@ -1294,8 +1301,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 piecesIn[j].offset(ix, iy);
             }
             pair(nOut, nIn);
-            final float m = morph;
-            final float outset = LiquidPressEffect.transitionOutset(progress);
+            final float m = glassgramClamp(morph);
             final boolean sharedRim = BackdropGlass.isSupported() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
             // the coming glass over the leaving one in the first half, the leaving one gone in the second
             final float outGlass = 1f - Math.max(0f, Math.min(1f, (m - 0.5f) * 2f));
@@ -1303,8 +1309,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             for (int i = 0; i < nOut; i++) {
                 final int j = pairOut[i];
                 if (j >= 0) {
-                    lerp(piecesOut[i], piecesIn[j], m, piece);
-                    piece.inset(-outset, -outset);
+                    lerp(piecesOut[i], piecesIn[j], morph, piece);
+                    applyNativeShellPulse(piece, motion, 1f);
                     drawGlass(canvas, barOut, i, piece, ox, oy, outGlass, tintsOut[i], 1f - m, sharedRim);
                     drawGlass(canvas, barIn, j, piece, ix, iy, inGlass, tintsIn[j], m, sharedRim);
                     if (sharedRim) {
@@ -1313,8 +1319,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     }
                 } else {
                     // nothing to become: it shrinks away
-                    scaled(piecesOut[i], 1f - 0.5f * m, piece);
-                    piece.inset(-outset, -outset);
+                    piece.set(piecesOut[i]);
+                    applyNativeShellPulse(piece, motion, outAppear);
                     drawGlass(canvas, barOut, i, piece, ox, oy, 1f - m, tintsOut[i], 1f - m, sharedRim);
                     if (sharedRim) {
                         drawRim(canvas, piece, 1f - m);
@@ -1324,8 +1330,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             for (int j = 0; j < nIn; j++) {
                 if (!pairedIn[j]) {
                     // nothing it comes from: it grows in its place
-                    scaled(piecesIn[j], 0.5f + 0.5f * m, piece);
-                    piece.inset(-outset, -outset);
+                    piece.set(piecesIn[j]);
+                    applyNativeShellPulse(piece, motion, inAppear);
                     drawGlass(canvas, barIn, j, piece, ix, iy, m, tintsIn[j], m, sharedRim);
                     if (sharedRim) {
                         drawRim(canvas, piece, m);
@@ -1333,7 +1339,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
             }
 
-            drawContent(canvas, out, ox, oy, outAppear);
+            drawHeaderContent(canvas, out, ox, oy, outAppear, piecesOut, nOut, true, motion);
             if (separateTitle && outAppear > 0f) {
                 title.setAlpha(outAppear * title.getAlpha());
                 title.setTranslationX(-AndroidUtilities.dp(24) * (1f - outAppear));
@@ -1342,7 +1348,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 canvas.drawRenderNode(title);
                 canvas.restore();
             }
-            drawContent(canvas, in, ix, iy, inAppear);
+            drawHeaderContent(canvas, in, ix, iy, inAppear, piecesIn, nIn, false, motion);
         }
 
         /** Pieces in order: the first with the first, the last with the last, the rest by order between. */
@@ -1357,8 +1363,18 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 return;
             }
             if (nOut == 1 || nIn == 1) {
-                pairOut[0] = 0;
-                pairedIn[0] = true;
+                // A sole trailing group must expand into the trailing group,
+                // not fly across the header into the incoming back button.
+                int bestOut = 0, bestIn = 0;
+                float distance = Float.MAX_VALUE;
+                for (int i = 0; i < nOut; i++) {
+                    for (int j = 0; j < nIn; j++) {
+                        final float d = Math.abs(piecesOut[i].centerX() - piecesIn[j].centerX());
+                        if (d < distance) { distance = d; bestOut = i; bestIn = j; }
+                    }
+                }
+                pairOut[bestOut] = bestIn;
+                pairedIn[bestIn] = true;
                 return;
             }
             pairOut[nOut - 1] = nIn - 1;
@@ -1374,9 +1390,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 a.right + (b.right - a.right) * t, a.bottom + (b.bottom - a.bottom) * t);
         }
 
-        private static void scaled(android.graphics.RectF r, float scale, android.graphics.RectF out) {
-            final float hw = r.width() * scale / 2f, hh = r.height() * scale / 2f;
-            out.set(r.centerX() - hw, r.centerY() - hh, r.centerX() + hw, r.centerY() + hh);
+        private static void applyNativeShellPulse(android.graphics.RectF r,
+                org.telegram.liquidglass.GlasmioHeaderMotion motion, float presence) {
+            final float limit = AndroidUtilities.dp(16);
+            final float appearScale = 1.2f - .2f * presence;
+            final float w = Math.max(1f, r.width()), h = Math.max(1f, r.height());
+            final float hw = w * motion.scale(w, limit, true) * appearScale * .5f;
+            final float hh = h * motion.scale(h, limit, false) * appearScale * .5f;
+            r.set(r.centerX() - hw, r.centerY() - hh, r.centerX() + hw, r.centerY() + hh);
         }
 
         private void drawGlass(Canvas canvas, ActionBar bar, int slot, android.graphics.RectF rect, float bx, float by, float alpha, int tint, float tintAlpha, boolean sharedRim) {
@@ -1454,6 +1475,70 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             return separateTitle;
         }
 
+        private final android.graphics.RenderNode[] outLayers = new android.graphics.RenderNode[MAX_PIECES];
+        private final android.graphics.RenderNode[] inLayers = new android.graphics.RenderNode[MAX_PIECES];
+        private final android.graphics.RectF contentTarget = new android.graphics.RectF();
+
+        /** Record each button's own foreground with room for its blur halo; the rest
+         * of the header (e.g. a plain title) stays on its page-owned content layer. */
+        private void drawHeaderContent(Canvas canvas, android.graphics.RenderNode node, float x, float y,
+                float visibility, android.graphics.RectF[] pieces, int count, boolean outgoing,
+                org.telegram.liquidglass.GlasmioHeaderMotion motion) {
+            if (visibility <= 0f) return;
+            node.setAlpha(1f);
+            node.setRenderEffect(null);
+            final android.graphics.RenderNode[] layers = outgoing ? outLayers : inLayers;
+            final int pad = AndroidUtilities.dp(32);
+            final float blur = AndroidUtilities.dp(10) * (1f - visibility);
+            final float scale = .2f + .8f * visibility;
+            // Do not draw the full header on top of the animated button content.
+            canvas.save();
+            canvas.translate(x, y);
+            for (int i = 0; i < count; i++) {
+                final android.graphics.RectF r = pieces[i];
+                canvas.clipOutRect(r.left - x, r.top - y, r.right - x, r.bottom - y);
+            }
+            final int save = canvas.saveLayerAlpha(0f, 0f, node.getWidth(), node.getHeight(), Math.round(visibility * 255f));
+            canvas.drawRenderNode(node);
+            canvas.restoreToCount(save);
+            canvas.restore();
+
+            for (int i = 0; i < count; i++) {
+                final android.graphics.RectF r = pieces[i];
+                if (r.isEmpty()) continue;
+                final int w = Math.max(1, (int) Math.ceil(r.width()));
+                final int h = Math.max(1, (int) Math.ceil(r.height()));
+                android.graphics.RenderNode layer = layers[i];
+                if (layer == null) layers[i] = layer = new android.graphics.RenderNode("GlasmioHeaderForeground");
+                layer.setPosition(0, 0, w + 2 * pad, h + 2 * pad);
+                layer.setClipToBounds(true);
+                final android.graphics.RecordingCanvas rc = layer.beginRecording();
+                try {
+                    rc.clipRect(pad, pad, pad + w, pad + h);
+                    rc.translate(pad - r.left + x, pad - r.top + y);
+                    rc.drawRenderNode(node);
+                } finally { layer.endRecording(); }
+                layer.setAlpha(visibility);
+                layer.setRenderEffect(blur > .5f ? android.graphics.RenderEffect.createBlurEffect(
+                    blur, blur, android.graphics.Shader.TileMode.DECAL) : null);
+
+                contentTarget.set(r);
+                int pair = -1;
+                if (outgoing) pair = pairOut[i];
+                else for (int j = 0; j < MAX_PIECES; j++) if (pairOut[j] == i) { pair = j; break; }
+                if (pair >= 0) {
+                    if (outgoing) lerp(r, piecesIn[pair], motion.morph(), contentTarget);
+                    else lerp(piecesOut[pair], r, motion.morph(), contentTarget);
+                }
+                canvas.save();
+                canvas.translate(contentTarget.centerX(), contentTarget.centerY());
+                canvas.scale(scale, scale);
+                canvas.translate(-w * .5f - pad, -h * .5f - pad);
+                canvas.drawRenderNode(layer);
+                canvas.restore();
+            }
+        }
+
         // The blur each content node has now (px, 0 for none): made again only when it changes by a step
         private float outBlur, inBlur;
 
@@ -1509,27 +1594,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
     }
 
-    /**
-     * The slide's time to how far each header shows, as iOS's frames have it: the leaving one is
-     * gone within the first fifth of the slide, the coming one starts almost at once and is clear
-     * by a third, so they cross and the bar is never empty (it was for a few frames, the coming
-     * header starting late and slowly).
-     */
-    // Over about half the slide (some 200ms): within its first quarter the morph was over in two
-    // or three frames, too quick and jerky to be seen
-    private static float glassgramOutAppear(float time) {
-        return 1f - glassgramSmooth(time / 0.3f);
-    }
-
-    private static float glassgramInAppear(float time) {
-        return glassgramSmooth((time - 0.18f) / 0.37f);
-    }
-
-    /** How far the glass has flowed into the coming header's shapes, easing in and out. */
-    private static float glassgramMorph(float time) {
-        return glassgramSmooth(time / 0.5f);
-    }
-
     private static float glassgramSmooth(float value) {
         final float t = glassgramClamp(value);
         return t * t * (3f - 2f * t);
@@ -1546,7 +1610,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             } else {
                 // The swipe back: the swiped page's header goes, the one underneath comes
                 glassgramHeaderCrossfade(fragmentsStack.get(fragmentsStack.size() - 1), fragmentsStack.get(fragmentsStack.size() - 2),
-                    1f - glassgramSmooth(slide / 0.4f), glassgramSmooth((slide - 0.25f) / 0.45f), glassgramSmooth(slide / 0.65f), slide);
+                    slide, true);
             }
         }
 
@@ -2553,8 +2617,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
                 if (iosSlide) {
                     glassgramHeaderCrossfade(oldFragment, newFragment,
-                        glassgramOutAppear(animationProgress), glassgramInAppear(animationProgress),
-                        glassgramMorph(animationProgress), animationProgress);
+                        animationProgress, false);
                 }
                 if (iosSlide) {
                     // glassGram: opening slides the new page (containerView) in over the old one;
