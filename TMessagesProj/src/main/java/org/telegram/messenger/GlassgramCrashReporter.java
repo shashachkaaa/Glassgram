@@ -258,7 +258,7 @@ public final class GlassgramCrashReporter {
                 }
             });
             builder.setNegativeButton(LocaleController.getString(R.string.Close), null);
-            builder.show();
+            builder.showGlasmio();
         } catch (Throwable e) {
             FileLog.e(e);
         }
