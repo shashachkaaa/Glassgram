@@ -1297,16 +1297,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final float m = morph;
             final float outset = LiquidPressEffect.transitionOutset(progress);
             final boolean sharedRim = BackdropGlass.isSupported() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
-            // the coming glass over the leaving one in the first half, the leaving one gone in the second
-            final float outGlass = 1f - Math.max(0f, Math.min(1f, (m - 0.5f) * 2f));
-            final float inGlass = Math.max(0f, Math.min(1f, m * 2f));
             for (int i = 0; i < nOut; i++) {
                 final int j = pairOut[i];
                 if (j >= 0) {
                     lerp(piecesOut[i], piecesIn[j], m, piece);
                     piece.inset(-outset, -outset);
-                    drawGlass(canvas, barOut, i, piece, ox, oy, outGlass, tintsOut[i], 1f - m, sharedRim);
-                    drawGlass(canvas, barIn, j, piece, ix, iy, inGlass, tintsIn[j], m, sharedRim);
+                    drawGlass(canvas, barOut, i, piece, ox, oy, 1f - m, tintsOut[i], sharedRim);
+                    drawGlass(canvas, barIn, j, piece, ix, iy, m, tintsIn[j], sharedRim);
                     if (sharedRim) {
                         // A paired capsule keeps its edge while its two backdrops crossfade.
                         drawRim(canvas, piece, 1f);
@@ -1315,7 +1312,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     // nothing to become: it shrinks away
                     scaled(piecesOut[i], 1f - 0.5f * m, piece);
                     piece.inset(-outset, -outset);
-                    drawGlass(canvas, barOut, i, piece, ox, oy, 1f - m, tintsOut[i], 1f - m, sharedRim);
+                    drawGlass(canvas, barOut, i, piece, ox, oy, 1f - m, tintsOut[i], sharedRim);
                     if (sharedRim) {
                         drawRim(canvas, piece, 1f - m);
                     }
@@ -1326,7 +1323,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     // nothing it comes from: it grows in its place
                     scaled(piecesIn[j], 0.5f + 0.5f * m, piece);
                     piece.inset(-outset, -outset);
-                    drawGlass(canvas, barIn, j, piece, ix, iy, m, tintsIn[j], m, sharedRim);
+                    drawGlass(canvas, barIn, j, piece, ix, iy, m, tintsIn[j], sharedRim);
                     if (sharedRim) {
                         drawRim(canvas, piece, m);
                     }
@@ -1379,7 +1376,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             out.set(r.centerX() - hw, r.centerY() - hh, r.centerX() + hw, r.centerY() + hh);
         }
 
-        private void drawGlass(Canvas canvas, ActionBar bar, int slot, android.graphics.RectF rect, float bx, float by, float alpha, int tint, float tintAlpha, boolean sharedRim) {
+        private void drawGlass(Canvas canvas, ActionBar bar, int slot, android.graphics.RectF rect, float bx, float by, float alpha, int tint, boolean sharedRim) {
             if (alpha <= 0f || rect.isEmpty()) {
                 return;
             }
@@ -1396,9 +1393,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 glass.draw(canvas);
                 canvas.restore();
             }
-            if (tint != 0 && tintAlpha > 0f) {
+            if (tint != 0) {
                 tintPaint.setColor(tint);
-                tintPaint.setAlpha((int) (android.graphics.Color.alpha(tint) * Math.min(alpha, tintAlpha)));
+                tintPaint.setAlpha((int) (android.graphics.Color.alpha(tint) * alpha));
                 canvas.drawRoundRect(rect, radius, radius, tintPaint);
             }
         }

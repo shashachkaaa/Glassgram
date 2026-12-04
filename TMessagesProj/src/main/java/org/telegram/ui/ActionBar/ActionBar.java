@@ -349,6 +349,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             // out by an effect, it was drawn with all its glass into a layer to show nothing
             setRenderEffect(null);
             setTransitionAlpha(0f);
+            // Re-record child display lists without their own glass on the first overlay frame.
+            invalidateGlassgramExtraViews();
             return;
         }
         setTransitionAlpha(1f);
