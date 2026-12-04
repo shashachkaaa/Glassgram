@@ -761,7 +761,6 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        choiceAnchor = new java.lang.ref.WeakReference<>(view);
         final String feature = featureOf(item.id);
         if (feature != null && GlassgramRemoteConfig.isForced(feature)) {
             showForcedOff(this, feature);
@@ -2005,7 +2004,6 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         }
     }
 
-    private java.lang.ref.WeakReference<View> choiceAnchor;
 
     private void showChoice(CharSequence title, String[] names, int current, org.telegram.messenger.Utilities.Callback<Integer> onChoose) {
         showChoice(title, names, current, onChoose, true);
@@ -2014,8 +2012,6 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     /** rebuild: the other screens are built again, for a choice they show. */
     private void showChoice(CharSequence title, String[] names, int current, org.telegram.messenger.Utilities.Callback<Integer> onChoose, boolean rebuild) {
         if (getParentActivity() == null) return;
-        final View anchor = choiceAnchor == null ? null : choiceAnchor.get();
-        choiceAnchor = null;
         final org.telegram.liquidglass.GlasmioStatisticsDialog.OnSelect select = which -> {
             onChoose.run(which);
             if (listView != null) listView.adapter.update(true);
@@ -2023,10 +2019,6 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         };
         final boolean dark = Theme.isCurrentThemeDark();
         final int accent = Theme.getColor(Theme.key_dialogButton, getResourceProvider());
-        if (anchor != null && names.length <= 12 && org.telegram.liquidglass.GlasmioChoiceMenu.show(
-                getParentActivity(), anchor, names, current, dark, accent, select)) {
-            return;
-        }
         final CharSequence[] labels = new CharSequence[names.length];
         for (int i = 0; i < names.length; i++) labels[i] = (i == current ? "✓  " : "") + names[i];
         org.telegram.liquidglass.GlasmioStatisticsDialog.show(getParentActivity(), title.toString(),
