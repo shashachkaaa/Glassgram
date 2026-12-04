@@ -93,6 +93,14 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     text = replace_once(text,
         "    GlasmioMenu(\n        expanded = open,",
         "    LaunchedEffect(hostVisible) { if (!hostVisible) close() }\n\n    GlasmioMenu(\n        expanded = open,")
+    # Native custom Android icons are 24dp. Keep the standard 20dp SF glyphs,
+    # but give both the same gutter so non-square drawables preserve their aspect.
+    menus = stage / "java/io/github/neoruaa/glasmio/ui/IosMenus.kt"
+    menu_text = menus.read_text(encoding="utf-8")
+    menu_text = replace_once(menu_text,
+        "Box(Modifier.width(20.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {",
+        "Box(Modifier.width(24.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {")
+    menus.write_text(menu_text, encoding="utf-8")
     cascade.write_text(text, encoding="utf-8")
     # Reuse the demo's actual navigation HeaderGroup and HeaderSide, not an
     # approximation of the spring, rim, or foreground rendering in Java.
