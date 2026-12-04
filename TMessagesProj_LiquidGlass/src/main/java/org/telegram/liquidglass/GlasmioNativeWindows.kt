@@ -34,13 +34,15 @@ import kotlinx.coroutines.delay
  */
 internal object GlasmioModalHost {
     fun show(activity: Activity, dark: Boolean, accent: Int, exitMs: Long = 650,
-             content: @Composable (Backdrop, Boolean, (() -> Unit) -> Unit) -> Unit) {
-        val root = activity.window.decorView as? ViewGroup ?: return
-        if (activity.isFinishing || activity.isDestroyed || root.width <= 0 || root.height <= 0) return
+             content: @Composable (Backdrop, Boolean, (() -> Unit) -> Unit) -> Unit): Boolean {
+        val root = activity.window.decorView as? ViewGroup ?: return false
+        if (activity.isFinishing || activity.isDestroyed || root.width <= 0 || root.height <= 0) return false
         val node = RenderNode("GlasmioModalSource")
         node.setPosition(0, 0, root.width, root.height)
-        val canvas = node.beginRecording()
-        try { root.draw(canvas) } finally { node.endRecording() }
+        try {
+            val canvas = node.beginRecording()
+            try { root.draw(canvas) } finally { node.endRecording() }
+        } catch (_: RuntimeException) { return false }
         val origin = IntArray(2).also { root.getLocationOnScreen(it) }
         val source = object : Backdrop {
             override val isCoordinatesDependent = true
@@ -85,11 +87,41 @@ internal object GlasmioModalHost {
                 }
             }
         }
+        return true
     }
 }
 
 object GlasmioNativeWindows {
     fun interface OnSearch { fun search(query: String) }
+
+    /** The same alert, list rows and full-width footer as the currency picker. */
+    @JvmStatic
+    fun menu(activity: Activity, title: String, message: String?, items: Array<out CharSequence?>?,
+             labels: Array<String>, roles: IntArray, dark: Boolean, accent: Int,
+             onItem: GlasmioStatisticsDialog.OnSelect, onButton: GlasmioStatisticsDialog.OnSelect): Boolean =
+        GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
+            val buttons = labels.mapIndexed { index, label ->
+                GlasmioAlertButtonSpec(label, { dismiss { onButton.select(index) } },
+                    when (roles.getOrElse(index) { 0 }) {
+                        1 -> GlasmioAlertButtonRole.Cancel
+                        2 -> GlasmioAlertButtonRole.Destructive
+                        else -> GlasmioAlertButtonRole.Default
+                    })
+            }
+            GlasmioAlertDialog(title = title, message = message, visible = visible,
+                backdrop = backdrop, onDismissRequest = { dismiss {} },
+                buttonLayout = GlasmioAlertButtonLayout.Stacked, buttons = buttons) {
+                if (items != null) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        items.forEachIndexed { index, item ->
+                            if (item != null) GlasmioListRow(title = item.toString(),
+                                showTopSeparator = items.take(index).any { it != null },
+                                showDisclosure = true, onClick = { dismiss { onItem.select(index) } })
+                        }
+                    }
+                }
+            }
+        }
 
     /** Native alert for simple text and action dialogs; callbacks run after exit. */
     @JvmStatic
@@ -98,14 +130,14 @@ object GlasmioNativeWindows {
               dark: Boolean, accent: Int) {
         GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
             val buttons = buildList {
-                add(GlasmioAlertButtonSpec(close, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
                 if (extra != null && extraAction != null) {
                     add(GlasmioAlertButtonSpec(extra, { dismiss { extraAction.run() } }))
                 }
                 add(GlasmioAlertButtonSpec(positive, { dismiss { action.run() } }))
+                add(GlasmioAlertButtonSpec(close, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
             }
             GlasmioAlertDialog(title = title, message = message, visible = visible,
-                backdrop = backdrop, onDismissRequest = { dismiss {} }, buttons = buttons)
+                backdrop = backdrop, onDismissRequest = { dismiss {} }, buttonLayout = GlasmioAlertButtonLayout.Stacked, buttons = buttons)
         }
     }
 
@@ -116,14 +148,14 @@ object GlasmioNativeWindows {
                    dark: Boolean, accent: Int) {
         GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
             val buttons = buildList {
-                add(GlasmioAlertButtonSpec(close, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
                 if (extra != null && extraAction != null) {
                     add(GlasmioAlertButtonSpec(extra, { dismiss { extraAction.run() } }))
                 }
                 add(GlasmioAlertButtonSpec(copy, { dismiss { copyAction.run() } }))
+                add(GlasmioAlertButtonSpec(close, { dismiss {} }, GlasmioAlertButtonRole.Cancel))
             }
             GlasmioAlertDialog(title = title, visible = visible, backdrop = backdrop,
-                onDismissRequest = { dismiss {} }, buttons = buttons) {
+                onDismissRequest = { dismiss {} }, buttonLayout = GlasmioAlertButtonLayout.Stacked, buttons = buttons) {
                 val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
                 Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
                     .verticalScroll(rememberScrollState())) {
@@ -141,9 +173,9 @@ object GlasmioNativeWindows {
         GlasmioModalHost.show(activity, dark, accent, exitMs = 450) { backdrop, visible, dismiss ->
             var value by remember { mutableStateOf(TextFieldValue()) }
             GlasmioAlertDialog(title = title, message = message, visible = visible, backdrop = backdrop,
-                onDismissRequest = { dismiss {} }, buttons = listOf(
-                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel),
-                    GlasmioAlertButtonSpec(positive, { val text = value.text.trim(); dismiss { callback.search(text) } })
+                onDismissRequest = { dismiss {} }, buttonLayout = GlasmioAlertButtonLayout.Stacked, buttons = listOf(
+                    GlasmioAlertButtonSpec(positive, { val text = value.text.trim(); dismiss { callback.search(text) } }),
+                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel)
                 )) {
                 GlasmioAlertFieldGroup {
                     GlasmioAlertTextField(value = value, onValueChange = { value = it }, placeholder = hint)
@@ -160,9 +192,9 @@ object GlasmioNativeWindows {
             GlasmioAlertDialog(
                 title = title, visible = visible, backdrop = backdrop,
                 onDismissRequest = { dismiss {} },
-                buttons = listOf(
-                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel),
+                buttonLayout = GlasmioAlertButtonLayout.Stacked, buttons = listOf(
                     GlasmioAlertButtonSpec(search, { val value = query.text.trim(); dismiss { callback.search(value) } }),
+                    GlasmioAlertButtonSpec(cancel, { dismiss {} }, GlasmioAlertButtonRole.Cancel),
                 )
             ) {
                 GlasmioAlertFieldGroup {
