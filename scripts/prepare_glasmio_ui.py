@@ -112,8 +112,14 @@ val LocalGlasmioNavigationArtwork = staticCompositionLocalOf<
     # This host has no search field; leave the exact normal group implementation.
     groups = groups[:start] + "    val searchOwnsSurface = false\n" + groups[end:]
     groups = replace_once(groups, "            .onGloballyPositioned { coordinates -> search?.sourceBounds = coordinates.boundsInWindow() }\n", "")
-    groups = replace_once(groups, "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n", "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n    onSettled: () -> Unit = {},\n")
+    groups = replace_once(groups, "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n", "    progress: Float, tracking: Boolean, onEndpoints: (Int, Int) -> Unit, onGone: () -> Unit,\n    onSettled: () -> Unit = {},\n    staticArtwork: Boolean = false,\n")
     groups = replace_once(groups, "        state.lastTick = 0L\n    }", "        state.lastTick = 0L\n        onSettled()\n    }")
+    # Android endpoint artwork is an immutable bitmap for the lifetime of a host frame.
+    # Retain the native opacity, blur and transform, but don't re-record the same pixels
+    # every spring tick. Regular Glasmio groups keep their live content recording policy.
+    groups = replace_once(groups,
+        "if (!recorded[0] || layer.visibility.target > 0f || foreground.size != targetSize) {",
+        "if (!recorded[0] || (!staticArtwork && layer.visibility.target > 0f) || foreground.size != targetSize) {")
     hosted = stage / "java/io/github/neoruaa/glasmio/scaffold/HostedHeaderGroups.kt"
     hosted.parent.mkdir(parents=True, exist_ok=True)
     hosted.write_text(imports + specs + tracks + groups + """
@@ -126,7 +132,7 @@ fun GlasmioHostedHeaderGroup(
 ) {
     val fallback = to ?: from ?: return
     HeaderGroup(from, to, if (progress < .5f) from else to, fallback, progress, tracking,
-        onEndpoints = { _, _ -> }, onGone = {}, onSettled = onSettled)
+        onEndpoints = { _, _ -> }, onGone = {}, onSettled = onSettled, staticArtwork = true)
 }
 """, encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
