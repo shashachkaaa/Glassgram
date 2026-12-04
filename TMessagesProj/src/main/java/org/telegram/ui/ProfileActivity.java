@@ -13627,7 +13627,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             public void dismiss() {
-                otherItem.toggleSubMenu();
+                // A native cascading action runs after the menu has closed.
+                // Toggle would open it again instead of dismissing it.
+                otherItem.closeSubMenu();
             }
 
             @Override
