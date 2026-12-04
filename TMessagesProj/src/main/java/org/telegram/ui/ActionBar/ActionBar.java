@@ -3692,9 +3692,20 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         super.draw(canvas);
     }
 
+    /** Foreground artwork only for Glasmio's own navigation header component. */
+    public void drawGlasmioHeaderArtwork(Canvas canvas) {
+        final boolean previous = glassgramContentOnly;
+        glassgramContentOnly = true;
+        try {
+            dispatchDraw(canvas);
+        } finally {
+            glassgramContentOnly = previous;
+        }
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        if (drawSectionsBackground) {
+        if (drawSectionsBackground && !glassgramContentOnly) {
             final int color = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundGray), customHeaderAlpha / 255f);
 
             final int t = getHeight() - extraHeight;
@@ -3900,7 +3911,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             drawGlassNecks(canvas);
         }
 
-        if (blurredBackground && actionBarColor != Color.TRANSPARENT) {
+        if (!glassgramContentOnly && blurredBackground && actionBarColor != Color.TRANSPARENT) {
             rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
             blurScrimPaint.setColor(actionBarColor);
             if (adaptiveBackground) {
