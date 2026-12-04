@@ -102,7 +102,7 @@ public class GlassgramDeveloperActivity extends GlassgramPreferencesFragment {
                     });
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                .showGlasmio();
     }
 
     private void update() {
