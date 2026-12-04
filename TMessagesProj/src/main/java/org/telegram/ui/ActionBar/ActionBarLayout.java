@@ -1222,6 +1222,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         // Commit the live destination in the same frame as the page.
         // Never keep a transition snapshot over an already stationary page.
         glassgramResetHeaderAppear();
+        glassgramHeaderSkip = false;
     }
 
     /** The only snapshot here is original foreground pixels, without any glass face or outline. */
@@ -1292,7 +1293,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramDrawNativeHeader(Canvas canvas) {
         if (glasmioHeader == null || glassgramHeaderOut == null || glassgramHeaderIn == null
                 || !canvas.isHardwareAccelerated()) return false;
-        if (!glassgramHeaderOwned && !glasmioHeader.prepare(getWidth(), getHeight())) {
+        if (!glasmioHeader.prepare(getWidth(), getHeight())) {
             postInvalidateOnAnimation();
             return false;
         }
@@ -1325,6 +1326,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final float slide = Math.min(1f, value / containerView.getMeasuredWidth());
             if (value <= 0f || slide >= 1f) {
                 glassgramResetHeaderAppear();
+                glassgramHeaderSkip = false;
             } else {
                 // The swipe back: the swiped page's header goes, the one underneath comes
                 glassgramHeaderCrossfade(fragmentsStack.get(fragmentsStack.size() - 1), fragmentsStack.get(fragmentsStack.size() - 2),
