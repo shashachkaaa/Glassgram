@@ -2221,6 +2221,63 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             return this;
         }
 
+        /**
+         * Opt-in for one-shot glassGram action menus. Do not use for dialogs whose caller
+         * manipulates their window or buttons, or whose custom View must remain interactive.
+         */
+        public void showGlasmio() {
+            final AlertDialog d = alertDialog;
+            final android.app.Activity activity = AndroidUtilities.findActivity(d.getContext());
+            if (activity == null || !org.telegram.messenger.GlassgramConfig.glassPanels
+                    || d.progressViewStyle != ALERT_TYPE_MESSAGE || !d.canCacnel
+                    || !d.dismissDialogByButtons || d.customView != null || d.bottomView != null
+                    || d.aboveMessageView != null || d.topView != null || d.topResId != 0
+                    || d.topAnimationId != 0 || d.topDrawable != null || d.subtitle != null
+                    || d.secondTitle != null || d.itemIcons != null || d.onDismissListener != null
+                    || d.onCancelListener != null || d.onBackButtonListener != null
+                    || d.negative2ButtonText != null || d.needStarsBalance
+                    || d.message instanceof android.text.Spanned) {
+                show();
+                return;
+            }
+            final ArrayList<String> labels = new ArrayList<>();
+            final ArrayList<Integer> ids = new ArrayList<>();
+            final ArrayList<Integer> styles = new ArrayList<>();
+            final CharSequence[] buttonTexts = {d.positiveButtonText, d.neutralButtonText, d.negativeButtonText};
+            final int[] buttonIds = {Dialog.BUTTON_POSITIVE, Dialog.BUTTON_NEUTRAL, Dialog.BUTTON_NEGATIVE};
+            for (int i = 0; i < buttonTexts.length; i++) {
+                if (buttonTexts[i] == null) continue;
+                labels.add(buttonTexts[i].toString());
+                ids.add(buttonIds[i]);
+                styles.add(red[-buttonIds[i] - 1] ? 2 : i == 2 ? 1 : 0);
+            }
+            if (labels.isEmpty() && d.items == null) {
+                show();
+                return;
+            }
+            if (d.items != null && labels.isEmpty()) {
+                labels.add(LocaleController.getString(R.string.Cancel));
+                ids.add(Dialog.BUTTON_NEGATIVE);
+                styles.add(1);
+            }
+            final int[] roles = new int[styles.size()];
+            for (int i = 0; i < roles.length; i++) roles[i] = styles.get(i);
+            final boolean opened = org.telegram.liquidglass.GlasmioNativeWindows.menu(
+                    activity, d.title == null ? "" : d.title.toString(),
+                    d.message == null ? null : d.message.toString(), d.items,
+                    labels.toArray(new String[0]), roles, Theme.isCurrentThemeDark(),
+                    d.getThemedColor(d.dialogButtonColorKey),
+                    which -> {
+                        if (d.onClickListener != null) d.onClickListener.onClick(d, which);
+                    }, which -> {
+                        final int id = ids.get(which);
+                        final OnButtonClickListener listener = id == Dialog.BUTTON_POSITIVE ? d.positiveButtonListener
+                                : id == Dialog.BUTTON_NEUTRAL ? d.neutralButtonListener : d.negativeButtonListener;
+                        if (listener != null) listener.onClick(d, id == Dialog.BUTTON_NEUTRAL ? Dialog.BUTTON_NEGATIVE : id);
+                    });
+            if (!opened) show();
+        }
+
         public AlertDialog show() {
             alertDialog.show();
             for (int i = 0; i < red.length; i++) {
