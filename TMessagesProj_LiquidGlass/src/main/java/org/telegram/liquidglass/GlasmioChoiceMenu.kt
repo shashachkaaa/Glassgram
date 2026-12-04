@@ -3,7 +3,13 @@ package org.telegram.liquidglass
 import android.app.Activity
 import android.graphics.RenderNode
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.HardwareRenderer
 import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.hardware.HardwareBuffer
+import android.media.ImageReader
+import android.view.ViewTreeObserver
 import kotlin.math.roundToInt
 import android.graphics.Rect as AndroidRect
 import android.graphics.drawable.Drawable
@@ -86,6 +92,57 @@ object GlasmioChoiceMenu {
             destructive = entry.destructive, separatorBefore = entry.separatorBefore,
             children = children, enabled = entry.enabled, onClick = { execute(entry.action) },
             subtitle = entry.subtitle, icon = iconContent(entry.icon), checked = entry.checked)
+    }
+
+    /**
+     * The anchor's pixels as the screen shows them. Its glass (LiquidButtonView) is drawn by HWUI only:
+     * a software canvas got the old tinted fallback with the press glow instead, and that light spot
+     * was what the menu collapsed into until the real button came back. Rendered offscreen on the
+     * process's RenderThread into independent pixels, which survive hiding the anchor.
+     */
+    private class AnchorCapture(private val w: Int, private val h: Int) {
+        private val node = RenderNode("GlasmioChoiceAnchor").apply { setPosition(0, 0, w, h) }
+        private var reader: ImageReader? = null
+        private var renderer: HardwareRenderer? = null
+        private var failed = false
+
+        fun capture(draw: (android.graphics.Canvas) -> Unit): Bitmap? {
+            if (failed) return null
+            return try {
+                val canvas = node.beginRecording(w, h)
+                try { draw(canvas) } finally { node.endRecording() }
+                val r = reader ?: ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2,
+                    HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
+                    .also { reader = it }
+                val hr = renderer ?: HardwareRenderer().also {
+                    it.isOpaque = false
+                    it.setSurface(r.surface)
+                    it.setContentRoot(node)
+                    renderer = it
+                }
+                hr.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+                val image = r.acquireLatestImage() ?: return null
+                try {
+                    val buffer = image.hardwareBuffer ?: return null
+                    try {
+                        Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB))
+                            ?.copy(Bitmap.Config.ARGB_8888, false)
+                    } finally { buffer.close() }
+                } finally { image.close() }
+            } catch (_: Throwable) {
+                failed = true
+                destroy()
+                null
+            }
+        }
+
+        fun destroy() {
+            renderer?.destroy()
+            renderer = null
+            reader?.close()
+            reader = null
+            node.discardDisplayList()
+        }
     }
 
     class Session internal constructor() {
@@ -188,23 +245,39 @@ object GlasmioChoiceMenu {
         val w = bounds.width()
         val h = bounds.height()
         if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > root.width || y + h > root.height) return null
+        // The menu takes over from the tap: the anchor comes back at rest, not with the
+        // tap's ripple or press still on it (it is out of sight until then anyway).
+        anchor.isPressed = false
+        anchor.jumpDrawablesToCurrentState()
         val source = RenderNode("GlasmioChoiceBackdrop")
         source.setPosition(0, 0, root.width, root.height)
+        val drawAnchor: (android.graphics.Canvas) -> Unit = { canvas ->
+            if (artwork != null) artwork.draw(canvas, w, h)
+            else {
+                canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+                anchor.draw(canvas)
+            }
+        }
         // Independent source pixels: the native preview must survive hiding the
         // Android anchor, including when its child display lists are invalidated.
-        val picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        picture.density = Bitmap.DENSITY_NONE
+        val capture = AnchorCapture(w, h)
         val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val initialPicture: Bitmap
         try {
             val bg = source.beginRecording()
             try { root.draw(bg) } finally { source.endRecording() }
-            val fg = android.graphics.Canvas(picture)
-            if (artwork != null) artwork.draw(fg, w, h)
-            else {
-                fg.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
-                anchor.draw(fg)
+            initialPicture = capture.capture(drawAnchor) ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                // No offscreen renderer: the old software picture, without the glass's lens
+                drawAnchor(android.graphics.Canvas(it))
             }
-        } catch (_: RuntimeException) { return null }
+        } catch (_: RuntimeException) {
+            capture.destroy()
+            return null
+        }
+        initialPicture.density = Bitmap.DENSITY_NONE
+        // What the collapsing menu ends in: taken again while the hidden anchor still changes
+        // (its press springing back), so the menu lands on the button as it is now.
+        var picture by mutableStateOf(initialPicture)
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
             override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
@@ -241,13 +314,36 @@ object GlasmioChoiceMenu {
         }
         var finished = false
         var pendingAction: Runnable? = null
+        var recaptureQueued = false
+        val recapture = Runnable {
+            recaptureQueued = false
+            if (!finished && anchor.isAttachedToWindow) {
+                capture.capture(drawAnchor)?.let {
+                    it.density = Bitmap.DENSITY_NONE
+                    picture = it
+                }
+            }
+        }
+        val observer = root.viewTreeObserver
+        val anchorChanges = ViewTreeObserver.OnPreDrawListener {
+            if (!finished && !recaptureQueued && anchor.isDirty) {
+                recaptureQueued = true
+                root.postDelayed(recapture, 32)
+            }
+            true
+        }
+        observer.addOnPreDrawListener(anchorChanges)
         fun dispose(notify: Boolean) {
             if (finished) return
             finished = true
             session.disposal = null
             session.finish = null
+            root.removeCallbacks(recapture)
+            if (observer.isAlive) observer.removeOnPreDrawListener(anchorChanges)
+            else if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnPreDrawListener(anchorChanges)
             handoff(false)
             root.post {
+                capture.destroy()
                 root.removeView(host)
                 if (notify && root.isAttachedToWindow && !activity.isFinishing && !activity.isDestroyed) {
                     onClosed?.run()
