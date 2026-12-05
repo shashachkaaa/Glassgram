@@ -1781,6 +1781,95 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
+        if (glasmioActionSheet()) {
+            showGlasmio();
+            return;
+        }
+        showTelegram();
+    }
+
+    /*
+     * glassGram: a sheet of plain items (the Builder's, with nothing of its own) is Glasmio's action
+     * sheet: its bottom sheet with the title and the items as grouped rows, the destructive ones in
+     * its red. The sheet's callbacks run as Telegram's: the item's, then the hide and the dismiss
+     * listeners, and dismiss() closes it.
+     */
+    private Runnable glasmioClose;
+    private boolean glasmioPending;
+    private OnDismissListener glasmioDismissListener;
+    private final android.util.SparseIntArray glasmioItemColors = new android.util.SparseIntArray();
+
+    private boolean glasmioActionSheet() {
+        return getClass() == BottomSheet.class && items != null && customView == null && attachedFragment == null
+            && cellType != Builder.CELL_TYPE_CALL && org.telegram.messenger.GlassgramConfig.glassPanels
+            && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS)
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && AndroidUtilities.findActivity(getContext()) != null;
+    }
+
+    private boolean isRed(int color) {
+        return color == getThemedColor(Theme.key_text_RedBold) || color == getThemedColor(Theme.key_text_RedRegular)
+            || color == Theme.getColor(Theme.key_text_RedBold) || color == Theme.getColor(Theme.key_text_RedRegular);
+    }
+
+    private void showGlasmio() {
+        dismissed = false;
+        glasmioPending = true;
+        // After what the caller changes on the items of the sheet it has just shown (their colors)
+        AndroidUtilities.runOnUIThread(() -> {
+            glasmioPending = false;
+            if (dismissed) {
+                return;
+            }
+            final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+            final String[] labels = new String[items.length];
+            final Drawable[] icons = new Drawable[items.length];
+            final boolean[] destructive = new boolean[items.length];
+            // setItemColor counts the items shown, as the cells, the null ones left out
+            int shown = 0;
+            for (int a = 0; a < items.length; a++) {
+                if (items[a] == null) {
+                    continue;
+                }
+                final int cell = shown++;
+                labels[a] = items[a].toString();
+                final int icon = itemIcons != null && a < itemIcons.length ? itemIcons[a] : 0;
+                if (icon != 0) {
+                    final Drawable drawable = androidx.core.content.ContextCompat.getDrawable(getContext(), icon);
+                    icons[a] = drawable == null ? null : drawable.mutate();
+                }
+                destructive[a] = glasmioItemColors.indexOfKey(cell) >= 0 && isRed(glasmioItemColors.get(cell));
+            }
+            final boolean dark = ColorUtils.calculateLuminance(getThemedColor(Theme.key_dialogBackground)) < 0.5f;
+            glasmioClose = activity == null ? null : org.telegram.liquidglass.GlasmioNativeWindows.actionSheet(
+                activity, title == null ? null : title.toString(), null, labels, icons, destructive,
+                selectedPos != null ? selectedPos : -1, dark, getThemedColor(Theme.key_featuredStickers_addButton),
+                index -> {
+                    if (onClickListener != null) {
+                        onClickListener.onClick(BottomSheet.this, index);
+                    }
+                },
+                this::onGlasmioClosed);
+            if (glasmioClose == null) {
+                // No picture of the screen to put it over: Telegram's own sheet
+                showTelegram();
+            }
+        });
+    }
+
+    private void onGlasmioClosed() {
+        glasmioClose = null;
+        if (!dismissed) {
+            dismissed = true;
+            if (onHideListener != null) {
+                onHideListener.onDismiss(this);
+            }
+        }
+        if (glasmioDismissListener != null) {
+            glasmioDismissListener.onDismiss(this);
+        }
+    }
+
+    private void showTelegram() {
         if (attachedFragment != null) {
             onCreateInternal();
         } else {
@@ -2063,6 +2152,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void setItemColor(int item, int color, int icon) {
+        if (item >= 0) {
+            glasmioItemColors.put(item, color);
+        }
         if (item < 0 || item >= itemViews.size()) {
             return;
         }
@@ -2213,6 +2305,19 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return;
         }
         if (dismissed) {
+            return;
+        }
+        if (glasmioPending || glasmioClose != null) {
+            dismissed = true;
+            if (onHideListener != null) {
+                onHideListener.onDismiss(this);
+            }
+            if (glasmioClose != null) {
+                // Its exit, then the dismiss listener
+                glasmioClose.run();
+            } else if (glasmioDismissListener != null) {
+                glasmioDismissListener.onDismiss(this);
+            }
             return;
         }
         dismissed = true;
@@ -2376,6 +2481,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     @Override
     public void setOnDismissListener(@Nullable OnDismissListener listener) {
         super.setOnDismissListener(listener);
+        glasmioDismissListener = listener;
     }
 
     public int getSheetAnimationType() {

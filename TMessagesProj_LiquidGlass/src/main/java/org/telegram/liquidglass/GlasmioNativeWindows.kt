@@ -37,15 +37,24 @@ import kotlinx.coroutines.delay
  */
 internal object GlasmioModalHost {
     fun show(activity: Activity, dark: Boolean, accent: Int, exitMs: Long = 650,
-             content: @Composable (Backdrop, Boolean, (() -> Unit) -> Unit) -> Unit): Boolean {
-        val root = activity.window.decorView as? ViewGroup ?: return false
-        if (activity.isFinishing || activity.isDestroyed || root.width <= 0 || root.height <= 0) return false
+             content: @Composable (Backdrop, Boolean, (() -> Unit) -> Unit) -> Unit): Boolean =
+        open(activity, dark, accent, exitMs, null, content) != null
+
+    /**
+     * As [show], and the returned [Runnable] closes the modal from outside, as a tap outside it
+     * does; null when it could not be shown. [onClosed] runs once it is gone, after the action
+     * it was closed with, however it was closed.
+     */
+    fun open(activity: Activity, dark: Boolean, accent: Int, exitMs: Long, onClosed: Runnable?,
+             content: @Composable (Backdrop, Boolean, (() -> Unit) -> Unit) -> Unit): Runnable? {
+        val root = activity.window.decorView as? ViewGroup ?: return null
+        if (activity.isFinishing || activity.isDestroyed || root.width <= 0 || root.height <= 0) return null
         val node = RenderNode("GlasmioModalSource")
         node.setPosition(0, 0, root.width, root.height)
         try {
             val canvas = node.beginRecording()
             try { root.draw(canvas) } finally { node.endRecording() }
-        } catch (_: RuntimeException) { return false }
+        } catch (_: RuntimeException) { return null }
         val origin = IntArray(2).also { root.getLocationOnScreen(it) }
         val source = object : Backdrop {
             override val isCoordinatesDependent = true
@@ -67,9 +76,17 @@ internal object GlasmioModalHost {
         host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         root.addView(host, ViewGroup.LayoutParams(1, 1))
         ComposeOwners.install(host)
+        // Outside the composition, so that the host can close the modal as well
+        val visibleState = mutableStateOf(true)
+        var completed: (() -> Unit)? = null
+        val dismiss: (() -> Unit) -> Unit = { action ->
+            if (visibleState.value) {
+                completed = action
+                visibleState.value = false
+            }
+        }
         host.setContent {
-            var visible by remember { mutableStateOf(true) }
-            var completed by remember { mutableStateOf<(() -> Unit)?>(null) }
+            val visible = visibleState.value
             LaunchedEffect(visible) {
                 if (!visible) {
                     delay(exitMs)
@@ -77,25 +94,97 @@ internal object GlasmioModalHost {
                     root.post {
                         root.removeView(host)
                         if (!activity.isFinishing && !activity.isDestroyed) action?.invoke()
+                        onClosed?.run()
                     }
                 }
             }
             GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
                 appearance = GlasmioAppearanceStore.appearance(activity)) {
-                content(source, visible) { action ->
-                    if (visible) {
-                        completed = action
-                        visible = false
-                    }
-                }
+                content(source, visible, dismiss)
             }
         }
-        return true
+        return Runnable { dismiss {} }
     }
 }
 
 object GlasmioNativeWindows {
     fun interface OnSearch { fun search(query: String) }
+
+    /**
+     * Telegram's sheet of actions (a title, an optional message and its items) as Glasmio's
+     * action sheet in its bottom sheet: grouped rows with their icons, the destructive ones in
+     * Glasmio's red, a check by the [selected] one. [onItem] runs once the sheet is gone, then
+     * [onClosed], which also runs when it is closed without a choice. The returned [Runnable]
+     * closes it from outside; null when it could not be shown.
+     */
+    @JvmStatic
+    fun actionSheet(activity: Activity, title: String?, message: String?, labels: Array<String?>,
+                    icons: Array<android.graphics.drawable.Drawable?>, destructive: BooleanArray,
+                    selected: Int, dark: Boolean, accent: Int,
+                    onItem: GlasmioStatisticsDialog.OnSelect, onClosed: Runnable): Runnable? =
+        GlasmioModalHost.open(activity, dark, accent, 650, onClosed) { backdrop, visible, dismiss ->
+            GlasmioBottomSheet(
+                onDismissRequest = { dismiss {} }, backdrop = backdrop,
+                visible = visible, title = title ?: "", fitContent = true,
+            ) {
+                val chrome = LocalGlasmioSheetContentPadding.current
+                val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.7f).dp
+                val rows: @Composable ColumnScope.() -> Unit = {
+                    var first = true
+                    labels.forEachIndexed { index, label ->
+                        if (label == null) return@forEachIndexed
+                        val icon = icons.getOrNull(index)
+                        val red = destructive.getOrElse(index) { false }
+                        val colors = io.github.neoruaa.glasmio.core.LocalGlassColors.current
+                        val tint = if (red) colors.destructive else colors.content
+                        GlasmioListRow(
+                            title = label,
+                            titleColor = if (red) colors.destructive else Color.Unspecified,
+                            showTopSeparator = !first, showDisclosure = false,
+                            leading = icon?.let { drawable ->
+                                { androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                                    drawIntoCanvas {
+                                        val bounds = android.graphics.Rect(drawable.bounds)
+                                        val filter = drawable.colorFilter
+                                        try {
+                                            drawable.colorFilter = android.graphics.PorterDuffColorFilter(
+                                                android.graphics.Color.argb(
+                                                    (tint.alpha * 255).toInt(), (tint.red * 255).toInt(),
+                                                    (tint.green * 255).toInt(), (tint.blue * 255).toInt()),
+                                                android.graphics.PorterDuff.Mode.SRC_IN)
+                                            drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                                            drawable.draw(it.nativeCanvas)
+                                        } finally {
+                                            drawable.bounds = bounds
+                                            drawable.colorFilter = filter
+                                        }
+                                    }
+                                } }
+                            },
+                            trailing = if (index == selected) {
+                                { SfIcon("checkmark", null, tint = colors.accent) }
+                            } else null,
+                            onClick = { dismiss { onItem.select(index) } },
+                        )
+                        first = false
+                    }
+                }
+                Column(
+                    Modifier.fillMaxWidth().padding(chrome)
+                        .heightIn(max = maxBodyHeight)
+                        .clipToBounds()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (title != null) {
+                        GlasmioActionSheetContent(title = title, message = message, content = rows)
+                    } else {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            GlasmioGroupedList(content = rows)
+                        }
+                    }
+                }
+            }
+        }
 
     /** Currency-style list with real typeface previews, including imported Android fonts. */
     @JvmStatic
