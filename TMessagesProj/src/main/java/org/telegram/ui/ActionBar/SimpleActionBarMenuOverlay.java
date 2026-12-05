@@ -397,8 +397,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             bounds.roundOut(crop);
             final org.telegram.ui.Components.ProfileActionsView actions =
                     (org.telegram.ui.Components.ProfileActionsView) source;
-            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openCropped(activity, source, crop, entries,
-                    dark, accent, closed, title, expanded, collapsed, actions::setMoreMenuHidden);
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openCroppedLive(activity, source, crop, entries,
+                    dark, accent, closed, title, expanded, collapsed, actions::setMoreMenuHidden,
+                    (canvas, width, height) -> actions.drawMenuArtwork(canvas, crop));
         } else {
             if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
                     || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;

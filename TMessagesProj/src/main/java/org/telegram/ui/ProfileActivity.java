@@ -2733,7 +2733,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (chat != null) {
                         final int chatItemId = id - CHAT_MENU_ID_OFFSET;
                         finishFragment();
-                        AndroidUtilities.runOnUIThread(() -> chat.performHeaderMenuItem(chatItemId), 300);
+                        // Once the chat is back on top: during the slide back (420 ms) it can open no dialog
+                        // or sheet, and the item (clear history, export, lock, …) did nothing
+                        performChatMenuItemWhenShown(chat, chatItemId, 0);
                     }
                 } else if (id == block_contact) {
                     onBlockContactClicked(false);
@@ -13285,6 +13287,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * profile's menu, when the profile was opened from that chat, and run by the chat.
      */
     private static final int CHAT_MENU_ID_OFFSET = 1_000_000;
+
+    private static void performChatMenuItemWhenShown(ChatActivity chat, int id, int attempt) {
+        AndroidUtilities.runOnUIThread(() -> {
+            final INavigationLayout layout = chat.getParentLayout();
+            if (layout == null || chat.isRemovingFromStack()) {
+                return;
+            }
+            final boolean settled = !layout.isTransitionAnimationInProgress() && !layout.isSwipeInProgress()
+                    && !layout.checkTransitionAnimation() && layout.getLastFragment() == chat;
+            if (!settled && attempt < 60) {
+                performChatMenuItemWhenShown(chat, id, attempt + 1);
+                return;
+            }
+            if (layout.getLastFragment() == chat) {
+                chat.performHeaderMenuItem(id);
+            }
+        }, attempt == 0 ? 200 : 32);
+    }
 
     private ChatActivity chatWithIosHeader() {
         if (getParentLayout() == null) {

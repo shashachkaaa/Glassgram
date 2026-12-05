@@ -347,7 +347,7 @@ public class ProfileActionsView extends View {
         }
         for (int i = 0; i < c && !glassDrawn; i++) {
             Action action = actions.get(i);
-            if (action.isDeleted || action.key == menuHiddenKey) {
+            if (action.isDeleted || isMenuHidden(action)) {
                 continue;
             }
             getCircle(AndroidUtilities.rectTmp, action);
@@ -427,7 +427,7 @@ public class ProfileActionsView extends View {
         final float white = whiteContent();
         for (int i = 0, c = actions.size(); i < c; i++) {
             final Action action = actions.get(i);
-            if (action.isDeleted || action.key == menuHiddenKey) {
+            if (action.isDeleted || isMenuHidden(action)) {
                 continue;
             }
             getCircle(glassRect, action);
@@ -520,7 +520,7 @@ public class ProfileActionsView extends View {
         action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
         canvas.restore();
 
-        if (action.key == menuHiddenKey) {
+        if (isMenuHidden(action)) {
             canvas.restore();
             return;
         }
@@ -1041,6 +1041,31 @@ public class ProfileActionsView extends View {
         if (hidden) menuHiddenKey = key;
         else if (menuHiddenKey == key) menuHiddenKey = -1;
         if (was != menuHiddenKey) invalidate();
+    }
+
+    private boolean isMenuHidden(Action action) {
+        return action.key == menuHiddenKey && !drawingMenuArtwork;
+    }
+
+    // Drawing the picture a Glasmio menu collapses into: the circle it has taken over is drawn too
+    private boolean drawingMenuArtwork;
+
+    /**
+     * The view as it is now, its circle under the menu included, with crop's top-left corner at (0, 0):
+     * the menu's picture of its button, taken again while the button's press springs back. The one taken
+     * at the tap had the glass still swollen, cut at the circle's bounds, and the menu collapsed into
+     * that until the live button came back.
+     */
+    public void drawMenuArtwork(Canvas canvas, android.graphics.Rect crop) {
+        drawingMenuArtwork = true;
+        try {
+            canvas.save();
+            canvas.translate(-crop.left, -crop.top);
+            draw(canvas);
+            canvas.restore();
+        } finally {
+            drawingMenuArtwork = false;
+        }
     }
 
     public boolean getMoreButtonBounds(RectF out) {

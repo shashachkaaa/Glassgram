@@ -298,6 +298,19 @@ object GlasmioChoiceMenu {
         openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
             collapsedDescription, bounds, false, visibility, null)
 
+    /**
+     * Like [openCropped], for a button whose circle its view leaves out while the menu has it: [artwork]
+     * draws the view with that circle anyway, and the picture the menu collapses into is taken again
+     * as the button changes under it (its press springing back), as for an anchor hidden by its alpha.
+     */
+    @JvmStatic
+    fun openCroppedLive(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
+                        dark: Boolean, accent: Int, onClosed: Runnable?, title: String,
+                        expandedDescription: String, collapsedDescription: String,
+                        visibility: AnchorVisibility, artwork: AnchorArtwork): Session? =
+        openInternal(activity, anchor, entries, dark, accent, onClosed, title, expandedDescription,
+            collapsedDescription, bounds, false, visibility, null, artwork, retakeArtwork = true)
+
     internal fun openTab(activity: Activity, anchor: View, bounds: AndroidRect, entries: Array<Entry>,
                          dark: Boolean, accent: Int, onClosed: Runnable?, title: String,
                          expandedDescription: String, collapsedDescription: String,
@@ -318,7 +331,7 @@ object GlasmioChoiceMenu {
                  title: String, expandedDescription: String, collapsedDescription: String,
                  localBounds: AndroidRect?, forceCascade: Boolean, visibility: AnchorVisibility?, onNearEnd: Runnable?,
                  artwork: AnchorArtwork? = null, useAnchorWindow: Boolean = false,
-                 glass: android.graphics.RectF? = null): Session? {
+                 glass: android.graphics.RectF? = null, retakeArtwork: Boolean = false): Session? {
         val root = (if (useAnchorWindow) anchor.rootView else activity.window.decorView) as? FrameLayout ?: return null
         if (activity.isFinishing || activity.isDestroyed || !anchor.isAttachedToWindow ||
             anchor.width <= 0 || anchor.height <= 0 || entries.isEmpty() || root.width <= 0 || root.height <= 0) return null
@@ -382,7 +395,7 @@ object GlasmioChoiceMenu {
         // into an empty spot.
         var picture by mutableStateOf(initialPicture)
         // A picture of the window is taken once: the anchor is hidden in it from then on
-        val retakePicture = visibility == null && artwork == null && glass == null
+        val retakePicture = visibility == null && artwork == null && glass == null || retakeArtwork && artwork != null
         val backdrop = object : Backdrop {
             override val isCoordinatesDependent = true
             override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
