@@ -94,6 +94,12 @@ object GlasmioChoiceMenu {
             subtitle = entry.subtitle, icon = iconContent(entry.icon), checked = entry.checked)
     }
 
+    /** A hardware bitmap cannot be drawn on a software canvas: there it is left out. */
+    private fun drawPicture(canvas: android.graphics.Canvas, picture: Bitmap, paint: Paint) {
+        if (picture.config == Bitmap.Config.HARDWARE && !canvas.isHardwareAccelerated) return
+        canvas.drawBitmap(picture, 0f, 0f, paint)
+    }
+
     /**
      * The anchor's pixels as the screen shows them. Its glass (LiquidButtonView) is drawn by HWUI only:
      * a software canvas got the old tinted fallback with the press glow instead, and that light spot
@@ -102,33 +108,74 @@ object GlasmioChoiceMenu {
      */
     private class AnchorCapture(private val w: Int, private val h: Int) {
         private val node = RenderNode("GlasmioChoiceAnchor").apply { setPosition(0, 0, w, h) }
-        private var reader: ImageReader? = null
-        private var renderer: HardwareRenderer? = null
+        private var target: Target? = null
+        /** The image the last picture wraps: kept open, so the renderer does not draw over its buffer. */
+        private var held: android.media.Image? = null
         private var failed = false
 
+        /**
+         * The offscreen renderer and its surface. Making one (and destroying it) cost more than the
+         * capture itself, each time a menu opened: the last one is kept for the next menu.
+         */
+        private class Target(val w: Int, val h: Int) {
+            val reader: ImageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3,
+                HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
+            val renderer = HardwareRenderer().also {
+                it.isOpaque = false
+                it.setSurface(reader.surface)
+            }
+
+            fun destroy() {
+                renderer.destroy()
+                reader.close()
+            }
+        }
+
+        companion object {
+            private var spare: Target? = null
+
+            private fun obtain(w: Int, h: Int): Target {
+                val t = spare
+                if (t != null && t.w == w && t.h == h) {
+                    spare = null
+                    return t
+                }
+                return Target(w, h)
+            }
+
+            private fun recycle(t: Target) {
+                val old = spare
+                spare = t
+                if (old != null && old !== t) old.destroy()
+            }
+        }
+
+        /**
+         * The picture as a hardware bitmap over the image's buffer: no copy to the CPU, which waited
+         * for the GPU and read the pixels back. Drawn only on a hardware canvas.
+         */
         fun capture(draw: (android.graphics.Canvas) -> Unit): Bitmap? {
             if (failed) return null
             return try {
                 val canvas = node.beginRecording(w, h)
                 try { draw(canvas) } finally { node.endRecording() }
-                val r = reader ?: ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2,
-                    HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
-                    .also { reader = it }
-                val hr = renderer ?: HardwareRenderer().also {
-                    it.isOpaque = false
-                    it.setSurface(r.surface)
-                    it.setContentRoot(node)
-                    renderer = it
+                val t = target ?: obtain(w, h).also {
+                    it.renderer.setContentRoot(node)
+                    target = it
                 }
-                hr.createRenderRequest().setWaitForPresent(true).syncAndDraw()
-                val image = r.acquireLatestImage() ?: return null
-                try {
-                    val buffer = image.hardwareBuffer ?: return null
-                    try {
-                        Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB))
-                            ?.copy(Bitmap.Config.ARGB_8888, false)
-                    } finally { buffer.close() }
-                } finally { image.close() }
+                t.renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+                val image = t.reader.acquireLatestImage() ?: return null
+                val buffer = image.hardwareBuffer
+                val bitmap = try {
+                    buffer?.let { Bitmap.wrapHardwareBuffer(it, ColorSpace.get(ColorSpace.Named.SRGB)) }
+                } finally { buffer?.close() }
+                if (bitmap == null) {
+                    image.close()
+                    return null
+                }
+                held?.close()
+                held = image
+                bitmap
             } catch (_: Throwable) {
                 failed = true
                 destroy()
@@ -137,10 +184,12 @@ object GlasmioChoiceMenu {
         }
 
         fun destroy() {
-            renderer?.destroy()
-            renderer = null
-            reader?.close()
-            reader = null
+            held?.close()
+            held = null
+            target?.let {
+                target = null
+                if (failed) it.destroy() else recycle(it)
+            }
             node.discardDisplayList()
         }
     }
@@ -418,7 +467,7 @@ object GlasmioChoiceMenu {
                 if (cascade) {
                     val anchorState = rememberGlasmioMenuAnchorState()
                     Canvas(Modifier.fillMaxSize().glasmioMenuAnchor(anchorState)) {
-                        drawIntoCanvas { it.nativeCanvas.drawBitmap(picture, 0f, 0f, picturePaint) }
+                        drawIntoCanvas { drawPicture(it.nativeCanvas, picture, picturePaint) }
                     }
                     val items = mutableListOf<GlasmioCascadingMenuItem>()
                     currentEntries.forEach { entry ->
@@ -463,9 +512,7 @@ object GlasmioChoiceMenu {
                         onClosed = { dispose(true) },
                         anchor = {
                             Canvas(Modifier.fillMaxSize()) {
-                                drawIntoCanvas {
-                                    it.nativeCanvas.drawBitmap(picture, 0f, 0f, picturePaint)
-                                }
+                                drawIntoCanvas { drawPicture(it.nativeCanvas, picture, picturePaint) }
                             }
                         }
                     ) { childBackdrop, close ->

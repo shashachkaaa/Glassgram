@@ -374,6 +374,14 @@ public class ProfileHeaderGlass {
             }
         }
 
+        if (ViewBehindBackdrop.isAnyDrawing()) {
+            // Into another glass's backdrop, seen only blurred and bent through it: its color is
+            // enough there, without the shadow, the blur and the rim recorded once more each time
+            tintPaint.setColor(ColorUtils.setAlphaComponent(tint, (int) (Color.alpha(tint) * alpha)));
+            canvas.drawRoundRect(rect, radius, radius, tintPaint);
+            return;
+        }
+
         if (white < 1f) {
             // A soft shadow around the frosted glass, outside it so it does not darken it
             final float shadow = dpf2(10);
@@ -443,7 +451,8 @@ public class ProfileHeaderGlass {
         }
         final float width = rect.width(), height = rect.height();
         final RenderNode node = (RenderNode) backdropNode;
-        if (node == null) {
+        // into another glass's backdrop its color is enough, see draw
+        if (node == null || ViewBehindBackdrop.isAnyDrawing()) {
             tintPaint.setColor(ColorUtils.setAlphaComponent(tint, (int) (Color.alpha(tint) * alpha)));
             canvas.drawRoundRect(rect, radius, radius, tintPaint);
             return;

@@ -344,6 +344,16 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         // glassGram: the scroll's one child holds the tabs and, over them, the library's bar
         tabsWrapper = new ViewGroup(context) {
             @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                // On the liquid bar the row is not seen (the bar draws its tabs itself): recorded at
+                // a zero alpha all the same, again with each frame of an animated emoji in a title
+                if (child == tabsContainer && liquidTabsUsed) {
+                    return false;
+                }
+                return super.drawChild(canvas, child, drawingTime);
+            }
+
+            @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 tabsContainer.measure(widthMeasureSpec, heightMeasureSpec);
                 setMeasuredDimension(tabsContainer.getMeasuredWidth(), tabsContainer.getMeasuredHeight());

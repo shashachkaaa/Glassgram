@@ -501,8 +501,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             // jumps from one touch event to the next, the bubble must not twitch with it
             double vx = orbit.stretchVx, vy = orbit.stretchVy;
             float stretch = (float) (MAX_STRETCH * Math.tanh(Math.hypot(vx, vy) / dpf2(STRETCH_SPEED)));
+            // Into a glass's backdrop (advanceParticles false) only the bubble and its gift: the
+            // backdrop shows blurred and bent, the lights cost the most and would not be seen there
             drawBubble(canvas, bounds, alpha, (float) Math.toDegrees(Math.atan2(vy, vx)), stretch,
-                    hasGlass, glass, inFront ? frontPiece : rearPiece);
+                    hasGlass, glass, inFront ? frontPiece : rearPiece, advanceParticles);
             canvas.translate(bounds.centerX(), bounds.centerY());
             final float scale = artworkScale;
             canvas.scale(scale, scale);
@@ -536,7 +538,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
 
         private void drawBubble(Canvas canvas, RectF box, float alpha, float angle, float stretch,
-                                boolean glassEnabled, ProfileHeaderGlass glass, ProfileHeaderGlass.Piece layer) {
+                                boolean glassEnabled, ProfileHeaderGlass glass, ProfileHeaderGlass.Piece layer, boolean lights) {
             float cx = box.centerX(), cy = box.centerY(), r = box.width() * .5f;
             double time = SystemClock.uptimeMillis() * .0032 + (id % 337);
             float ripple = (float) Math.sin(time);
@@ -571,7 +573,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             final float lift = (float) orbit.lift;
             final float held = Math.min(1f, lift);
             final int tint = filmColor;
-            drawGlow(canvas, r, lift, alpha);
+            if (lights) drawGlow(canvas, r, lift, alpha);
             canvas.save();
             canvas.clipPath(bubbleOutline);
             if (glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -595,12 +597,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             filmPaint.getShader().setLocalMatrix(filmMatrix);
             filmPaint.setAlpha((int) (0xFF * alpha));
             canvas.drawPath(bubbleOutline, filmPaint);
-            if (lift > .01f) {
+            if (lights && lift > .01f) {
                 liftFilmPaint.getShader().setLocalMatrix(filmMatrix);
                 liftFilmPaint.setAlpha((int) (0xFF * alpha * Math.min(1f, lift)));
                 canvas.drawPath(bubbleOutline, liftFilmPaint);
             }
-            if (musicPulse > 0f && lightShader != null) {
+            if (lights && musicPulse > 0f && lightShader != null) {
                 // the bubble flashes from inside on the beat
                 filmMatrix.setScale(r * 1.1f, r * 1.1f);
                 filmMatrix.postTranslate(cx, cy);
@@ -610,13 +612,15 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 canvas.drawPath(bubbleOutline, flashPaint);
                 flashPaint.setShader(null);
             }
-            if (usernamePattern != null) {
+            if (!lights) {
+                // no sparkles nor sheen in a backdrop
+            } else if (usernamePattern != null) {
                 sparkles.draw(canvas, null, usernamePattern, usernamePatternPaint, Color.WHITE, cx, cy, r, alpha * .48f, musicPulse);
             } else if (patternDrawable != null) {
                 // the gift's pattern as sparkles afloat in the bubble, nearly white
                 sparkles.draw(canvas, patternDrawable, null, null, ColorUtils.blendARGB(patternColor, Color.WHITE, .85f), cx, cy, r, alpha, musicPulse);
             }
-            drawSheen(canvas, cx, cy, r, alpha);
+            if (lights) drawSheen(canvas, cx, cy, r, alpha);
             canvas.restore();
             // The film's edge: a thin line of its color, and the light it catches up and to the
             // left and, fainter, down and to the right
@@ -630,7 +634,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             rimLightPaint.setStrokeWidth(dpf2(1f));
             // the light the edge catches: a glint, not a white outline
             rimLightPaint.setAlpha((int) (0xFF * alpha * (.35f + .3f * Math.min(1f, lift))));
-            canvas.drawPath(bubbleOutline, rimLightPaint);
+            if (lights) canvas.drawPath(bubbleOutline, rimLightPaint);
             if (org.telegram.messenger.GlassgramWinter.isActive()) {
                 // in the winter, a tree's bauble: its cap on the film's top, wobbling with it
                 drawOrnamentCap(canvas, tx, top, r, alpha);
@@ -684,8 +688,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     private static final int DEFAULT_BUBBLE_COLOR = 0xFF8E8E93;
     /** The glow around a bubble: stroke widths in its radii, the widest faintest; half of each is outside. */
-    private static final float[] GLOW_WIDTHS = {.7f, .54f, .4f, .27f, .15f};
-    private static final float[] GLOW_ALPHAS = {.08f, .1f, .13f, .17f, .24f};
+    // Three strokes give the falloff five did: the outline changes every frame, and each stroke of it
+    // is drawn anew by the render thread
+    private static final float[] GLOW_WIDTHS = {.7f, .42f, .18f};
+    private static final float[] GLOW_ALPHAS = {.12f, .2f, .32f};
 
     /**
      * The color of a bubble's film: its backdrop's hue, a little fuller and light, so that over
@@ -787,11 +793,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         sheenMatrix.postTranslate(cx + nx * r, cy + ny * r);
         sheenPaint.getShader().setLocalMatrix(sheenMatrix);
         sheenPaint.setStrokeJoin(Paint.Join.ROUND);
-        sheenPaint.setStrokeWidth(r * .5f);
-        sheenPaint.setAlpha((int) (0xFF * alpha * .25f));
-        canvas.drawPath(bubbleOutline, sheenPaint);
-        sheenPaint.setStrokeWidth(r * .22f);
-        sheenPaint.setAlpha((int) (0xFF * alpha * .3f));
+        // one stroke for the wide faint band and the narrow brighter one over it: half the paths to draw
+        sheenPaint.setStrokeWidth(r * .36f);
+        sheenPaint.setAlpha((int) (0xFF * alpha * .38f));
         canvas.drawPath(bubbleOutline, sheenPaint);
     }
 

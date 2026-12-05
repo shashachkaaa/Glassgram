@@ -19,6 +19,12 @@ import io.github.neoruaa.glasmio.core.GlassAppearance
 object GlasmioAppearanceStore {
     private const val PREFS = "glassgram_glasmio_material"
     private val current = mutableStateOf(GlassAppearance())
+    /**
+     * The same as [current] in a plain field, for the glass of the Views: they read it on every
+     * draw, and a read of the Compose state each time showed in the profile's frames.
+     */
+    @Volatile
+    private var plain = GlassAppearance()
     private var loaded = false
 
     fun appearance(context: Context): GlassAppearance {
@@ -29,6 +35,7 @@ object GlasmioAppearanceStore {
                 adaptiveColorScheme = p.getBoolean("adaptive", false),
                 reduceTransparency = p.getBoolean("reduce", false)
             )
+            plain = current.value
             loaded = true
         }
         return current.value
@@ -42,11 +49,12 @@ object GlasmioAppearanceStore {
 
     /** The settings as last loaded or changed. */
     @JvmStatic
-    fun current(): GlassAppearance = current.value
+    fun current(): GlassAppearance = plain
 
     fun update(context: Context, appearance: GlassAppearance, persist: Boolean = true) {
         val changed = current.value != appearance
         current.value = appearance
+        plain = appearance
         if (persist) save(context)
         // Views draw their glass from cached effects: have them all draw again with the new ones.
         if (changed) findActivity(context)?.window?.decorView?.let(::invalidateTree)
@@ -67,7 +75,7 @@ object GlasmioAppearanceStore {
      */
     @JvmStatic
     fun frost(baseRadius: Float, density: Float): Float {
-        val a = current.value
+        val a = plain
         if (a.reduceTransparency) return 0f
         val d = a.resolvedGlassDiffusion
         val base = baseRadius.coerceAtLeast(0f)
@@ -77,7 +85,7 @@ object GlasmioAppearanceStore {
     /** The coat over the glass towards Tinted (none from Clear to Regular), ARGB; 0 for none. */
     @JvmStatic
     fun faceFill(dark: Boolean): Int {
-        val a = current.value
+        val a = plain
         if (a.reduceTransparency) return 0
         val t = ((a.resolvedGlassDiffusion - .5f) * 2f).coerceIn(0f, 1f)
         if (t <= 0f) return 0
@@ -88,7 +96,7 @@ object GlasmioAppearanceStore {
     /** The solid surface glass becomes with reduced transparency, ARGB; 0 when it stays glass. */
     @JvmStatic
     fun opaqueSurface(dark: Boolean): Int =
-        if (current.value.reduceTransparency) (if (dark) 0xFF2C2C2E else 0xFFF2F2F7).toInt() else 0
+        if (plain.reduceTransparency) (if (dark) 0xFF2C2C2E else 0xFFF2F2F7).toInt() else 0
 
     /** Added to the frost at Tinted, dp. */
     private const val TintedExtraFrost = 8f
