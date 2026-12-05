@@ -318,13 +318,21 @@ class BackdropGlass {
         /** Glasmio's refraction amount for a 50 dp control, dp: the strength a screen's 0.75 intensity means. */
         const val DefaultRefractionAmount = 24f
 
-        /** Width of Glasmio's refracting edge band for a surface whose shorter side is [extent] dp, in dp. */
-        @JvmStatic
-        fun glasmioRefractionHeight(extent: Float): Float = min(normalizedExtent(extent) * .25f, 20f)
+        /**
+         * How much of Glasmio's inner refraction a Telegram surface takes. Glasmio splits it over
+         * two rays (the inner and a softer outer one); one lens with all of it stretches the edges
+         * far more than Glasmio's glass does.
+         */
+        private const val RefractionHeightScale = .8f
+        private const val RefractionAmountScale = .5f
 
-        /** How far Glasmio's edge band bends the backdrop for a surface of [extent] dp, in dp. */
+        /** Width of the refracting edge band for a surface whose shorter side is [extent] dp, in dp. */
         @JvmStatic
-        fun glasmioRefractionAmount(extent: Float): Float = min(normalizedExtent(extent) * .5f, 60f)
+        fun glasmioRefractionHeight(extent: Float): Float = min(normalizedExtent(extent) * .25f, 20f) * RefractionHeightScale
+
+        /** How far the edge band bends the backdrop for a surface of [extent] dp, in dp. */
+        @JvmStatic
+        fun glasmioRefractionAmount(extent: Float): Float = min(normalizedExtent(extent) * .5f, 60f) * RefractionAmountScale
 
         private fun normalizedExtent(extent: Float): Float = if (extent.isFinite() && extent > 0f) extent else 50f
 
