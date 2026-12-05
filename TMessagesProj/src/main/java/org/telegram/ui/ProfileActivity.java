@@ -8302,6 +8302,46 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    /**
+     * The header's buttons (the QR or back button, the pill with ⋮) are Liquid Glass made of what is
+     * under them, as the action buttons below: they took Telegram's capture, blurred and darkened
+     * beforehand, which the glass settings did not reach, and over the photo it showed little of it.
+     */
+    private void setupHeaderButtonsLiquidGlass() {
+        final SimpleActionBar bar = simpleActionBar;
+        final org.telegram.ui.Components.ProfileHeaderGlass liquid = new org.telegram.ui.Components.ProfileHeaderGlass(bar);
+        final org.telegram.ui.Components.ProfileHeaderGlass.Piece[] pieces = {
+            new org.telegram.ui.Components.ProfileHeaderGlass.Piece(),
+            new org.telegram.ui.Components.ProfileHeaderGlass.Piece(),
+            new org.telegram.ui.Components.ProfileHeaderGlass.Piece()
+        };
+        bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                liquid.watch(true);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                liquid.watch(false);
+            }
+        });
+        liquid.watch(bar.isAttachedToWindow());
+        bar.setGlassPieces(new SimpleActionBar.GlassPieces() {
+            @Override
+            public boolean begin(Canvas canvas) {
+                return liquid.begin(canvas);
+            }
+
+            @Override
+            public void draw(Canvas canvas, int surface, org.telegram.ui.Components.LiquidPressEffect press, RectF rect, float radius, float alpha) {
+                // white icons over the header and the photo, the frosted glass of the simple screens once the header is one
+                final float simple = getHeaderSimpleFactor();
+                liquid.draw(canvas, pieces[surface], press, rect, radius, 1f - simple, alpha, buttonsPhotoProgress * (1f - simple));
+            }
+        });
+    }
+
     private void setupHeaderGlass() {
         final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
         buttonsGlass = new ProfileButtonsGlass(glassEngine, glass);
@@ -8316,6 +8356,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             musicView.setGlassFactory(buttonsGlass.actionsFactory);
         }
         simpleActionBar.setButtonsGlass(buttonsGlass.headerFactory);
+        setupHeaderButtonsLiquidGlass();
         simpleActionBar.setMenuGlassStroke(false);
         glass.setViews(contentView, simpleActionBar, resourcesProvider);
         simpleActionBar.setMenuGlass(buttonsGlass.menuFactory, buttonsGlass.menuSource);

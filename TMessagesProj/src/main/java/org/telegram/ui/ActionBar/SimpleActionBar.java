@@ -373,6 +373,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         animationsAllowed = attached;
+        glassPiecesActive = glassPieces != null && glassPieces.begin(canvas);
 
         final int p = dp(6);
 
@@ -453,6 +454,27 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return count;
     }
 
+    /**
+     * glassGram: the bar's glass pieces drawn by the screen, made of what is really under them (the
+     * profile's header and photo, as its action buttons), instead of Telegram's glass of the bar.
+     */
+    public interface GlassPieces {
+        /** Once per draw, before the pieces; false when they are not drawn so in it. */
+        boolean begin(Canvas canvas);
+
+        /** A piece at rect, in the bar's coordinates: 0 the back button, 1 the done button, 2 the menu pill. */
+        void draw(Canvas canvas, int surface, LiquidPressEffect press, RectF rect, float radius, float alpha);
+    }
+
+    @Nullable
+    private GlassPieces glassPieces;
+    private boolean glassPiecesActive;
+
+    public void setGlassPieces(@Nullable GlassPieces pieces) {
+        glassPieces = pieces;
+        invalidate();
+    }
+
     private LiquidPressEffect glassPress(int surface) {
         if (glassPress[surface] == null) {
             glassPress[surface] = new LiquidPressEffect(this);
@@ -474,6 +496,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         glassShown[surface] = true;
         glassDrawnAlpha[surface] = glass.getAlpha();
         glass.setRadiusScale(1f);
+        if (glassPiecesActive && r.width() > 0 && r.height() > 0) {
+            glassPieces.draw(canvas, surface, glassPress(surface), r, Math.min(r.width(), r.height()) / 2f, glass.getAlpha() / 255f);
+            return;
+        }
         if (r.width() > 0 && r.height() > 0
                 && glassPress(surface).drawGlass(canvas, r.left, r.top, r.right, r.bottom, Math.min(r.width(), r.height()) / 2f, glass, glass.getAlpha())) {
             return;
