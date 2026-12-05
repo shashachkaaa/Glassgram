@@ -627,6 +627,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         dropLensHeight = dropLensHeight,
                         dropLensAmount = dropLensAmount,
                         dropChromaticAberration = !textTabsState,
+                        flatSelection = true,
                         content = tabsContent
                     )
                 } else {
@@ -648,6 +649,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         dropLensHeight = dropLensHeight,
                         dropLensAmount = dropLensAmount,
                         dropChromaticAberration = !textTabsState,
+                        flatSelection = true,
                         content = tabsContent
                     )
                 }

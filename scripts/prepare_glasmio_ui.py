@@ -92,6 +92,13 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     section = replace_once(section, "            .widthIn(max = labelMaxWidth)", "            .widthIn(max = labelMaxWidth)\n            .graphicsLayer { if (hostHidden) alpha = 0f }")
     text = text[:start] + section + text[end:]
     text = replace_once(text, ".then(lensSourceAccentModifier),", ".then(if (LocalGlasmioNavigationArtwork.current == null) lensSourceAccentModifier else Modifier),")
+
+    # Expanded tab selection is an inset, stationary-size spot, not a lifted capsule.
+    # Preserve the library's positional spring, gestures and compact/search morphs.
+    text = replace_once(text, "animationScope.launch { offsetAnimation.snapTo(displacement.x) }", "// Keep the expanded glass platter stationary during selection.")
+    text = replace_once(text, "derivedStateOf { selectionPressOrigin.value && compactState.value < 0.05f }", "derivedStateOf { false }")
+    text = replace_once(text, "targetValue = if (pressed) 1f else 0f,\n            animationSpec = if (pressed) puffPressSpring else puffReleaseSpring,", "targetValue = if (pressed && compactMode) 1f else 0f,\n            animationSpec = if (pressed && compactMode) puffPressSpring else puffReleaseSpring,")
+    text = replace_once(text, "val pressProgressState = selectionMotion.pressProgressState", "val pressProgressState = selectionPressProgressState")
     path.write_text(text, encoding="utf-8")
     # Expose external dismissal for Java-hosted cascading menus while retaining
     # upstream's own close(), child animation and anchor restoration.
