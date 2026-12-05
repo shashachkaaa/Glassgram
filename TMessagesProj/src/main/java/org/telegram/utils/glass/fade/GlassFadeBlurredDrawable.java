@@ -81,6 +81,40 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     @NonNull private GlassFadeRangeParams overlayRange = GlassFadeRangeParams.FILL;
     @NonNull private GlassFadeRangeParams overlayOnlyRange = GlassFadeRangeParams.FILL;
 
+    /** Straight ramps instead of the eased ones, as Glasmio's scroll edge. */
+    private boolean linearGradients;
+    /** Height of the solid header of a Glasmio scroll edge, px; -1 when the ranges are set by the caller. */
+    private int scrollEdgeHeader = -1;
+
+    /**
+     * The scroll edge of Glasmio (its progressive blur and the content fade under it) instead of the ranges set by the
+     * caller: the blur is full over the first 42% of the bounds and goes linearly to none at their end, and the content
+     * fades towards the overlay color from its full alpha before the last [headerHeight] px to none at the end.
+     */
+    public void setGlasmioScrollEdge(int headerHeight) {
+        scrollEdgeHeader = Math.max(1, headerHeight);
+        linearGradients = true;
+        updateScrollEdgeRanges(getBounds());
+        shaderDirty = true;
+        overlayOnlyDirty = true;
+        invalidateSelf();
+    }
+
+    private void updateScrollEdgeRanges(@NonNull Rect bounds) {
+        if (scrollEdgeHeader < 0) {
+            return;
+        }
+        final int axis = direction == GlassFadeDirection.TOP || direction == GlassFadeDirection.BOTTOM
+                ? bounds.height() : bounds.width();
+        if (axis <= 0) {
+            return;
+        }
+        maskRange = new GlassFadeRangeParams(Math.max(1, Math.round(axis * .58f)),
+                GlassFadeRangeParams.Gravity.START, 0, 0);
+        overlayRange = new GlassFadeRangeParams(Math.max(1, Math.min(scrollEdgeHeader, axis)),
+                GlassFadeRangeParams.Gravity.START, 0, 0);
+    }
+
     public GlassFadeBlurredDrawable(@NonNull GlassSource source) {
         this(source, true);
     }
@@ -239,6 +273,7 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     @Override
     protected void onBoundsChange(@NonNull Rect bounds) {
         super.onBoundsChange(bounds);
+        updateScrollEdgeRanges(bounds);
         shaderDirty = true;
         overlayOnlyDirty = true;
     }
@@ -289,8 +324,13 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
                 + (reverse ? -offset : offset)) * scale;
         final float end = start + (reverse ? -1f : 1f) * Math.max(length * scale, 0.001f);
 
-        final int[] colors = new int[8];
-        GradientProtectionDrawable.fillColors(GradientProtectionDrawable.DEFAULT_INTERPOLATOR, color, colors);
+        final int[] colors;
+        if (linearGradients) {
+            colors = new int[] { color, color & 0x00FFFFFF };
+        } else {
+            colors = new int[8];
+            GradientProtectionDrawable.fillColors(GradientProtectionDrawable.DEFAULT_INTERPOLATOR, color, colors);
+        }
 
         if (direction == GlassFadeDirection.TOP || direction == GlassFadeDirection.BOTTOM) {
             return new LinearGradient(0f, end, 0f, start,

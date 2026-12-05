@@ -166,13 +166,32 @@ public class BaseFragmentSimpleGlass {
 
     @NonNull
     public Drawable createActionBarFadeDrawable(View view) {
-        return registerScrollBlur(view, GlassFadeDirection.TOP, dp(44), glassBackgroundSourceColor, dp(48));
+        return registerHeaderScrollEdge(view);
     }
 
+    /** The plain blur under a header of its own height (the profile's), without the fade of the content. */
     @NonNull
     public Drawable createActionBarBlurDrawable(View view) {
         return registerScrollBlur(view, GlassFadeDirection.TOP, dp(32), null, 0);
     }
+
+    /**
+     * The header's scroll edge as Glasmio's: the progressive blur under it (full over its upper part, none at its
+     * bottom) and the content fading towards the background up to it, without any other tint.
+     */
+    private Drawable registerHeaderScrollEdge(View view) {
+        final GlassFadeBlurredDrawable drawable = createScrollBlurDrawable(
+                glassSourceForFadeDrawable, GlassFadeDirection.TOP, dp(44), glassBackgroundSourceColor, dp(48));
+        drawable.setOverlayAlpha(GLASMIO_CONTENT_FADE_ALPHA);
+        drawable.setGlasmioScrollEdge(dp(GLASMIO_HEADER_HEIGHT_DP));
+        glassEngine.registerDrawable(view, drawable);
+        return drawable;
+    }
+
+    /** Glasmio's content under the header keeps 25% of its alpha at the top: 75% of the background over it. */
+    private static final int GLASMIO_CONTENT_FADE_ALPHA = 191;
+    /** The solid part of Glasmio's header, below the status bar. */
+    private static final int GLASMIO_HEADER_HEIGHT_DP = 62;
 
     @NonNull
     public Drawable createNavigationBarFadeDrawable(View view) {

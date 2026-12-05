@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.ui.*
+import io.github.neoruaa.glasmio.icons.SfIcon
 
 /** Native form for editable strings and feature switches. Actions can keep it open on error. */
 object GlasmioFormSheet {
@@ -44,7 +45,7 @@ object GlasmioFormSheet {
                 backdrop = backdrop, visible = visible, fitContent = true, title = title,
                 topBar = {
                     GlasmioSheetTopToolbar(title = title, actions = {
-                        GlasmioSheetToolbarButton(onClick = { dismiss {} }) { Text(cancel) }
+                        GlasmioSheetToolbarButton(onClick = { dismiss {} }) { SfIcon("xmark", cancel) }
                     })
                 }
             ) {

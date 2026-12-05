@@ -28,6 +28,7 @@ import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.ui.*
+import io.github.neoruaa.glasmio.icons.SfIcon
 import kotlinx.coroutines.delay
 
 /**
@@ -281,7 +282,7 @@ object GlasmioNativeWindows {
                 visible = visible, title = title, fitContent = true,
                 topBar = {
                     GlasmioSheetTopToolbar(title = title, actions = {
-                        GlasmioSheetToolbarButton(onClick = { dismiss {} }) { Text(close) }
+                        GlasmioSheetToolbarButton(onClick = { dismiss {} }) { SfIcon("xmark", close) }
                     })
                 }
             ) {
@@ -321,7 +322,7 @@ object GlasmioAppearanceSettings {
                     GlasmioSheetTopToolbar(title = title, actions = {
                         GlasmioSheetToolbarButton(onClick = {
                             GlasmioAppearanceStore.save(activity); dismiss {}
-                        }) { Text(close) }
+                        }) { SfIcon("xmark", close) }
                     })
                 }
             ) {
