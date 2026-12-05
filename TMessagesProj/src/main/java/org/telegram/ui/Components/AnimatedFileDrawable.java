@@ -1146,6 +1146,15 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         return canLoadFrames() && (renderingBuffer != null || nextRenderingBuffer != null);
     }
 
+    /** glassGram diagnostics (temporary): why the drawable has a frame to draw or not. */
+    public String glassgramDebugState() {
+        return "hasBitmap=" + hasBitmap() + " canLoad=" + canLoadFrames()
+                + " decoder=" + (mDecoder != null) + " decoderCreated=" + decoderCreated
+                + " rendering=" + (renderingBuffer != null) + " next=" + (nextRenderingBuffer != null) + " next2=" + (nextRenderingBuffer2 != null)
+                + " running=" + isRunning + " paused=" + isPaused + " recycled=" + isRecycled + " destroyWhenDone=" + destroyWhenDone
+                + " parents=" + !parents.isEmpty() + " seconds=" + !secondParentViews.isEmpty() + " progressMs=" + metaData[3];
+    }
+
     public int getOrientation() {
         return metaData[2];
     }

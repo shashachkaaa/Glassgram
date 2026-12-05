@@ -963,6 +963,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             super(context);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             foregroundImageReceiver = new ImageReceiver(this);
+            imageReceiver.glassgramDiagnose = true;
+            foregroundImageReceiver.glassgramDiagnose = true;
             placeholderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             placeholderPaint.setColor(Color.BLACK);
         }
@@ -1139,6 +1141,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     animateFromImageReceiver.setAlpha(wasAlpha);
                 }
             }
+            this.imageReceiver.glassgramLastKind = -1;
+            foregroundImageReceiver.glassgramLastKind = -1;
             if (imageReceiver != null && alpha > 0 && (foregroundAlpha < 1f || !drawForeground)) {
                 imageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                 final float wasAlpha = imageReceiver.getAlpha();
@@ -1168,6 +1172,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
 
+            glassgramDiagnose(canvas, imageReceiver, alpha, shouldDrawBlur);
+
             if (shouldDrawBlur) {
                 canvas.translate(inset, inset + thisHeight);
                 float fraction = !isPulledDown && !blurView.isUsingRenderNode() && avatarsViewPager.getRealPosition() != 0 ? 1f : (1f - blurSizeFraction);
@@ -1175,6 +1181,37 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
 
             canvas.restore();
+        }
+
+        // glassGram diagnostics (temporary): the avatar flickering between its video and its photo.
+        // Each change of what it drew goes to the log once, with who drew it.
+        private static int glassgramDiagnoseLines;
+        private String glassgramDiagnoseLast;
+
+        private void glassgramDiagnose(Canvas canvas, ImageReceiver drawn, float alpha, boolean blur) {
+            if (!BuildVars.LOGS_ENABLED || glassgramDiagnoseLines > 600) return;
+            final String signature = "kind=" + this.imageReceiver.glassgramLastKind
+                    + " fg=" + foregroundImageReceiver.glassgramLastKind
+                    + " emoji=" + (drawn != this.imageReceiver)
+                    + " drawAvatar=" + drawAvatar + " fgAlpha=" + foregroundAlpha + " drawFg=" + drawForeground
+                    + " alpha=" + alpha + " blur=" + blur
+                    + " canvas=" + canvas.getClass().getSimpleName() + " hw=" + canvas.isHardwareAccelerated()
+                    + " backdrop=" + org.telegram.ui.Components.ViewBehindBackdrop.isAnyDrawing()
+                    + " glass=" + org.telegram.ui.Components.ProfileHeaderGlass.isRecordingAny();
+            if (signature.equals(glassgramDiagnoseLast)) return;
+            glassgramDiagnoseLast = signature;
+            glassgramDiagnoseLines++;
+            final StringBuilder stack = new StringBuilder();
+            final StackTraceElement[] trace = new Throwable().getStackTrace();
+            for (int i = 1; i < Math.min(trace.length, 40); i++) {
+                final StackTraceElement e = trace[i];
+                final String cls = e.getClassName();
+                stack.append(" < ").append(cls.substring(cls.lastIndexOf('.') + 1)).append('.').append(e.getMethodName()).append(':').append(e.getLineNumber());
+            }
+            FileLog.d("glassgramAvatar " + SystemClock.uptimeMillis() + " " + signature
+                    + " | main: " + this.imageReceiver.glassgramLastState
+                    + " | fg: " + foregroundImageReceiver.glassgramLastState
+                    + " | stack:" + stack);
         }
 
         public void setProgressToStoriesInsets(float progressToInsets) {

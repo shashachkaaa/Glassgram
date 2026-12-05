@@ -320,6 +320,12 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private boolean isVisible = true;
     private boolean isAspectFit;
     private boolean forcePreview;
+
+    // glassGram diagnostics (temporary): what the profile's avatar drew last, see ProfileActivity.AvatarImageView
+    public boolean glassgramDiagnose;
+    /** 0 nothing, 1 the media (video), 2 the image, 3 the thumb, 4 the static thumb, 5 the crossfade image. */
+    public int glassgramLastKind;
+    public String glassgramLastState = "";
     private boolean forceNotMedia;
     private boolean forceCrossfade;
     private boolean useRoundRadius = true;
@@ -1997,6 +2003,18 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 shaderToUse = staticThumbShader;
                 orientation = thumbOrientation;
                 invert = thumbInvert;
+            }
+            if (glassgramDiagnose && !drawInBackground && BuildVars.LOGS_ENABLED) {
+                glassgramLastKind = drawable == null ? 0 : drawable == currentMediaDrawable ? 1 : drawable == currentImageDrawable ? 2
+                        : drawable == crossfadeImage ? 5 : drawable == currentThumbDrawable ? 3 : 4;
+                final AnimatedFileDrawable media = currentMediaDrawable instanceof AnimatedFileDrawable ? (AnimatedFileDrawable) currentMediaDrawable : null;
+                glassgramLastState = "media=" + (currentMediaDrawable == null ? "null" : currentMediaDrawable.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(currentMediaDrawable)))
+                        + (media != null ? "{" + media.glassgramDebugState() + "}" : "")
+                        + " image=" + (currentImageDrawable == null ? "null" : currentImageDrawable.getClass().getSimpleName())
+                        + " anim=" + (animation == null ? "null" : animation == media ? "media" : animation.getClass().getSimpleName() + "@" + Integer.toHexString(System.identityHashCode(animation)))
+                        + " forcePreview=" + forcePreview + " forceNotMedia=" + forceNotMedia
+                        + " alpha=" + currentAlpha + " prevAlpha=" + previousAlpha + " crossfadeWithThumb=" + crossfadeWithThumb
+                        + " visible=" + isVisible + " key=" + currentMediaKey + " imageKey=" + currentImageKey;
             }
 
             float crossfadeProgress = currentAlpha;

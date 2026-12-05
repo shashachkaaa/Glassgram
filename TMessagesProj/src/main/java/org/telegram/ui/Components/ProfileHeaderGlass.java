@@ -47,6 +47,11 @@ public class ProfileHeaderGlass {
     // and the gallery redraws the buttons from inside it), and that picture is what stays on screen
     private static int recordingDepth;
 
+    /** Whether a glass is recording what is under it right now (glassGram diagnostics). */
+    public static boolean isRecordingAny() {
+        return recordingDepth > 0;
+    }
+
     private final View view;
     private final ViewBehindBackdrop behind;
     private final BooleanSupplier watchEnabled;
