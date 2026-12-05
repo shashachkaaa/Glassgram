@@ -31620,33 +31620,58 @@ public class ChatActivity extends BaseFragment implements
      * Glassgram: the message menu as on iOS: taller items with larger text, thin lines between
      * the groups instead of shaded gaps, the press highlight rounded like the card's corners.
      */
-    /** Glasmio owns ordinary message action rows; keep rich Telegram submenu pages unchanged. */
+    /**
+     * Glasmio owns the message's action rows. Telegram's informational items (reactions and who
+     * left them, who read it or when, the author, emoji packs) are not actions: they go into the
+     * same menu as they are, with their own clicks and submenu pages (the swipe-back pages stay).
+     * Only a row Glasmio has no form for (a checkbox) keeps the whole Telegram menu.
+     */
     private boolean glassgramNativeMessageActions(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout) {
-        if (!org.telegram.messenger.GlassgramConfig.glassPanels || getParentActivity() == null
-                || (popupLayout.getSwipeBack() != null && popupLayout.getSwipeBack().getChildCount() > 1)) {
+        if (!org.telegram.messenger.GlassgramConfig.glassPanels || getParentActivity() == null) {
             return false;
         }
         final ArrayList<ActionBarMenuSubItem> rows = new ArrayList<>();
+        final ArrayList<View> extras = new ArrayList<>();
+        final ArrayList<Integer> extraHeights = new ArrayList<>();
+        final ArrayList<Integer> order = new ArrayList<>();
+        // The width the items are laid out at: the alert's, inside its 14dp padding
+        final int itemWidth = Math.max(dp(160), Math.min(dp(300), (int) (contentView.getWidth() - dp(76)))) - dp(28);
         for (int i = 0; i < popupLayout.getItemsCount(); i++) {
             final View child = popupLayout.getItemAt(i);
-            if (child.getVisibility() != View.VISIBLE) continue;
-            if (!(child instanceof ActionBarMenuSubItem) || !child.hasOnClickListeners()) return false;
-            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
-            if (row.getCheckView() != null
-                    || (row.getSubtextView() != null && row.getSubtextView().getVisibility() == View.VISIBLE)
-                    || (row.getRightIcon() != null && row.getRightIcon().getVisibility() == View.VISIBLE)) {
-                return false;
+            if (child.getVisibility() != View.VISIBLE || child instanceof ActionBarPopupWindow.GapView) continue;
+            if (child instanceof ActionBarMenuSubItem) {
+                final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
+                if (row.getCheckView() != null && row.getCheckView().getVisibility() == View.VISIBLE) return false;
+                if (row.hasOnClickListeners()) {
+                    order.add(rows.size());
+                    rows.add(row);
+                    continue;
+                }
             }
-            rows.add(row);
+            int height = child.getLayoutParams() != null ? child.getLayoutParams().height : 0;
+            if (height <= 0) {
+                child.measure(View.MeasureSpec.makeMeasureSpec(itemWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                height = child.getMeasuredHeight();
+            }
+            if (height <= 0) continue;
+            order.add(-1 - extras.size());
+            extras.add(child);
+            extraHeights.add(height);
         }
         if (rows.isEmpty()) return false;
         final String[] labels = new String[rows.size()];
+        final String[] subtitles = new String[rows.size()];
         final Drawable[] icons = new Drawable[rows.size()];
         final boolean[] enabled = new boolean[rows.size()];
         final boolean[] destructive = new boolean[rows.size()];
         for (int i = 0; i < rows.size(); i++) {
             final ActionBarMenuSubItem row = rows.get(i);
             labels[i] = row.getTextView().getText().toString();
+            if (row.getSubtextView() != null && row.getSubtextView().getVisibility() == View.VISIBLE
+                    && !TextUtils.isEmpty(row.getSubtextView().getText())) {
+                subtitles[i] = row.getSubtextView().getText().toString();
+            }
             enabled[i] = row.isEnabled();
             destructive[i] = row.getTextView().getCurrentTextColor() == getThemedColor(Theme.key_text_RedRegular)
                     || row.getTextView().getCurrentTextColor() == getThemedColor(Theme.key_text_RedBold);
@@ -31656,10 +31681,15 @@ public class ChatActivity extends BaseFragment implements
                 if (icons[i] != icon) icons[i].setColorFilter(row.getImageView().getColorFilter());
             }
         }
+        final int[] orderArray = new int[order.size()];
+        for (int i = 0; i < orderArray.length; i++) orderArray[i] = order.get(i);
+        final int[] heightArray = new int[extraHeights.size()];
+        for (int i = 0; i < heightArray.length; i++) heightArray[i] = extraHeights.get(i);
         final View nativeRows = org.telegram.liquidglass.GlasmioContextRows.create(
-                getParentActivity(), getString(R.string.GlasmioMessageActions), getString(R.string.Cancel),
-                labels, icons, enabled, destructive, Theme.isCurrentThemeDark(),
-                getThemedColor(Theme.key_dialogButton), this::closeMenu, which -> {
+                getParentActivity(), getString(R.string.GlasmioMessageActions),
+                labels, subtitles, icons, enabled, destructive,
+                extras.toArray(new View[0]), heightArray, orderArray,
+                Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton), which -> {
                     if (scrimPopupWindow != null && selectedObject != null && which >= 0 && which < rows.size()) {
                         rows.get(which).performClick();
                     }
