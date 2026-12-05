@@ -698,9 +698,8 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     /**
      * Text tabs (the chats' folders, the profile's and the search's tabs) are Glasmio's segmented
-     * control itself, in equal cells or in cells as wide as their titles, scrolling when they are
-     * more than the bar holds: its
-     * track, its resting thumb and the lens it becomes as it's dragged. Each segment shows the
+     * control with a native glass track and flat moving selection, in equal cells or in cells as
+     * wide as their titles, scrolling when they are more than the bar holds. Each segment shows the
      * Telegram tab (its title and badge). A long press on any segment is the tab's (the folder's
      * menu), and the press then belongs to it.
      */
@@ -775,6 +774,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         backdrop = backdrop,
                         height = height,
                         segmentWeights = weights?.toList(),
+                        glassTrack = true,
                         itemContent = { index: Int, _: Boolean ->
                             val view = tabs[index]
                             Canvas(Modifier.fillMaxSize()) {
