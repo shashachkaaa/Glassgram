@@ -327,12 +327,14 @@ object GlasmioAppearanceSettings {
             ) {
                 val chrome = LocalGlasmioSheetContentPadding.current
                 val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
+                // The margins are inside the scrolled (and clipped) area: the slider's thumb grows
+                // as it is dragged, and the clip at the margins cut it off at the track's ends.
                 Column(
                     Modifier.fillMaxWidth().padding(chrome)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
                         .heightIn(max = maxBodyHeight)
                         .clipToBounds()
                         .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     GlasmioSectionTitle(diffusion)
                     GlasmioAdaptiveSlider(
