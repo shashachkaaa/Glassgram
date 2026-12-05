@@ -383,7 +383,16 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         final String title = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuOptions);
         final String expanded = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuExpanded);
         final String collapsed = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuCollapsed);
-        if (bounds != null && source instanceof org.telegram.ui.Components.ProfileActionsView) {
+        final View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+        if (decor != null && source.getRootView() != decor) {
+            // A button in a sheet or dialog, a window of its own (a gift's menu): the menu opened in
+            // the activity's window could not find it there and the old menu showed instead
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S
+                    || bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
+                    || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeInAnchorWindow(activity, source, entries,
+                    dark, accent, closed, title, expanded, collapsed);
+        } else if (bounds != null && source instanceof org.telegram.ui.Components.ProfileActionsView) {
             final android.graphics.Rect crop = new android.graphics.Rect();
             bounds.roundOut(crop);
             final org.telegram.ui.Components.ProfileActionsView actions =
