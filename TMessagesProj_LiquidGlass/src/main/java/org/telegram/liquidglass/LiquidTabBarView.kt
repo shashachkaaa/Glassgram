@@ -76,6 +76,10 @@ import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import android.view.GestureDetector
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import android.view.MotionEvent
 
 /**
@@ -565,6 +569,10 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             return
         }
         val widths = tabWidthsState?.takeIf { it.size == tabs.size }
+        if (textTabsState && widths == null) {
+            TextSegments(tabs, inset)
+            return
+        }
         BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
             val barHeight = maxHeight
             key(tabs.size, widths != null) {
@@ -651,6 +659,86 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         dropChromaticAberration = !textTabsState,
                         flatSelection = true,
                         content = tabsContent
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Text tabs in equal slots (the chats' folders) are Glasmio's segmented control itself: its
+     * track, its resting thumb and the lens it becomes as it's dragged. Each segment shows the
+     * Telegram tab (its title and badge). A long press on any segment is the tab's (the folder's
+     * menu), and the press then belongs to it.
+     */
+    @Composable
+    private fun TextSegments(tabs: List<View>, inset: Dp) {
+        val dark = !lightState
+        val accent = if (accentColorState == 0) Color(0xFF0088FF) else Color(accentColorState)
+        val count = tabs.size
+        val external = selectedIndexState.coerceIn(0, count - 1)
+        var shown by remember(count) { mutableIntStateOf(external) }
+        LaunchedEffect(external, resetTick) { shown = external }
+        val shownState = rememberUpdatedState(shown)
+        val externalState = rememberUpdatedState(external)
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, accent),
+            appearance = GlasmioAppearanceStore.appearance(context)) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
+                val height = maxHeight
+                Box(Modifier.fillMaxWidth().height(height).pointerInput(count, rtl) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed ||
+                                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                            }
+                            true
+                        }
+                        if (released == null) {
+                            val x = if (rtl) size.width - down.position.x else down.position.x
+                            listener?.onTabLongPress((x / size.width * count).toInt().coerceIn(0, count - 1))
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
+                }) {
+                    GlasmioSegmentedControl(
+                        items = List(count) { it to "" },
+                        selected = shown,
+                        onSelected = { index: Int ->
+                            if (index == shownState.value) {
+                                reselectListener?.onTabReselected(index)
+                            } else {
+                                shown = index
+                                if (index != externalState.value) listener?.onTabSelected(index)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        backdrop = backdrop,
+                        height = height,
+                        itemContent = { index: Int, _: Boolean ->
+                            val view = tabs[index]
+                            Canvas(Modifier.fillMaxSize()) {
+                                tabsTick
+                                val w = view.width
+                                val h = view.height
+                                if (w > 0 && h > 0) drawIntoCanvas {
+                                    val canvas = it.nativeCanvas
+                                    canvas.save()
+                                    canvas.translate((size.width - w) / 2f, (size.height - h) / 2f)
+                                    canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+                                    view.draw(canvas)
+                                    canvas.restore()
+                                }
+                            }
+                        },
                     )
                 }
             }
