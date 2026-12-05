@@ -311,7 +311,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (nested || !(row.glasmioSubmenuPage instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) return null;
                 children = nativeEntries((ActionBarPopupWindow.ActionBarPopupWindowLayout) row.glasmioSubmenuPage, resources, true);
                 if (children == null || children.length == 0) return null;
-            } else if (row.openSwipeBackLayout != null || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE) {
+            } else if (!row.glasmioPlainRow && (row.openSwipeBackLayout != null || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE)) {
                 return null;
             }
             final Drawable original = row.getImageView() == null ? null : row.getImageView().getDrawable();

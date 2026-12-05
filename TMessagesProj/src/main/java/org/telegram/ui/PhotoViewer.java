@@ -5991,10 +5991,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (currentMessageObject != null && currentMessageObject.isSponsored()) {
                 openAdsMenu();
             } else if (actionBar.actionBarMenuOnItemClick.canOpenMenu()) {
+                if (galleryButton != null) {
+                    // saving a video with several qualities offers them on a page of the old menu
+                    galleryButton.glasmioPlainRow = currentMessageObject == null || !currentMessageObject.hasVideoQualities();
+                }
                 menuItem.toggleSubMenu();
             }
         });
         menuItem.setOnMenuDismiss(byClick -> checkProgress(0, false, false));
+        menuItem.setGlasmioSubMenu(true, true);
 
         menuItem.getPopupLayout().setSwipeBackForegroundColor(0xff222222);
         menuItem.getPopupLayout().swipeBackGravityRight = true;

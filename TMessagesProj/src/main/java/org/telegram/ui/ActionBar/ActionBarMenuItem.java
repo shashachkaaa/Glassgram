@@ -917,6 +917,80 @@ public class ActionBarMenuItem extends FrameLayout {
         return true;
     }
 
+    /* glassGram: the sub menu as a Glasmio menu growing out of the button, for a header without a menu overlay */
+
+    private boolean glasmioSubMenu;
+    @Nullable
+    private Boolean glasmioSubMenuDark;
+    @Nullable
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session glasmioMenu;
+    private boolean glasmioMenuClosing;
+
+    /**
+     * The sub menu opens as a Glasmio menu out of the button, as the menus of the glass headers, instead of the old
+     * popup window (a header in a window of its own, the media viewer's); a menu Glasmio cannot show (a page swiped
+     * in, a row with a button of its own) stays the popup window. dark: the menu's theme, null for the app's.
+     */
+    public void setGlasmioSubMenu(boolean enabled, @Nullable Boolean dark) {
+        glasmioSubMenu = enabled;
+        glasmioSubMenuDark = dark;
+    }
+
+    private boolean toggleGlasmioSubMenu() {
+        if (glasmioMenuClosing) {
+            // the item's own click asks to close the menu that its click already closed
+            return true;
+        }
+        if (glasmioMenu != null) {
+            glasmioMenu.close();
+            return true;
+        }
+        if (!glasmioSubMenu || !org.telegram.messenger.GlassgramConfig.glassPanels || !org.telegram.messenger.GlassgramConfig.iosTransitions
+                || popupLayout == null || popupWindow != null && popupWindow.isShowing() || !canOpenSubMenuOverlay()) {
+            return false;
+        }
+        final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null || activity.getWindow() == null) {
+            return false;
+        }
+        final boolean ownWindow = getRootView() != activity.getWindow().getDecorView();
+        if (ownWindow && android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+            return false;
+        }
+        layoutLazyItems();
+        if (subMenuDelegate != null) {
+            subMenuDelegate.onShowSubMenu();
+        }
+        ThemeBind.updateTree(popupLayout, false);
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries =
+                SimpleActionBarMenuOverlay.nativeEntries(popupLayout, resourcesProvider, false);
+        if (entries == null) {
+            return false;
+        }
+        final Runnable closed = () -> {
+            glasmioMenu = null;
+            // the chosen item's click runs right after this
+            glasmioMenuClosing = true;
+            AndroidUtilities.runOnUIThread(() -> glasmioMenuClosing = false);
+            onDismiss();
+            if (subMenuDelegate != null) {
+                subMenuDelegate.onHideSubMenu();
+            }
+        };
+        final boolean dark = glasmioSubMenuDark != null ? glasmioSubMenuDark : Theme.isCurrentThemeDark();
+        final int accent = Theme.getColor(Theme.key_dialogButton, resourcesProvider);
+        final String title = LocaleController.getString(R.string.GlasmioMenuOptions);
+        final String expanded = LocaleController.getString(R.string.GlasmioMenuExpanded);
+        final String collapsed = LocaleController.getString(R.string.GlasmioMenuCollapsed);
+        processedPopupClick = false;
+        glasmioMenu = ownWindow
+                ? org.telegram.liquidglass.GlasmioChoiceMenu.openTreeInAnchorWindow(activity, this, entries,
+                    dark, accent, closed, title, expanded, collapsed)
+                : org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, this, entries,
+                    dark, accent, closed, title, expanded, collapsed);
+        return glasmioMenu != null;
+    }
+
     @Nullable
     private SimpleActionBarMenuOverlay getShownSubMenuOverlay() {
         final MenuOverlayHost host = getSubMenuOverlayHost();
@@ -933,6 +1007,9 @@ public class ActionBarMenuItem extends FrameLayout {
 
     public void toggleSubMenu(View topView, View fromView) {
         if (topView == null && toggleSubMenuFrom(null, null)) {
+            return;
+        }
+        if (topView == null && toggleGlasmioSubMenu()) {
             return;
         }
         if (popupWindow == null || !popupWindow.isShowing()) {
@@ -1391,6 +1468,9 @@ public class ActionBarMenuItem extends FrameLayout {
         if (overlay != null) {
             return overlay.isOpened();
         }
+        if (glasmioMenu != null) {
+            return true;
+        }
         return popupWindow != null && popupWindow.isShowing();
     }
 
@@ -1399,6 +1479,10 @@ public class ActionBarMenuItem extends FrameLayout {
         final SimpleActionBarMenuOverlay overlay = getShownSubMenuOverlay();
         if (overlay != null) {
             overlay.close(true);
+            return;
+        }
+        if (glasmioMenu != null) {
+            glasmioMenu.close();
             return;
         }
         if (popupWindow != null) {
@@ -1410,6 +1494,10 @@ public class ActionBarMenuItem extends FrameLayout {
         final SimpleActionBarMenuOverlay overlay = getShownSubMenuOverlay();
         if (overlay != null) {
             overlay.close(true);
+            return;
+        }
+        if (glasmioMenu != null) {
+            glasmioMenu.close();
             return;
         }
         if (popupWindow != null && popupWindow.isShowing()) {
