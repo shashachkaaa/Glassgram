@@ -172,7 +172,7 @@ fun LiquidToggle(
                                 tint = accentColor,
                             )
                         } else {
-                            blur(org.telegram.liquidglass.GlasmioAppearanceStore.frost(lerp(3f, 1.5f, progress).dp.toPx(), density))
+                            blur(org.telegram.liquidglass.GlasmioAppearanceStore.frost(lerp(3f, 1.5f, progress).dp.toPx(), 1f.dp.toPx()))
                         }
                     },
                     highlight = if (nativeLens) null else ({
