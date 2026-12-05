@@ -36,13 +36,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import org.telegram.liquidglass.catalog.InteractiveHighlight
-import org.telegram.liquidglass.catalog.LiquidButton
-import org.telegram.liquidglass.catalog.LiquidButtonMotion
 
 /**
- * The catalog's [LiquidButton] for a Telegram button: its glass, its highlight and its press,
- * drawn by the button's owner in its own canvas ([drawInto]), under the content the owner
- * draws itself, which follows the press with [getContentScaleX] and the rest.
+ * A Telegram button's glass as Glasmio draws it ([GlasmioViewButton]): its material, its press
+ * highlight and its press deformation, drawn by the button's owner in its own canvas
+ * ([drawInto]), under the content the owner draws itself, which follows the press with
+ * [getContentScaleX] and the rest.
  *
  * The view needs a window for its composition but must not be drawn by a parent, as the owner
  * draws it in its place among its own drawing; so it lives out of sight (gone) in the root of
@@ -62,7 +61,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     private val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
     private val highlight = InteractiveHighlight(scope)
-    private val motion = LiquidButtonMotion()
+    private val motion = GlasmioPressMotion()
     private val slot = WindowRootSlot(this)
     private var watchJob: Job? = null
 
@@ -98,12 +97,12 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     fun setThemeDark(dark: Boolean) { themeDarkState = dark }
 
-    /** The catalog's tint (the filled buttons), 0 for none. */
+    /** The filled buttons' color: Glasmio's Prominent glass in it; 0 for the Regular glass. */
     fun setTint(color: Int) {
         tintState = color
     }
 
-    /** The catalog's surface color over the glass, 0 for none. */
+    /** A solid surface instead of glass (opaque) or over it; 0 for none. */
     fun setSurfaceColor(color: Int) {
         surfaceColorState = color
     }
@@ -127,7 +126,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     /** The press transform of a button of this size, scaled about its middle; read the getters after. */
     fun computeMotion(width: Float, height: Float) {
-        motion.update(width, height, FOUR_DP * resources.displayMetrics.density, highlight.pressProgress, highlight.offset)
+        motion.update(width, height, resources.displayMetrics.density, highlight.pressProgress, highlight.offset)
     }
 
     fun getContentScaleX(): Float = motion.scaleX
@@ -232,7 +231,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
             if (layerBlock != null && buttonWidth > 0 && buttonHeight > 0) {
                 val w = buttonWidth.toFloat()
                 val h = buttonHeight.toFloat()
-                motion.update(w, h, FOUR_DP * density.density, highlight.pressProgress, highlight.offset)
+                motion.update(w, h, density.density, highlight.pressProgress, highlight.offset)
                 sx = motion.scaleX
                 sy = motion.scaleY
                 // Where its top-left corner went: scaled about its middle, then moved
@@ -259,11 +258,11 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
         }
         val density = LocalDensity.current
         // Read as the button is drawn: the owner draws it right after setting them
-        LiquidButton(
+        GlasmioViewButton(
             backdrop = backdrop,
             isDark = themeDarkState,
             hasBackdrop = { sourceState != null },
-            interactiveHighlight = highlight,
+            press = highlight,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(with(density) { overflow.toDp() }),
@@ -288,9 +287,8 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     companion object {
-        /** Room around the button for its swell, the lean towards the finger and the library's shadow (24dp, 4dp down). */
+        /** Room around the button for its swell, the lean towards the finger and Glasmio's shadow. */
         const val OVERFLOW_DP = 32
-        private const val FOUR_DP = 4f
 
         /*
          * Buttons kept, out of sight, in the root of their window for the next owner there. A new button
