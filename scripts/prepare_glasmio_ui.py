@@ -107,6 +107,70 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
         "draft = adaptiveInteractionValue(((logical(x) - cell.left - g.unit * .5f) /\n"
         "                                (cell.width - g.unit).coerceAtLeast(1f)).coerceIn(0f, 1f), currentDiscrete)"),
         encoding="utf-8")
+    # Segments as wide as their titles: Telegram's tabs ("Posts", "Archived Posts", "Gifts") keep
+    # their words whole in the same control as the folders. segmentWeights sizes the cells; the
+    # thumb and the lens it becomes move between cells of their own widths, a drag goes by the
+    # cell under it. Without it the cells stay equal, as upstream.
+    controls = stage / "java/io/github/neoruaa/glasmio/ui/GlassControls.kt"
+    text = controls.read_text(encoding="utf-8")
+    start = text.index("fun <T> GlasmioSegmentedControl(")
+    end = text.index("private fun <T> androidx.compose.foundation.layout.RowScope.SegmentedTabContent(", start)
+    section = text[start:end]
+    section = replace_once(section,
+        "    itemContent: (@Composable BoxScope.(value: T, selected: Boolean) -> Unit)? = null,\n) {",
+        "    itemContent: (@Composable BoxScope.(value: T, selected: Boolean) -> Unit)? = null,\n"
+        "    segmentWeights: List<Float>? = null,\n) {")
+    section = replace_once(section,
+        "        val tabWidthPx = contentWidthPx / items.size\n",
+        "        val tabWidthPx = contentWidthPx / items.size\n"
+        "        val cellWeights = segmentWeights?.takeIf { w -> w.size == items.size && w.all { it > 0f } }\n"
+        "        val weightSum = cellWeights?.sum() ?: items.size.toFloat()\n"
+        "        val cellWidths = FloatArray(items.size) { (cellWeights?.get(it) ?: 1f) / weightSum * contentWidthPx }\n"
+        "        val cellStarts = FloatArray(items.size).also { starts ->\n"
+        "            var x = 0f\n"
+        "            for (i in starts.indices) { starts[i] = x; x += cellWidths[i] }\n"
+        "        }\n"
+        "        val currentCellWidths by rememberUpdatedState(cellWidths)\n"
+        "        // The cell at a position between two of them, as the thumb passes from one to the other\n"
+        "        fun cellWidthAt(widths: FloatArray, value: Float): Float {\n"
+        "            val i = value.toInt().coerceIn(0, widths.lastIndex)\n"
+        "            val next = (i + 1).coerceAtMost(widths.lastIndex)\n"
+        "            return widths[i] + (widths[next] - widths[i]) * (value - i).coerceIn(0f, 1f)\n"
+        "        }\n"
+        "        fun cellStartAt(value: Float): Float {\n"
+        "            val i = value.toInt().coerceIn(0, cellStarts.lastIndex)\n"
+        "            val next = (i + 1).coerceAtMost(cellStarts.lastIndex)\n"
+        "            val ltr = cellStarts[i] + (cellStarts[next] - cellStarts[i]) * (value - i).coerceIn(0f, 1f)\n"
+        "            return if (isLtr) ltr else contentWidthPx - ltr - cellWidthAt(cellWidths, value)\n"
+        "        }\n")
+    section = replace_once(section,
+        "(targetValue + dragAmount.x / currentTabWidthPx * if (isLtr) 1f else -1f)",
+        "(targetValue + dragAmount.x / cellWidthAt(currentCellWidths, targetValue).coerceAtLeast(1f) * if (isLtr) 1f else -1f)")
+    section = replace_once(section,
+        "                        translationX = trackPaddingPx + visualIndex * tabWidthPx\n",
+        "                        translationX = trackPaddingPx + cellStartAt(animation.value)\n")
+    section = replace_once(section,
+        "                    translationX = 2.dp.toPx() + visualIndex * tabWidthPx\n",
+        "                    translationX = 2.dp.toPx() + cellStartAt(animation.value)\n")
+    old_width = "val width = indicatorWidthPx.fastRoundToInt()"
+    if section.count(old_width) != 2:
+        raise SystemExit("GlasmioSegmentedControl: indicator width")
+    section = section.replace(old_width,
+        "val width = (cellWidthAt(cellWidths, animation.value) - 4.dp.toPx()).coerceAtLeast(1f).fastRoundToInt()")
+    old_call = "            SegmentedTabContent(\n                items = items,\n"
+    if section.count(old_call) != 2:
+        raise SystemExit("GlasmioSegmentedControl: content calls")
+    section = section.replace(old_call, "            SegmentedTabContent(\n                weights = cellWidths,\n                items = items,\n")
+    text = text[:start] + section + text[end:]
+    start = text.index("private fun <T> androidx.compose.foundation.layout.RowScope.SegmentedTabContent(")
+    end = text.index("\n}\n", start)
+    section = text[start:end]
+    section = replace_once(section,
+        "SegmentedTabContent(\n    items: List<Pair<T, String>>,",
+        "SegmentedTabContent(\n    weights: FloatArray? = null,\n    items: List<Pair<T, String>>,")
+    section = replace_once(section, "                .weight(1f)\n", "                .weight(weights?.getOrNull(index)?.coerceAtLeast(.001f) ?: 1f)\n")
+    text = text[:start] + section + text[end:]
+    controls.write_text(text, encoding="utf-8")
     cascade = stage / "java/io/github/neoruaa/glasmio/ui/IosCascadingMenu.kt"
     text = cascade.read_text(encoding="utf-8")
     text = replace_once(text,

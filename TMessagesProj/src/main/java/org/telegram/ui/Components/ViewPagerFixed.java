@@ -1797,6 +1797,16 @@ public class ViewPagerFixed extends FrameLayout {
                         info.setVisibleToUser(false);
                     }
                 }
+
+                @Override
+                protected void calculateExtraLayoutSpace(@NonNull RecyclerView.State state, @NonNull int[] extraLayoutSpace) {
+                    super.calculateExtraLayoutSpace(state, extraLayoutSpace);
+                    if (liquidTabs != null) {
+                        // The liquid bar paints every tab (the search's, more than the row shows): all of them are laid out
+                        extraLayoutSpace[0] = Math.max(extraLayoutSpace[0], dp(2000));
+                        extraLayoutSpace[1] = Math.max(extraLayoutSpace[1], dp(2000));
+                    }
+                }
             });
             listView.setPadding(dp(7), 0, dp(7), 0);
             listView.setClipToPadding(false);
@@ -2071,6 +2081,10 @@ public class ViewPagerFixed extends FrameLayout {
 
         @Override
         protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+            if (child == listView && liquidTabsUsed) {
+                // Under the liquid bar the list is not seen (the bar paints its tabs): not recorded at a zero alpha
+                return false;
+            }
             boolean result = super.drawChild(canvas, child, drawingTime);
             if (child == listView && !liquidTabsUsed) {
                 final int height = getMeasuredHeight();
@@ -2490,24 +2504,40 @@ public class ViewPagerFixed extends FrameLayout {
             java.util.Collections.sort(liquidTabViewsTmp, (a, b) -> Integer.compare(listView.getChildAdapterPosition(a), listView.getChildAdapterPosition(b)));
 
             final int count = tabs.size();
-            boolean use = isAttachedToWindow() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) && !isEditing && !isInHiddenMode
-                && count >= 2 && count <= LIQUID_TABS_MAX && liquidTabViewsTmp.size() == count && getMeasuredWidth() > 0;
+            final boolean use = isAttachedToWindow() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) && !isEditing && !isInHiddenMode
+                && count >= 2 && liquidTabViewsTmp.size() == count && getMeasuredWidth() > 0;
             if (use) {
-                // Each tab gets the same slot; a title wider than that keeps the list
-                final float slot = (getMeasuredWidth() - dp(LIQUID_TABS_INSET_DP) * 2 - dp(8)) / (float) count;
-                for (int a = 0; a < count; a++) {
+                // Each tab gets the same slot when all the titles fit one; else as wide as its title,
+                // the bar (Glasmio's segmented control) scrolling when they are more than it holds
+                boolean equal = count <= LIQUID_TABS_MAX;
+                final float available = getMeasuredWidth() - dp(LIQUID_TABS_INSET_DP) * 2 - dp(8);
+                final float slot = available / count;
+                for (int a = 0; a < count && equal; a++) {
                     if (tabs.get(a).getWidth(false, textPaint) + dp(20) > slot) {
-                        use = false;
-                        break;
+                        equal = false;
                     }
                 }
-            }
-            if (use) {
+                float[] widths = null;
+                if (!equal) {
+                    widths = new float[count];
+                    float total = 0;
+                    for (int a = 0; a < count; a++) {
+                        widths[a] = tabs.get(a).getWidth(false, textPaint) + dp(32);
+                        total += widths[a];
+                    }
+                    if (total > 0 && total < available) {
+                        final float stretch = available / total;
+                        for (int a = 0; a < count; a++) {
+                            widths[a] *= stretch;
+                        }
+                    }
+                }
                 if (!liquidTabViewsTmp.equals(liquidTabViews)) {
                     liquidTabViews.clear();
                     liquidTabViews.addAll(liquidTabViewsTmp);
                     liquidTabs.setTabs(liquidTabViews);
                 }
+                liquidTabs.setTabWidths(widths);
                 liquidTabs.setSelectedIndex(currentPosition);
             }
             liquidTabViewsTmp.clear();

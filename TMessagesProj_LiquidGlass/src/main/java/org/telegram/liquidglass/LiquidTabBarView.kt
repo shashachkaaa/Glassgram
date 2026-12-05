@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -569,8 +571,8 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             return
         }
         val widths = tabWidthsState?.takeIf { it.size == tabs.size }
-        if (textTabsState && widths == null) {
-            TextSegments(tabs, inset)
+        if (textTabsState) {
+            TextSegments(tabs, inset, widths)
             return
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
@@ -666,13 +668,15 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     }
 
     /**
-     * Text tabs in equal slots (the chats' folders) are Glasmio's segmented control itself: its
+     * Text tabs (the chats' folders, the profile's and the search's tabs) are Glasmio's segmented
+     * control itself, in equal cells or in cells as wide as their titles, scrolling when they are
+     * more than the bar holds: its
      * track, its resting thumb and the lens it becomes as it's dragged. Each segment shows the
      * Telegram tab (its title and badge). A long press on any segment is the tab's (the folder's
      * menu), and the press then belongs to it.
      */
     @Composable
-    private fun TextSegments(tabs: List<View>, inset: Dp) {
+    private fun TextSegments(tabs: List<View>, inset: Dp, widths: FloatArray?) {
         val dark = !lightState
         val accent = if (accentColorState == 0) Color(0xFF0088FF) else Color(accentColorState)
         val count = tabs.size
@@ -686,7 +690,25 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             appearance = GlasmioAppearanceStore.appearance(context)) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
                 val height = maxHeight
-                Box(Modifier.fillMaxWidth().height(height).pointerInput(count, rtl) {
+                // Titles of their own widths (the profile's tabs) get cells of their widths; more
+                // of them than the bar holds make the control scroll, at its whole width
+                val weights = widths?.takeIf { it.size == count && it.all { w -> w > 0f } }
+                val total = weights?.sum() ?: 0f
+                val scrolls = weights != null && total > constraints.maxWidth + 1f
+                val scroll = rememberScrollState()
+                val controlWidth = if (scrolls) with(LocalDensity.current) { total.toDp() } else maxWidth
+                LaunchedEffect(shown, scrolls, count) {
+                    if (scrolls && weights != null) {
+                        var start = 0f
+                        for (i in 0 until shown) start += weights[i]
+                        val center = start + weights[shown] / 2f
+                        val target = (if (rtl) total - center else center) - constraints.maxWidth / 2f
+                        scroll.animateScrollTo(target.toInt().coerceIn(0, scroll.maxValue))
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(height)
+                    .then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier)) {
+                Box(Modifier.width(controlWidth).height(height).pointerInput(count, rtl, weights) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -700,7 +722,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         }
                         if (released == null) {
                             val x = if (rtl) size.width - down.position.x else down.position.x
-                            listener?.onTabLongPress((x / size.width * count).toInt().coerceIn(0, count - 1))
+                            listener?.onTabLongPress(segmentAt(x / size.width, weights, count))
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 event.changes.forEach { it.consume() }
@@ -723,6 +745,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         modifier = Modifier.fillMaxWidth(),
                         backdrop = backdrop,
                         height = height,
+                        segmentWeights = weights?.toList(),
                         itemContent = { index: Int, _: Boolean ->
                             val view = tabs[index]
                             Canvas(Modifier.fillMaxSize()) {
@@ -741,8 +764,21 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         },
                     )
                 }
+                }
             }
         }
+    }
+
+    /** The segment at a fraction of the control's width, the cells sized by [weights] (equal without). */
+    private fun segmentAt(fraction: Float, weights: FloatArray?, count: Int): Int {
+        if (weights == null) return (fraction * count).toInt().coerceIn(0, count - 1)
+        val total = weights.sum()
+        var end = 0f
+        for (i in weights.indices) {
+            end += weights[i] / total
+            if (fraction < end) return i
+        }
+        return count - 1
     }
 
     @Composable
