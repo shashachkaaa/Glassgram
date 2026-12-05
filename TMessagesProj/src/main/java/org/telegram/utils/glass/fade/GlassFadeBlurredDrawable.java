@@ -85,14 +85,17 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     private boolean linearGradients;
     /** Height of the solid header of a Glasmio scroll edge, px; -1 when the ranges are set by the caller. */
     private int scrollEdgeHeader = -1;
+    /** Blur added over the source's own (Android 13+), px of the screen; 0 for none. */
+    private float extraBlur;
 
     /**
      * The scroll edge of Glasmio (its progressive blur and the content fade under it) instead of the ranges set by the
      * caller: the blur is full over the first 42% of the bounds and goes linearly to none at their end, and the content
      * fades towards the overlay color from its full alpha before the last [headerHeight] px to none at the end.
      */
-    public void setGlasmioScrollEdge(int headerHeight) {
+    public void setGlasmioScrollEdge(int headerHeight, float extraBlur) {
         scrollEdgeHeader = Math.max(1, headerHeight);
+        this.extraBlur = Math.max(0f, extraBlur);
         linearGradients = true;
         updateScrollEdgeRanges(getBounds());
         shaderDirty = true;
@@ -755,6 +758,15 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
                     || effectPoolOffsetY[effectIndex] != shaderOffsetY) {
                 runtimeShader.setFloatUniform("shader_offset", shaderOffsetX, shaderOffsetY);
                 effect = RenderEffect.createRuntimeShaderEffect(runtimeShader, "content");
+                if (extraBlur > 0f) {
+                    // the sigma of the node scaled down, as the radius of RenderEffect gives it
+                    final float sigma = extraBlur / downsample;
+                    final float radius = (sigma - 0.5f) / 0.57735f;
+                    if (radius > 0f) {
+                        effect = RenderEffect.createChainEffect(effect,
+                                RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
+                    }
+                }
                 effectPool[effectIndex] = effect;
                 effectPoolOffsetX[effectIndex] = shaderOffsetX;
                 effectPoolOffsetY[effectIndex] = shaderOffsetY;

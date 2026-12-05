@@ -180,10 +180,11 @@ public class BaseFragmentSimpleGlass {
      * bottom) and the content fading towards the background up to it, without any other tint.
      */
     private Drawable registerHeaderScrollEdge(View view) {
+        // opaque over the background: the blur takes the place of the content instead of glowing over it
         final GlassFadeBlurredDrawable drawable = createScrollBlurDrawable(
-                glassSourceForFadeDrawable, GlassFadeDirection.TOP, dp(44), glassBackgroundSourceColor, dp(48));
+                glassSourceForFadeDrawable, GlassFadeDirection.TOP, dp(44), glassBackgroundSourceColor, dp(48), true);
         drawable.setOverlayAlpha(GLASMIO_CONTENT_FADE_ALPHA);
-        drawable.setGlasmioScrollEdge(dp(GLASMIO_HEADER_HEIGHT_DP));
+        drawable.setGlasmioScrollEdge(dp(GLASMIO_HEADER_HEIGHT_DP), dp(GLASMIO_EXTRA_BLUR_DP));
         glassEngine.registerDrawable(view, drawable);
         return drawable;
     }
@@ -192,6 +193,8 @@ public class BaseFragmentSimpleGlass {
     private static final int GLASMIO_CONTENT_FADE_ALPHA = 191;
     /** The solid part of Glasmio's header, below the status bar. */
     private static final int GLASMIO_HEADER_HEIGHT_DP = 62;
+    /** Over the 7dp blur of the capture (sigma about 4dp): Glasmio's scroll edge blurs with a sigma of about 6dp. */
+    private static final int GLASMIO_EXTRA_BLUR_DP = 4;
 
     @NonNull
     public Drawable createNavigationBarFadeDrawable(View view) {
@@ -213,8 +216,15 @@ public class BaseFragmentSimpleGlass {
     public static GlassFadeBlurredDrawable createScrollBlurDrawable(@Nullable GlassSource source,
             GlassFadeDirection direction, int fadeHeight,
             @Nullable GlassSourceColor fallbackColor, int fallbackFadeHeight) {
+        return createScrollBlurDrawable(source, direction, fadeHeight, fallbackColor, fallbackFadeHeight, false);
+    }
+
+    /** With {@code fillBackground} the blurred content is laid on the fallback color: it covers the content under it. */
+    public static GlassFadeBlurredDrawable createScrollBlurDrawable(@Nullable GlassSource source,
+            GlassFadeDirection direction, int fadeHeight,
+            @Nullable GlassSourceColor fallbackColor, int fallbackFadeHeight, boolean fillBackground) {
         final GlassFadeBlurredDrawable drawable = new GlassFadeBlurredDrawable(
-                source != null ? source : GlassSourceEmpty.INSTANCE, false);
+                source != null ? source : GlassSourceEmpty.INSTANCE, fillBackground && fallbackColor != null);
         drawable.setDirection(direction);
         drawable.setMaskRange(new GlassFadeRangeParams(fadeHeight, GlassFadeRangeParams.Gravity.START, 0, 0));
         if (fallbackColor != null) {
