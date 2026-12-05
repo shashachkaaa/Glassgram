@@ -11571,7 +11571,16 @@ public class ChatActivity extends BaseFragment implements
 
     private void dimBehindView(View view, boolean blur, boolean enable) {
         setScrimView(view);
-        dimBehindView(enable ? 0.2f : 0, blur, view != sideControlsButtonsLayout);
+        dimBehindView(enable ? scrimDim() : 0, blur, view != sideControlsButtonsLayout);
+    }
+
+    /**
+     * glassGram: how dark the chat goes behind a message's menu: Glasmio's dimming under its
+     * context menus and alerts (UIKit's own), 20% black in a light theme and 48% in a dark one.
+     */
+    private float scrimDim() {
+        final boolean dark = themeDelegate != null ? themeDelegate.isDark() : Theme.isCurrentThemeDark();
+        return dark ? 0.48f : 0.2f;
     }
 
     private void dimBehindView(View view, float value) {
@@ -11594,7 +11603,7 @@ public class ChatActivity extends BaseFragment implements
         }
     }
     public void dimBehindView(boolean enable) {
-        dimBehindView(enable ? 0.2f : 0, false, true);
+        dimBehindView(enable ? scrimDim() : 0, false, true);
     }
 
     private void checkInstantCameraView() {
@@ -19145,7 +19154,7 @@ public class ChatActivity extends BaseFragment implements
                 final boolean selectionOnly = cell.getCurrentPosition() != null && (cell.getCurrentPosition().flags & MessageObject.POSITION_FLAG_LEFT) == 0;
                 if (!selectionOnly) {
                     if (scrimViewReaction != null) {
-                        final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / 0.2f;
+                        final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / scrimDim();
 
                         canvas.save();
                         cell.drawScrimReaction(canvas, scrimViewReaction, scrimProgress, scrimProgressDirection);
@@ -19478,7 +19487,7 @@ public class ChatActivity extends BaseFragment implements
                             }
 
                             if (viewClipTop < viewClipBottom) {
-                                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / 0.2f;
+                                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / scrimDim();
 
                                 float alpha = child.getAlpha() * scrimViewAlpha;
                                 if (alpha < 1f) {
@@ -19510,7 +19519,7 @@ public class ChatActivity extends BaseFragment implements
                             }
 
                             if (viewClipTop < viewClipBottom) {
-                                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / 0.2f;
+                                final float scrimProgress = scrimPaintAlpha * scrimViewAlpha / scrimDim();
 
                                 float alpha = child.getAlpha() * scrimViewAlpha;
                                 if (alpha < 1f) {
