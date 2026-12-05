@@ -1034,14 +1034,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         final int width = r.width(), height = r.height();
         final float density = AndroidUtilities.density;
         final boolean dark = Theme.isCurrentThemeDark();
-        // The same lens as the render node glass (BackdropGlass.update): sheets and menus get the
-        // wide panel lens with depth, bars and buttons the narrow one with dispersion
-        final boolean panel = Math.min(width, height) >= BackdropGlass.PanelMinSize * density;
-        final int thickness = Math.max(Math.min(
-            boundProps.liquidThickness <= 0 ? dp(12) : boundProps.liquidThickness,
-            Math.min(width, height) / 4), 1);
-        final float lensHeight = panel ? thickness * 2f : thickness;
-        final float lensAmount = dp(24) * boundProps.liquidIntensity / 0.75f;
+        // Glasmio's Regular material, as on the render node glass (BackdropGlass.update): its
+        // refracting band for this size, its face and its rim
+        final float extent = Math.min(width, height) / density;
+        final float lensHeight = BackdropGlass.glasmioRefractionHeight(extent) * density;
+        final float lensAmount = BackdropGlass.glasmioRefractionAmount(extent) * density * boundProps.liquidIntensity / 0.75f;
         // A tint as light as on the other glass, or a dense one hides what the lens bends; menus
         // keep it as dense as the glass menus in their own windows (LiquidPanelDrawable) for their text
         // A translucent legacy background is not a coating on the optical material.
@@ -1054,8 +1051,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             : canvas.save();
         canvas.translate(r.left, r.top);
         ((GlassLayer) glassLayer).draw(canvas, width, height, boundProps.radii[0], density,
-            BackdropGlass.COLOR_NONE, 0f, lensHeight, lensAmount, panel, !panel, dark,
-            backdrop, tint, drawRim ? (dark ? 0.7f : 1f) : 0f, 1f);
+            BackdropGlass.COLOR_GLASMIO, 0f, lensHeight, lensAmount, true, true, dark,
+            backdrop, tint, drawRim ? 1f : 0f, 1f);
         canvas.restoreToCount(saveCount);
         backdropSource = null;
         return true;

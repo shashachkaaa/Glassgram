@@ -36,7 +36,8 @@ class GlassLayer {
      * Draws the glass at (0, 0) of [canvas], which must be hardware accelerated.
      *
      * @param cornerRadius px, clamped to a capsule
-     * @param colorMode one of the `BackdropGlass.COLOR_*` constants
+     * @param colorMode one of the `BackdropGlass.COLOR_*` constants; `COLOR_GLASMIO` is Glasmio's
+     *   Regular material, its face and its rim
      * @param blurRadius px, 0 for none
      * @param lensHeight px, 0 for no lens
      * @param lensAmount px, 0 for no lens
@@ -101,7 +102,13 @@ class GlassLayer {
         }
         canvas.restore()
 
-        glass.drawHighlight(canvas, highlightAlpha, highlightScale)
+        if (colorMode == BackdropGlass.COLOR_GLASMIO) {
+            // Glasmio's rim: its native edges and its upper highlight
+            glass.drawEdges(canvas, highlightAlpha)
+            glass.drawHighlight(canvas, highlightAlpha, highlightScale, false)
+        } else {
+            glass.drawHighlight(canvas, highlightAlpha, highlightScale)
+        }
     }
 
     companion object {
