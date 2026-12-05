@@ -1655,9 +1655,49 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         });
 
+        /** The gesture went to the search's tabs, see {@link #dispatchToSearchTabs}. */
+        private boolean searchTabsTouch;
+
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
-            return clickHelper.onTouchEvent(this, ev) || super.dispatchTouchEvent(ev);
+            if (clickHelper.onTouchEvent(this, ev)) {
+                return true;
+            }
+            if (dispatchToSearchTabs(ev)) {
+                return true;
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+
+        /**
+         * With search in the bottom bar the search's tabs are lifted into the header's place, and
+         * the action bar, added later and over them, took every touch there (it keeps all of them):
+         * not one tab could be tapped. A gesture that starts on the tabs goes to them first.
+         */
+        private boolean dispatchToSearchTabs(MotionEvent ev) {
+            final View tabs = searchTabsAndFiltersLayout;
+            final int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                searchTabsTouch = tabs != null && glassgramSearchLift() > 0 && searching
+                        && tabs.getVisibility() == VISIBLE && tabs.getAlpha() > .5f
+                        && ev.getX() >= tabs.getX() && ev.getX() < tabs.getX() + tabs.getWidth()
+                        && ev.getY() >= tabs.getY() && ev.getY() < tabs.getY() + tabs.getHeight();
+            }
+            if (!searchTabsTouch || tabs == null) {
+                return false;
+            }
+            final MotionEvent event = MotionEvent.obtain(ev);
+            event.offsetLocation(getScrollX() - tabs.getX(), getScrollY() - tabs.getY());
+            final boolean handled = tabs.dispatchTouchEvent(event);
+            event.recycle();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                searchTabsTouch = false;
+            } else if (action == MotionEvent.ACTION_DOWN && !handled) {
+                // nothing there took it (a gap at the capsule's side): as before
+                searchTabsTouch = false;
+                return false;
+            }
+            return true;
         }
 
         @Override
