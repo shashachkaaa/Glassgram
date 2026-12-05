@@ -93,6 +93,15 @@ public class RadioColorCell extends FrameLayout {
         radioButton.setChecked(checked, false);
     }
 
+    public CharSequence getText() {
+        return textView.getText();
+    }
+
+    /** The second line, or null when there is none. */
+    public CharSequence getText2() {
+        return text2View.getVisibility() == View.VISIBLE ? text2View.getText() : null;
+    }
+
     public void setChecked(boolean checked, boolean animated) {
         radioButton.setChecked(checked, animated);
     }

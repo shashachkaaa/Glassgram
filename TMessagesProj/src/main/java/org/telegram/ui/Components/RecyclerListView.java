@@ -1171,6 +1171,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 view.playSoundEffect(SoundEffectConstants.CLICK);
                             } catch (Exception ignore) {}
                             view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+                            noteClickedRow(view);
                             if (onItemClickListener != null) {
                                 onItemClickListener.onItemClick(view, position);
                             } else if (onItemClickListenerExtended != null) {
@@ -1191,6 +1192,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                         } catch (Exception ignore) {}
                                         view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
                                         if (position != -1) {
+                                            noteClickedRow(view);
                                             if (onItemClickListener != null) {
                                                 onItemClickListener.onItemClick(view, position);
                                             } else if (onItemClickListenerExtended != null) {
@@ -3308,6 +3310,28 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             }
         }
         return null;
+    }
+
+    private static java.lang.ref.WeakReference<View> clickedRow;
+    private static long clickedRowTime;
+
+    private static void noteClickedRow(View row) {
+        clickedRow = new java.lang.ref.WeakReference<>(row);
+        clickedRowTime = android.os.SystemClock.uptimeMillis();
+    }
+
+    /**
+     * The row of any list tapped in the last [maxAgeMs], still on screen, once: what a choice it
+     * opens unfolds from (see AlertDialog's Glasmio choice menu); null otherwise.
+     */
+    public static View takeRecentlyClickedRow(long maxAgeMs) {
+        final View row = clickedRow == null ? null : clickedRow.get();
+        final boolean recent = android.os.SystemClock.uptimeMillis() - clickedRowTime <= maxAgeMs;
+        clickedRow = null;
+        if (row == null || !recent || !row.isAttachedToWindow() || !row.isShown() || row.getWidth() <= 0 || row.getHeight() <= 0) {
+            return null;
+        }
+        return row;
     }
 
     public boolean hasSections() {

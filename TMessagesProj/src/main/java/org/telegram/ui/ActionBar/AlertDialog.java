@@ -422,6 +422,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         dismissed = false;
+        if (showAsGlasmioChoice()) {
+            return;
+        }
         final boolean glassgramIos = glassgramIosAlert();
         if (glassgramIos && getWindow() != null) {
             // the system's own dialog animation would play under this one
@@ -448,6 +451,84 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 .start();
         }
         shownAt = System.currentTimeMillis();
+    }
+
+    /**
+     * A choice of one value (only radio rows, each choosing by itself, and at most a button that
+     * just cancels) opened by tapping a list row: Glasmio's menu unfolding from that row, its
+     * current value checked, in place of the dialog. The rows' own listeners still choose; the
+     * dialog is dismissed once the menu is gone, as if it had been shown.
+     */
+    private boolean showAsGlasmioChoice() {
+        if (!org.telegram.messenger.GlassgramConfig.glassPanels
+                || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS)
+                || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q
+                || progressViewStyle != ALERT_TYPE_MESSAGE || customView == null || items != null
+                || topView != null || topResId != 0 || topAnimationId != 0 || topDrawable != null
+                || aboveMessageView != null || bottomView != null || message != null
+                || neutralButtonText != null || negative2ButtonText != null
+                || positiveButtonText != null && negativeButtonText != null
+                || positiveButtonListener != null || negativeButtonListener != null) {
+            return false;
+        }
+        View content = customView;
+        if (content instanceof android.widget.ScrollView && ((android.widget.ScrollView) content).getChildCount() == 1) {
+            content = ((android.widget.ScrollView) content).getChildAt(0);
+        }
+        if (!(content instanceof LinearLayout)) {
+            return false;
+        }
+        final LinearLayout list = (LinearLayout) content;
+        final ArrayList<org.telegram.ui.Cells.RadioColorCell> cells = new ArrayList<>();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            final View child = list.getChildAt(i);
+            if (child.getVisibility() == View.GONE) continue;
+            if (!(child instanceof org.telegram.ui.Cells.RadioColorCell) || !child.hasOnClickListeners()) {
+                return false;
+            }
+            cells.add((org.telegram.ui.Cells.RadioColorCell) child);
+        }
+        if (cells.size() < 2) {
+            return false;
+        }
+        final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+        final View row = activity == null ? null : org.telegram.ui.Components.RecyclerListView.takeRecentlyClickedRow(1000);
+        if (row == null || AndroidUtilities.findActivity(row.getContext()) != activity) {
+            return false;
+        }
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries = new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[cells.size()];
+        for (int i = 0; i < entries.length; i++) {
+            final org.telegram.ui.Cells.RadioColorCell cell = cells.get(i);
+            final CharSequence text2 = cell.getText2();
+            entries[i] = new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(
+                String.valueOf(cell.getText()), null, cell.isEnabled(), false, cell.isChecked(),
+                text2 == null ? null : text2.toString(), false, null, cell::performClick);
+        }
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Session session = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(
+            activity, row, entries, Theme.isCurrentThemeDark(), getThemedColor(Theme.key_featuredStickers_addButton),
+            // after the chosen row's own listener, which runs right after this
+            () -> AndroidUtilities.runOnUIThread(this::onGlasmioChoiceClosed),
+            title == null ? "" : title.toString(),
+            LocaleController.getString(R.string.AccDescrExpandPanel), LocaleController.getString(R.string.AccDescrCollapsePanel));
+        return session != null;
+    }
+
+    private DialogInterface.OnDismissListener platformDismissListener;
+
+    @Override
+    public void setOnDismissListener(DialogInterface.OnDismissListener listener) {
+        super.setOnDismissListener(listener);
+        platformDismissListener = listener;
+    }
+
+    /** The dialog never showed: its platform dismiss listener (a fragment's showDialog) is told here. */
+    private void onGlasmioChoiceClosed() {
+        dismiss();
+        if (platformDismissListener != null) {
+            final DialogInterface.OnDismissListener listener = platformDismissListener;
+            platformDismissListener = null;
+            listener.onDismiss(this);
+        }
     }
 
     public void setCancelDialog(boolean enable) {
