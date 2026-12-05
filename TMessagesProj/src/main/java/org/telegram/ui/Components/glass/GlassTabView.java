@@ -35,6 +35,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.liquidglass.LiquidTabBadge;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -52,7 +53,7 @@ import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable {
+public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable, LiquidTabBadge {
     private final TextView textView;
     private final RLottieImageView imageView;
     private BackupImageView backupImageView;
@@ -188,41 +189,13 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
         if (hasCounter > 0) {
             canvas.save();
-
-            final float gap = dpf2(1.33f);
-            final float cx = viewWidth / 2f + dpf2(11);
-            final float cy = dpf2(10);
-            final float height = dpf2(16);
-            final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
-            final float rOuter = dpf2(9.333f);
-            final float rInner = dpf2(8f);
-            tmpRectF.set(
-                    cx - width / 2f - gap,
-                    cy - height / 2f - gap,
-                    cx + width / 2f + gap,
-                    cy + height / 2f + gap
-            );
-
-            canvas.scale(hasCounter, hasCounter, cx, cy);
-            canvas.drawRoundRect(tmpRectF, rOuter, rOuter, Theme.PAINT_CLEAR);
-            tmpRectF.inset(gap, gap);
-
-            if (usePremiumCounter) {
-                if (premiumStarDrawable == null) {
-                    premiumStarDrawable = getContext().getResources().getDrawable(R.drawable.star).mutate();
-                }
-
-                PremiumGradient.getInstance().updateMainGradientMatrix(0, 0, dp(96), dp(16), 0, 0);
-                canvas.drawRoundRect(tmpRectF, rInner, rInner, PremiumGradient.getInstance().getMainGradientPaint());
-                int x = (int)(cx - dpf2(7f));
-                int y = (int)(cy - dpf2(7f));
-                premiumStarDrawable.setBounds(x, y, x + dp(14), y + dp(14));
-                premiumStarDrawable.draw(canvas);
-            } else {
-                paintCounterBackground.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_telegram_color), Theme.getColor(Theme.key_fill_RedNormal), isHasCounterErrorAnimator.getFloatValue()));
-                canvas.drawRoundRect(tmpRectF, rInner, rInner, paintCounterBackground);
-                counter.setBounds(tmpRectF);
-                counter.draw(canvas);
+            final float gap = layoutCounter(viewWidth);
+            canvas.scale(hasCounter, hasCounter, tmpRectF.centerX(), tmpRectF.centerY());
+            // the gap around the badge: cut out of the icon, it stays even when the badge is apart
+            canvas.drawRoundRect(tmpRectF, dpf2(9.333f), dpf2(9.333f), Theme.PAINT_CLEAR);
+            if (!liquidBadgeApart) {
+                tmpRectF.inset(gap, gap);
+                drawCounterBadge(canvas);
             }
             canvas.restore();
         }
@@ -230,6 +203,65 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (saveLayer) {
             canvas.restore();
         }
+    }
+
+    /** Puts the badge with its gap in {@link #tmpRectF}; returns the gap. */
+    private float layoutCounter(float viewWidth) {
+        final float gap = dpf2(1.33f);
+        final float cx = viewWidth / 2f + dpf2(11);
+        final float cy = dpf2(10);
+        final float height = dpf2(16);
+        final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
+        tmpRectF.set(
+                cx - width / 2f - gap,
+                cy - height / 2f - gap,
+                cx + width / 2f + gap,
+                cy + height / 2f + gap
+        );
+        return gap;
+    }
+
+    /** The badge itself, in {@link #tmpRectF}. */
+    private void drawCounterBadge(Canvas canvas) {
+        final float rInner = dpf2(8f);
+        if (usePremiumCounter) {
+            if (premiumStarDrawable == null) {
+                premiumStarDrawable = getContext().getResources().getDrawable(R.drawable.star).mutate();
+            }
+
+            PremiumGradient.getInstance().updateMainGradientMatrix(0, 0, dp(96), dp(16), 0, 0);
+            canvas.drawRoundRect(tmpRectF, rInner, rInner, PremiumGradient.getInstance().getMainGradientPaint());
+            int x = (int) (tmpRectF.centerX() - dpf2(7f));
+            int y = (int) (tmpRectF.centerY() - dpf2(7f));
+            premiumStarDrawable.setBounds(x, y, x + dp(14), y + dp(14));
+            premiumStarDrawable.draw(canvas);
+        } else {
+            paintCounterBackground.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_telegram_color), Theme.getColor(Theme.key_fill_RedNormal), isHasCounterErrorAnimator.getFloatValue()));
+            canvas.drawRoundRect(tmpRectF, rInner, rInner, paintCounterBackground);
+            counter.setBounds(tmpRectF);
+            counter.draw(canvas);
+        }
+    }
+
+    private boolean liquidBadgeApart;
+
+    @Override
+    public void setLiquidBadgeApart(boolean apart) {
+        liquidBadgeApart = apart;
+    }
+
+    @Override
+    public void drawLiquidBadge(Canvas canvas) {
+        final float hasCounter = (usePremiumCounter ? 1f : isHasCounterAnimator.getFloatValue()) * attachScale;
+        if (hasCounter <= 0) {
+            return;
+        }
+        canvas.save();
+        final float gap = layoutCounter(hasVisualWidth ? visualWidth : getWidth());
+        canvas.scale(hasCounter, hasCounter, tmpRectF.centerX(), tmpRectF.centerY());
+        tmpRectF.inset(gap, gap);
+        drawCounterBadge(canvas);
+        canvas.restore();
     }
 
     private Drawable premiumStarDrawable;

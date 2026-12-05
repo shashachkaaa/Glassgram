@@ -22,9 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -80,6 +82,9 @@ fun LiquidBottomTabs(
     dropLensHeight: Dp = 10f.dp,
     dropLensAmount: Dp = 14f.dp,
     dropChromaticAberration: Boolean = true,
+    // Drawn above the drop, in the same slots as the tabs and inside the bar's capsule: what must
+    // keep its own colors under the drop and not be clipped by a slot (the tabs' unread badges)
+    overlay: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val indicatorHeight = barHeight - 8f.dp
@@ -347,7 +352,42 @@ fun LiquidBottomTabs(
                 .height(indicatorHeight)
                 .fillMaxWidth(1f / tabsCount)
         )
+
+        if (overlay != null) {
+            CompositionLocalProvider(
+                // A tab under the drop is drawn swollen in it: what is over that tab swells too
+                LocalLiquidBottomTabOverlayScale provides { index ->
+                    val cover = (1f - abs(dampedDragAnimation.value - index)).fastCoerceIn(0f, 1f)
+                    lerp(1f, lerp(1f, 1.2f, dampedDragAnimation.pressProgress), cover)
+                }
+            ) {
+                Row(
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .graphicsLayer {
+                            translationX = panelOffset
+                        }
+                        .graphicsLayer {
+                            // As the bar grows under the finger
+                            val progress = dampedDragAnimation.pressProgress
+                            val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(Capsule())
+                        .height(barHeight)
+                        .fillMaxWidth()
+                        .padding(4f.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = overlay
+                )
+            }
+        }
     }
 }
+
+/** The scale of what [LiquidBottomTabs] draws over the tab at an index, as the tab is drawn. */
+internal val LocalLiquidBottomTabOverlayScale =
+    staticCompositionLocalOf<(Int) -> Float> { { 1f } }
 
 private const val DROP_PRESSED_SCALE = 78f / 56f

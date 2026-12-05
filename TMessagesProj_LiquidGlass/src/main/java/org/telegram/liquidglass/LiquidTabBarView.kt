@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.Capsule
 import org.telegram.liquidglass.catalog.LiquidBottomTabs
+import org.telegram.liquidglass.catalog.LocalLiquidBottomTabOverlayScale
 import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale
 
 /**
@@ -290,11 +291,14 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 val dropGrowth = if (textTabsState) 12f.dp else Dp.Unspecified
                 val dropLensHeight = if (textTabsState) 6f.dp else 10f.dp
                 val dropLensAmount = if (textTabsState) 8f.dp else 14f.dp
+                // Side by side, the tabs' badges are drawn above the drop (LiquidTabBadge)
+                val badgesApart = widths == null && tabs.any { it is LiquidTabBadge }
                 val tabsContent: @Composable RowScope.() -> Unit = {
                     tabs.forEachIndexed { index, view ->
                         ViewTab(
                             view = view,
                             widthPx = widths?.get(index),
+                            badgeApart = badgesApart,
                             onClick = {
                                 if (shown == index) {
                                     reselectListener?.onTabReselected(index)
@@ -347,6 +351,9 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                         dropLensHeight = dropLensHeight,
                         dropLensAmount = dropLensAmount,
                         dropChromaticAberration = !textTabsState,
+                        overlay = if (badgesApart) {
+                            { tabs.forEachIndexed { index, view -> BadgeTab(view, index) } }
+                        } else null,
                         content = tabsContent
                     )
                 }
@@ -355,7 +362,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     }
 
     @Composable
-    private fun RowScope.ViewTab(view: View, widthPx: Float?, onClick: () -> Unit, onLongClick: () -> Unit) {
+    private fun RowScope.ViewTab(view: View, widthPx: Float?, badgeApart: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
         val scale = LocalLiquidBottomTabScale.current
         val density = LocalDensity.current
         val onClickState = rememberUpdatedState(onClick)
@@ -391,7 +398,42 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                             // As a parent draws a child: a single-line title centered in its
                             // view (a text tab) is scrolled to the middle of its very wide line
                             canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+                            val badge = if (badgeApart) view as? LiquidTabBadge else null
+                            badge?.setLiquidBadgeApart(true)
                             view.draw(canvas)
+                            badge?.setLiquidBadgeApart(false)
+                            canvas.restore()
+                        }
+                    }
+                }
+        )
+    }
+
+    /** A tab's badge, above the drop: the tab, drawn under it, only leaves the badge's place. */
+    @Composable
+    private fun RowScope.BadgeTab(view: View, index: Int) {
+        val scale = LocalLiquidBottomTabOverlayScale.current
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .weight(1f)
+                .graphicsLayer {
+                    val s = scale(index)
+                    scaleX = s
+                    scaleY = s
+                }
+                .drawBehind {
+                    tabsTick
+                    val badge = view as? LiquidTabBadge ?: return@drawBehind
+                    val w = view.width
+                    val h = view.height
+                    if (w > 0 && h > 0) {
+                        drawIntoCanvas {
+                            val canvas = it.nativeCanvas
+                            canvas.save()
+                            canvas.translate((size.width - w) / 2f, (size.height - h) / 2f)
+                            canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+                            badge.drawLiquidBadge(canvas)
                             canvas.restore()
                         }
                     }
