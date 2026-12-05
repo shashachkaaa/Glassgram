@@ -572,7 +572,9 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         }
         val widths = tabWidthsState?.takeIf { it.size == tabs.size }
         if (textTabsState) {
-            TextSegments(tabs, inset, widths)
+            // one array while the widths stay: it keys the control's gestures
+            val segmentWidths = remember(widths) { widths?.toFloatArray() }
+            TextSegments(tabs, inset, segmentWidths)
             return
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
