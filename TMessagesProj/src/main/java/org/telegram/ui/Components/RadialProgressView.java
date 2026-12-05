@@ -265,8 +265,47 @@ public class RadialProgressView extends View implements Theme.Colorable {
         }
     }
 
+    /** Glasmio's activity indicator, drawn in place of the arc while it spins without progress. */
+    private org.telegram.liquidglass.GlasmioActivityIndicatorView glasmio;
+
+    private boolean drawGlasmio(Canvas canvas) {
+        if (!noProgress || toCircle || toCircleProgress != 0f || !canvas.isHardwareAccelerated() || !isAttachedToWindow()
+            || !org.telegram.liquidglass.GlasmioActivityIndicatorView.isSupported()
+            || !org.telegram.messenger.GlassgramConfig.glassPanels
+            || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS)) {
+            return false;
+        }
+        if (glasmio == null) {
+            // Into the window's root outside of this drawing; the arc until it is composed
+            final org.telegram.liquidglass.GlasmioActivityIndicatorView created = glasmio = new org.telegram.liquidglass.GlasmioActivityIndicatorView(getContext());
+            post(() -> {
+                if (glasmio == created && isAttachedToWindow()) {
+                    created.attach(this);
+                }
+            });
+            return false;
+        }
+        glasmio.setColor(progressPaint.getColor());
+        glasmio.setIndicatorSize(size * 0.7f);
+        return glasmio.drawInto(canvas, getMeasuredWidth(), getMeasuredHeight());
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (glasmio != null) {
+            glasmio.detach();
+            glasmio = null;
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
+        if (drawGlasmio(canvas)) {
+            // Each tick of the indicator shows on the next frame
+            invalidate();
+            return;
+        }
         int x = (getMeasuredWidth() - size) / 2;
         int y = (getMeasuredHeight() - size) / 2;
         cicleRect.set(x, y, x + size, y + size);

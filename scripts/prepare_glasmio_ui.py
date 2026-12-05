@@ -37,6 +37,10 @@ with tempfile.TemporaryDirectory(dir=output.parent) as temp:
                 # The exact upstream navigation-header oscillator and pulse, shared by
                 # the Compose demo and the Android-hosted glassGram header.
                 dest = stage.joinpath(*parts[4:])
+            elif parts[1:] == ("glasmio-scaffold", "src", "main", "java", "io", "github", "neoruaa", "glasmio", "scaffold", "GlasmioPullToRefreshBox.kt"):
+                # The refresh ring and the activity indicator, for Telegram's pull-to-refresh
+                # and spinners (see GlasmioRefreshRing appended below).
+                dest = stage.joinpath(*parts[4:])
             elif parts[1:] in (("LICENSE",), ("THIRD_PARTY_NOTICES.md",), ("licenses", "Apache-2.0.txt")):
                 dest = stage / "resources" / "META-INF" / "glasmio" / "glasmio-ui" / pathlib.Path(*parts[1:])
             else:
@@ -474,6 +478,82 @@ fun GlasmioPopoverSurface(
     }
 }
 """, encoding="utf-8")
+    path = stage / "java/io/github/neoruaa/glasmio/scaffold/GlasmioPullToRefreshBox.kt"
+    text = path.read_text(encoding="utf-8")
+    # Sanity: the ring's private pieces the wrapper below reuses.
+    for piece in ("private class RefreshMotion {", "private fun ProgressRingGlyph(",
+                  "private suspend fun spinRefreshRing(", "private val RefreshReveal = 56.dp"):
+        replace_once(text, piece, piece)
+    path.write_text(text + """
+
+/** How far a pull reaches to refresh: [GlasmioRefreshRing]'s `distanceFraction` is 1 there. */
+val GlasmioRefreshReveal: Dp get() = RefreshReveal
+
+/**
+ * [GlasmioPullToRefreshBox]'s ring for a host that runs its own pull (a View list): it reveals,
+ * spins and leaves exactly as the box's. [distanceFraction] is how far the content is pulled
+ * down, in [GlasmioRefreshReveal]s; place the ring at the top of the revealed gap, which it
+ * centers itself in. [releaseStiffness] is the release's spring (UIKit's 48.33 per point per
+ * millisecond of the fling, 5 to 150) for the ring's pop when [isRefreshing] turns true.
+ */
+@Composable
+fun GlasmioRefreshRing(
+    distanceFraction: () -> Float,
+    isRefreshing: Boolean,
+    releaseStiffness: Float,
+    modifier: Modifier = Modifier,
+    color: Color = LocalGlassColors.current.content,
+) {
+    val motion = remember { RefreshMotion() }
+    val fraction = rememberUpdatedState(distanceFraction)
+    val stiffness = rememberUpdatedState(releaseStiffness)
+    LaunchedEffect(isRefreshing, motion) {
+        if (isRefreshing) {
+            motion.exit.snapTo(0f)
+            motion.active.value = true
+            spinRefreshRing(motion.spin, stiffness.value, coroutineContext[MotionDurationScale])
+        } else if (motion.active.value) {
+            coroutineScope {
+                val exitAnimation = launch(start = CoroutineStart.UNDISPATCHED) {
+                    motion.exit.animateTo(1f, tween(durationMillis = 300, easing = EaseInOut))
+                }
+                snapshotFlow { fraction.value() <= 0f }.first { it }
+                exitAnimation.cancel()
+            }
+            motion.active.value = false
+        }
+    }
+    val progressSemantics = if (isRefreshing) Modifier.semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+    } else Modifier
+    Box(
+        modifier
+            .size(RefreshRingSize)
+            .graphicsLayer {
+                val reveal = fraction.value().coerceAtLeast(0f) * RefreshReveal.roundToPx()
+                translationY = (reveal - size.height) / 2f
+                alpha = if (motion.active.value) {
+                    (1f - motion.exit.value) * (reveal / size.height).coerceIn(0f, 1f)
+                } else {
+                    EaseInOut.transform((reveal / RefreshReveal.roundToPx()).coerceIn(0f, 1f))
+                }
+                val exitScale = if (motion.active.value) 1f - 0.999f * motion.exit.value else 1f
+                scaleX = exitScale
+                scaleY = exitScale
+            }
+            .then(progressSemantics),
+    ) {
+        ProgressRingGlyph(
+            spin = motion.spin,
+            size = RefreshRingSize,
+            color = color,
+            pullFraction = { if (motion.active.value) null else fraction.value() },
+            exitFraction = { motion.exit.value },
+        )
+    }
+}
+""", encoding="utf-8")
+
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)
