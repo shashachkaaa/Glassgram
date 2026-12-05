@@ -42,7 +42,7 @@ class GlassLayer {
      * @param lensHeight px, 0 for no lens
      * @param lensAmount px, 0 for no lens
      * @param surfaceColor drawn over the backdrop inside the shape; transparent for none
-     * @param highlightAlpha opacity of the library's ambient highlight, 0 for none
+     * @param highlightAlpha opacity of Glasmio's rim, 0 for none
      * @param highlightScale scale of the highlight's width and blur
      */
     fun draw(
@@ -102,13 +102,8 @@ class GlassLayer {
         }
         canvas.restore()
 
-        if (colorMode == BackdropGlass.COLOR_GLASMIO) {
-            // Glasmio's rim: its native edges and its upper highlight
-            glass.drawEdges(canvas, highlightAlpha)
-            glass.drawHighlight(canvas, highlightAlpha, highlightScale, false)
-        } else {
-            glass.drawHighlight(canvas, highlightAlpha, highlightScale)
-        }
+        // Glasmio's rim: its native edges and its upper highlight
+        glass.drawRim(canvas, highlightAlpha, highlightScale)
     }
 
     companion object {

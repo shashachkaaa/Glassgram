@@ -217,9 +217,15 @@ class BackdropGlass {
      * Draws Glasmio's rim along the glass outline, at (0, 0): its native edges (the luminosity and
      * additive passes along the outline) and its upper highlight, as on its GlassSurface.
      */
-    fun drawHighlight(canvas: android.graphics.Canvas) {
-        drawEdges(canvas, 1f)
-        drawHighlight(canvas, 1f, 1f, false)
+    fun drawHighlight(canvas: android.graphics.Canvas) = drawRim(canvas, 1f, 1f)
+
+    /**
+     * Glasmio's rim, as [drawHighlight], at [alpha], its highlight's width and blur scaled by
+     * [widthScale]. Every Telegram glass, with a backdrop or only a fill, is outlined by it.
+     */
+    fun drawRim(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
+        drawEdges(canvas, alpha)
+        drawUpperHighlight(canvas, alpha, widthScale)
     }
 
     private var innerShadows: NavigationInnerShadowRenderer? = null
@@ -238,25 +244,10 @@ class BackdropGlass {
         }
     }
 
-    /**
-     * Draws the library's ambient highlight along the glass outline, at (0, 0).
-     *
-     * @param alpha highlight opacity
-     * @param widthScale scale of the highlight width and blur, like `Highlight.Ambient.width / 1.5f` in the catalog toggle
-     */
-    fun drawHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
-        drawHighlight(canvas, alpha, widthScale, true)
-    }
-
-    /**
-     * Draws the library's highlight along the glass outline, at (0, 0).
-     *
-     * @param ambient `Highlight.Ambient` if true, otherwise `Highlight.Default` (the one
-     *   `drawBackdrop` uses unless told otherwise, as on the catalog's LiquidButton)
-     */
-    fun drawHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float, ambient: Boolean) {
+    /** Glasmio's upper highlight (`Highlight.Default`, as its GlassSurface) along the outline, at (0, 0). */
+    private fun drawUpperHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
         if (!built || width <= 0f || height <= 0f || alpha <= 0f || !canvas.isHardwareAccelerated) return
-        val base = if (ambient) Highlight.Ambient else Highlight.Default
+        val base = Highlight.Default
         val highlight = base.copy(
             width = base.width * widthScale,
             blurRadius = base.blurRadius * widthScale,

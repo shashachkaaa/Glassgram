@@ -371,8 +371,10 @@ public class LiquidPanelDrawable extends Drawable {
                 if (!nativeDrawn) {
                     ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
                         dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
-                        0f, AndroidUtilities.dpf2(20), AndroidUtilities.dpf2(24),
-                        false, false, dark, backdrop, tint, dark ? 0.7f : 1f, 1f);
+                        0f,
+                        BackdropGlass.glasmioRefractionHeight(Math.min(rect.width(), rect.height()) / AndroidUtilities.density) * AndroidUtilities.density,
+                        BackdropGlass.glasmioRefractionAmount(Math.min(rect.width(), rect.height()) / AndroidUtilities.density) * AndroidUtilities.density,
+                        true, true, dark, backdrop, tint, dark ? 0.7f : 1f, 1f);
                 }
             } finally {
                 gn.endRecording();

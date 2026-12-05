@@ -120,7 +120,7 @@ public class LiquidGlassButtonBackground extends Drawable {
                 BackdropGlass.COLOR_NONE, 0f, 0f, 0f, false, false, veil);
             canvas.save();
             canvas.translate(b.left, b.top);
-            g.drawHighlight(canvas, (veil ? 0.8f : 1f) * alpha / 255f, 1f, true);
+            g.drawRim(canvas, (veil ? 0.8f : 1f) * alpha / 255f, 1f);
             canvas.restore();
         }
     }
@@ -154,9 +154,11 @@ public class LiquidGlassButtonBackground extends Drawable {
 
         final float density = AndroidUtilities.density;
         final int width = b.width(), height = b.height();
-        // The same lens as the bars' glass: a narrow band with dispersion. Over a photo the veil
+        // Glasmio's lens for a surface this size, as the bars' glass. Over a photo the veil
         // stays clear, on a plain header it is frosted
-        final float lensHeight = Math.max(1, Math.min(AndroidUtilities.dp(12), Math.min(width, height) / 4));
+        final float extent = Math.min(width, height) / density;
+        final float lensHeight = BackdropGlass.glasmioRefractionHeight(extent) * density;
+        final float lensAmount = BackdropGlass.glasmioRefractionAmount(extent) * density;
         final float blur = (veil ? 2f : BackdropGlass.BlurRadius) * density;
         final int restore = alpha != 255
             ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, alpha)
@@ -164,7 +166,7 @@ public class LiquidGlassButtonBackground extends Drawable {
         canvas.translate(b.left, b.top);
         ((GlassLayer) glassLayer).draw(canvas, width, height, r, density,
             dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
-            blur, lensHeight, AndroidUtilities.dpf2(24), false, true, dark,
+            blur, lensHeight, lensAmount, true, true, dark,
             backdrop, tint, veil ? 0.8f : 1f, 1f);
         canvas.restoreToCount(restore);
         return true;

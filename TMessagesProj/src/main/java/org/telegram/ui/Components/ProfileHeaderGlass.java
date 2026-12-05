@@ -419,8 +419,10 @@ public class ProfileHeaderGlass {
             // Over the photo the mirror under the glass is blurred more: sharp, it showed what the
             // gallery's blur around hides, like the edge of a round picture on a white ground
             AndroidUtilities.lerp(veil ? 4f : BackdropGlass.BlurRadius, 10f, photo) * density,
-            Math.max(1, Math.min(dp(12), Math.min(rect.width(), rect.height()) / 4)), dpf2(24),
-            false, true, dark, source,
+            // Glasmio's lens for a surface this size
+            BackdropGlass.glasmioRefractionHeight(Math.min(rect.width(), rect.height()) / density) * density,
+            BackdropGlass.glasmioRefractionAmount(Math.min(rect.width(), rect.height()) / density) * density,
+            true, true, dark, source,
             tint, AndroidUtilities.lerp(veil ? 0.8f : 1f, 1f, photo), AndroidUtilities.lerp(1f, 1.8f, photo));
         canvas.restoreToCount(restore);
     }
