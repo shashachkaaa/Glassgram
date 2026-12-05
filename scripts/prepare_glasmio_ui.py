@@ -204,10 +204,20 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
                 positions[identity.action] = x
                 x += state.measuredWidths[identity] ?: 0
                 if (hosted == null && index < keys.lastIndex) x += 8.dp.toPx()""")
-    # Preserve the source action's native tint (e.g. Telegram's compose button).
+    # The hosted pieces stand in for the live header's own capsules for a page's slide: their
+    # glass is the one those are drawn with (LiquidButton: the uncoated optical path, the
+    # backdrop's own colors), not Navigation's coated material, which is whiter and frostier
+    # and jumped at both ends of the slide. A source action's tint (Telegram's compose button) stays.
     groups = replace_once(groups,
         "                        style = GlassSurfaceStyle.Navigation,\n                        enabled = ownsInteraction",
-        "                        style = GlassSurfaceStyle.Navigation,\n                        navigationSurfaceColor = action.hostedSurfaceColor,\n                        navigationSurfaceAlphaMultiplier = if (action.hostedSurfaceColor != null) 1f else 1.25f,\n                        enabled = ownsInteraction")
+        "                        style = GlassSurfaceStyle.Navigation,\n"
+        "                        navigationSurfaceColor = action.hostedSurfaceColor\n"
+        "                            ?: if (LocalGlassAppearance.current.reduceTransparency) null else Color.Transparent,\n"
+        "                        navigationSurfaceAlphaMultiplier = 1f,\n"
+        "                        material = if (action.hostedSurfaceColor == null && LocalGlassAppearance.current.reduceTransparency)\n"
+        "                            NavigationGlassMaterial.RegularSmall else null,\n"
+        "                        preserveBackdropColors = true,\n"
+        "                        enabled = ownsInteraction")
     hosted = stage / "java/io/github/neoruaa/glasmio/scaffold/HostedHeaderGroups.kt"
     hosted.parent.mkdir(parents=True, exist_ok=True)
     hosted.write_text(imports + specs + tracks + groups + """
