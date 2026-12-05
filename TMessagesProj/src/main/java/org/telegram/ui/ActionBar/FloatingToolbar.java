@@ -75,6 +75,9 @@ import androidx.appcompat.view.menu.MenuItemImpl;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BotWebViewVibrationEffect;
+import org.telegram.liquidglass.GlasmioSelectionMenu;
+import org.telegram.messenger.GlassgramConfig;
+import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -143,7 +146,7 @@ public final class FloatingToolbar {
         public void onLayoutChange(View view, int newLeft, int newRight, int newTop, int newBottom, int oldLeft, int oldRight, int oldTop, int oldBottom) {
             mNewRect.set(newLeft, newRight, newTop, newBottom);
             mOldRect.set(oldLeft, oldRight, oldTop, oldBottom);
-            if (mPopup.isShowing() && !mNewRect.equals(mOldRect)) {
+            if (isShowing() && !mNewRect.equals(mOldRect)) {
                 mWidthChanged = true;
                 updateLayout();
             }
@@ -201,7 +204,7 @@ public final class FloatingToolbar {
     }
 
     public FloatingToolbar updateLayout() {
-        if (mPopup.isShowing()) {
+        if (isShowing()) {
             doShow();
         }
         return this;
@@ -210,21 +213,31 @@ public final class FloatingToolbar {
     public void dismiss() {
         unregisterOrientationHandler();
         mPopup.dismiss();
+        if (glasmio != null) {
+            glasmio.dismiss();
+        }
+        glasmioState = GLASMIO_NONE;
+        glasmioShowingItems = null;
     }
 
     public void hide() {
         mPopup.hide();
+        if (glasmioState == GLASMIO_SHOWN) {
+            glasmio.hide();
+            glasmioState = GLASMIO_HIDDEN;
+        }
     }
 
     public boolean isShowing() {
-        return mPopup.isShowing();
+        return mPopup.isShowing() || glasmioState == GLASMIO_SHOWN;
     }
 
     public boolean isHidden() {
-        return mPopup.isHidden();
+        return mPopup.isHidden() || glasmioState == GLASMIO_HIDDEN;
     }
 
     public void setOutsideTouchable(boolean outsideTouchable, PopupWindow.OnDismissListener onDismiss) {
+        glasmioOutsideDismiss = onDismiss;
         if (mPopup.setOutsideTouchable(outsideTouchable, onDismiss) && isShowing()) {
             dismiss();
             doShow();
@@ -234,6 +247,11 @@ public final class FloatingToolbar {
     private static final int TRANSLATE = 16908353; // android.R.id.textAssist;
     private static final int TRANSLATE2 = 16909808;
     private void doShow() {
+        if (glasmioAllowed() && doShowGlasmio()) {
+            mWidthChanged = false;
+            mPreviousContentRect.set(mContentRect);
+            return;
+        }
         List<MenuItem> menuItems = getVisibleAndEnabledMenuItems(mMenu);
         Collections.sort(menuItems, mMenuItemComparator);
         if (!isCurrentlyShowing(menuItems) || mWidthChanged) {
@@ -251,13 +269,17 @@ public final class FloatingToolbar {
     }
 
     private boolean isCurrentlyShowing(List<MenuItem> menuItems) {
-        if (mShowingMenuItems == null || menuItems.size() != mShowingMenuItems.size()) {
+        return sameMenuItems(mShowingMenuItems, menuItems);
+    }
+
+    private static boolean sameMenuItems(List<MenuItem> showing, List<MenuItem> menuItems) {
+        if (showing == null || menuItems.size() != showing.size()) {
             return false;
         }
         final int size = menuItems.size();
         for (int i = 0; i < size; i++) {
             final MenuItem menuItem = menuItems.get(i);
-            final MenuItem showingItem = mShowingMenuItems.get(i);
+            final MenuItem showingItem = showing.get(i);
             if (menuItem.getItemId() != showingItem.getItemId() || !TextUtils.equals(menuItem.getTitle(), showingItem.getTitle()) || !Objects.equals(menuItem.getIcon(), showingItem.getIcon()) || menuItem.getGroupId() != showingItem.getGroupId()) {
                 return false;
             }
@@ -290,6 +312,164 @@ public final class FloatingToolbar {
             }
         }
         return menuItems;
+    }
+
+    // Glasmio's Edit Menu in place of the popup (see GlasmioSelectionMenu)
+
+    private static final int GLASMIO_NONE = 0;
+    private static final int GLASMIO_SHOWN = 1;
+    private static final int GLASMIO_HIDDEN = 2;
+
+    private GlasmioSelectionMenu glasmio;
+    private int glasmioState = GLASMIO_NONE;
+    private List<MenuItem> glasmioShowingItems;
+    private List<MenuItem> glasmioOrderedItems;
+    private PopupWindow.OnDismissListener glasmioOutsideDismiss;
+
+    private boolean glasmioAllowed() {
+        return GlasmioSelectionMenu.isSupported() && GlassgramConfig.glassPanels
+            && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
+            && mWindowView.isAttachedToWindow() && mWindowView.isHardwareAccelerated();
+    }
+
+    private boolean isFormatItem(MenuItem item) {
+        return item.getGroupId() == R.id.menu_groupbolditalic || premiumLockClickListener != null && premiumOptions.contains(item.getItemId());
+    }
+
+    private boolean glasmioDark() {
+        if (currentStyle == STYLE_BLACK) {
+            return true;
+        }
+        final int background = Theme.getColor(currentStyle == STYLE_DIALOG ? Theme.key_dialogBackground : Theme.key_windowBackgroundWhite, resourcesProvider);
+        return AndroidUtilities.computePerceivedBrightness(background) < 0.5f;
+    }
+
+    private static String glasmioSymbol(MenuItem item) {
+        final int id = item.getItemId();
+        if (id == android.R.id.copy) return "doc.on.doc";
+        if (id == android.R.id.cut) return "scissors";
+        if (id == android.R.id.paste) return "doc.on.clipboard";
+        if (id == android.R.id.selectAll) return "selection.pin.in.out";
+        if (id == R.id.menu_quote) return "text.quote";
+        if (id == R.id.menu_translate || id == TRANSLATE || id == TRANSLATE2) return "translate";
+        if (id == R.id.menu_bold) return "bold";
+        if (id == R.id.menu_italic) return "italic";
+        if (id == R.id.menu_strike) return "strikethrough";
+        if (id == R.id.menu_underline) return "underline";
+        if (id == R.id.menu_mono) return "chevron.left.forwardslash.chevron.right";
+        if (id == R.id.menu_spoiler) return "eye.slash";
+        if (id == R.id.menu_link) return "link";
+        if (id == R.id.menu_regular) return "text.badge.xmark";
+        if (id == R.id.menu_date) return "calendar";
+        if (TextUtils.equals(item.getTitle(), LocaleController.getString(R.string.TranslateMessage))) return "translate";
+        return null;
+    }
+
+    /**
+     * Shows or moves the menu as Glasmio's Edit Menu: the plain actions first, as many as fit
+     * its capsule, then the rest in its menu, formatting last after a separator. False when it
+     * could not be shown, for the popup to show instead.
+     */
+    private boolean doShowGlasmio() {
+        final List<MenuItem> menuItems = getVisibleAndEnabledMenuItems(mMenu);
+        Collections.sort(menuItems, mMenuItemComparator);
+        if (premiumLockClickListener != null && MessagesController.getInstance(UserConfig.selectedAccount).premiumFeaturesBlocked()) {
+            for (Iterator<MenuItem> it = menuItems.iterator(); it.hasNext(); ) {
+                if (premiumOptions.contains(it.next().getItemId())) {
+                    it.remove();
+                }
+            }
+        }
+        if (glasmio == null) {
+            glasmio = new GlasmioSelectionMenu(mWindowView);
+            glasmio.setLabels(
+                LocaleController.getString(R.string.AccDescrMoreOptions),
+                LocaleController.getString(R.string.AccDescrExpandPanel),
+                LocaleController.getString(R.string.AccDescrCollapsePanel)
+            );
+            glasmio.setOnDismiss(() -> {
+                if (glasmioState == GLASMIO_SHOWN) {
+                    glasmioState = GLASMIO_HIDDEN;
+                }
+                if (glasmioOutsideDismiss != null) {
+                    glasmioOutsideDismiss.onDismiss();
+                }
+            });
+        }
+        glasmio.setStyle(glasmioDark(), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+        if (menuItems.isEmpty()) {
+            hide();
+            return true;
+        }
+        if (!sameMenuItems(glasmioShowingItems, menuItems)) {
+            final List<MenuItem> ordered = new ArrayList<>(menuItems.size());
+            for (MenuItem item : menuItems) {
+                if (!isFormatItem(item)) ordered.add(item);
+            }
+            final int plain = ordered.size();
+            for (MenuItem item : menuItems) {
+                if (isFormatItem(item)) ordered.add(item);
+            }
+            final int size = ordered.size();
+            final String[] titles = new String[size];
+            final String[] symbols = new String[size];
+            final boolean[] enabled = new boolean[size];
+            final boolean[] separators = new boolean[size];
+            for (int i = 0; i < size; i++) {
+                final MenuItem item = ordered.get(i);
+                titles[i] = item.getTitle() == null ? "" : item.getTitle().toString();
+                symbols[i] = glasmioSymbol(item);
+                enabled[i] = item.isEnabled();
+                separators[i] = i == plain && i > 0;
+            }
+            // As many plain actions as fit the capsule, at least one
+            final android.text.TextPaint paint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            paint.setTextSize(AndroidUtilities.dp(15));
+            final int screenWidth = Math.min(AndroidUtilities.displaySize.x, mWindowView.getRootView().getWidth() > 0 ? mWindowView.getRootView().getWidth() : AndroidUtilities.displaySize.x);
+            int primary = 0;
+            float used = AndroidUtilities.dp(24 + 20);
+            for (int i = 0; i < plain && primary < 4; i++) {
+                final float width = paint.measureText(titles[i]) + (i > 0 ? AndroidUtilities.dp(17) : 0);
+                final boolean last = i == size - 1;
+                final float trailing = last ? AndroidUtilities.dp(20) : AndroidUtilities.dp(16 + 4 + 36);
+                if (primary > 0 && used + width + trailing > screenWidth) {
+                    break;
+                }
+                used += width + (last ? 0 : AndroidUtilities.dp(16));
+                primary++;
+            }
+            if (primary == 0) {
+                primary = Math.min(1, size);
+            }
+            glasmioOrderedItems = ordered;
+            glasmio.setItems(titles, symbols, enabled, separators, primary, this::onGlasmioItem);
+            glasmioShowingItems = menuItems;
+        }
+        if (glasmioState == GLASMIO_SHOWN) {
+            glasmio.update(mContentRect.left, mContentRect.top, mContentRect.right, mContentRect.bottom);
+            return true;
+        }
+        if (!glasmio.show(mContentRect.left, mContentRect.top, mContentRect.right, mContentRect.bottom)) {
+            glasmioState = GLASMIO_NONE;
+            return false;
+        }
+        mPopup.dismiss();
+        glasmioState = GLASMIO_SHOWN;
+        return true;
+    }
+
+    private void onGlasmioItem(int index) {
+        final List<MenuItem> ordered = glasmioOrderedItems;
+        if (ordered == null || index < 0 || index >= ordered.size()) {
+            return;
+        }
+        final MenuItem item = ordered.get(index);
+        if (premiumLockClickListener != null && premiumOptions.contains(item.getItemId())) {
+            BotWebViewVibrationEffect.APP_ERROR.vibrate();
+            premiumLockClickListener.run();
+        } else {
+            mMenuItemClickListener.onMenuItemClick(item);
+        }
     }
 
     private void registerOrientationHandler() {
