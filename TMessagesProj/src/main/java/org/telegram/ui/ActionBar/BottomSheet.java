@@ -1370,6 +1370,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
         Rect padding = new Rect();
         shadowDrawable = LiquidPanelDrawable.wrap(context.getResources().getDrawable(R.drawable.sheet_shadow_round).mutate(), dp(16), 0, () -> internalBackgroundColor);
+        if (shadowDrawable instanceof LiquidPanelDrawable) {
+            // glassGram: Glasmio's sheet material under the sheet, not its menus'
+            ((LiquidPanelDrawable) shadowDrawable).setSheet(true);
+        }
         shadowDrawable.setColorFilter(themedBackgroundFilter = new PorterDuffColorFilter(internalBackgroundColor = getThemedColor(Theme.key_dialogBackground), PorterDuff.Mode.MULTIPLY));
         shadowDrawable.getPadding(padding);
         backgroundPaddingLeft = padding.left;

@@ -40,6 +40,7 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
     private var top by mutableFloatStateOf(0f)
     private var bottom by mutableFloatStateOf(0f)
     private var dark by mutableStateOf(false)
+    private var sheetState by mutableStateOf(false)
     private var version by mutableIntStateOf(0)
     private var attachPending = false
 
@@ -61,6 +62,14 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
                 slot.detach()
             }
         }
+    }
+
+    /**
+     * A sheet's background rather than a menu's: Glasmio's sheet material, as its sheet surface
+     * has it (RegularLarge under its own container coat), in continuous corners.
+     */
+    fun setSheet(value: Boolean) {
+        sheetState = value
     }
 
     fun bind(host: View, invalidation: Runnable) {
@@ -122,18 +131,24 @@ class GlasmioPanelView(context: Context) : AbstractComposeView(context) {
     @Composable
     override fun Content() {
         val isDark = dark
+        val isSheet = sheetState
         GlasmioTheme(isDark = isDark, appearance = GlasmioAppearanceStore.appearance(context)) {
         val inner = rememberNavigationInnerShadows(true)
         val density = LocalDensity.current
-        val shape = with(density) { AbsoluteRoundedCornerShape(top.toDp(), top.toDp(), bottom.toDp(), bottom.toDp()) }
+        val shape: androidx.compose.ui.graphics.Shape = with(density) {
+            if (isSheet) com.kyant.capsule.ContinuousRoundedRectangle(
+                topStart = top.toDp(), topEnd = top.toDp(), bottomStart = bottom.toDp(), bottomEnd = bottom.toDp())
+            else AbsoluteRoundedCornerShape(top.toDp(), top.toDp(), bottom.toDp(), bottom.toDp())
+        }
         Box(Modifier.fillMaxSize().clip(shape).navigationGlassBackground(
             backdrop = raw,
             shape = { shape },
-            containerColor = if (isDark) Color(0xFF202020) else Color.White,
+            containerColor = if (isSheet) io.github.neoruaa.glasmio.core.LocalGlassColors.current.container
+                else if (isDark) Color(0xFF202020) else Color.White,
             navigationMaterial = true,
             innerShadows = inner,
             isDark = isDark,
-            material = NavigationGlassMaterial.RegularMedium,
+            material = if (isSheet) NavigationGlassMaterial.RegularLarge else NavigationGlassMaterial.RegularMedium,
             shadowAlpha = 0f,
         ))
         }

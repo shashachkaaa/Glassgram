@@ -162,6 +162,18 @@ public class LiquidPanelDrawable extends Drawable {
         return new LiquidPanelDrawable(original, topRadius, bottomRadius, color);
     }
 
+    private boolean sheet;
+
+    /** A sheet's background: Glasmio's sheet material rather than a menu's (see GlasmioPanelView.setSheet). */
+    public LiquidPanelDrawable setSheet(boolean sheet) {
+        if (this.sheet != sheet) {
+            this.sheet = sheet;
+            glassVersion = -1;
+            invalidateSelf();
+        }
+        return this;
+    }
+
     public LiquidPanelDrawable(Drawable original, float topRadius, float bottomRadius, IntSupplier color) {
         this.original = original;
         this.topRadius = topRadius;
@@ -325,6 +337,7 @@ public class LiquidPanelDrawable extends Drawable {
             if (nativePanel == null) {
                 nativePanel = new GlasmioPanelView(host.getContext());
             }
+            nativePanel.setSheet(sheet);
             nativePanel.bind(host, () -> {
                 glassVersion = -1;
                 invalidateSelf();
