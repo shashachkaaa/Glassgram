@@ -554,6 +554,23 @@ fun GlasmioRefreshRing(
 }
 """, encoding="utf-8")
 
+    path = stage / "java/io/github/neoruaa/glasmio/ui/IosMenus.kt"
+    text = path.read_text(encoding="utf-8")
+    # A host whose own window must keep its focus (Telegram's text selection: the field ends its
+    # selection when its window loses focus) opens the menus' popup without taking it.
+    text = replace_once(text, "internal val LocalIosPopupMenuInteractive = staticCompositionLocalOf { true }",
+        """internal val LocalIosPopupMenuInteractive = staticCompositionLocalOf { true }
+
+/** False to open menus in a popup that does not take the window's focus (Back stays with the host). */
+val LocalGlasmioMenuPopupFocusable = staticCompositionLocalOf { true }""")
+    text = replace_once(text, """            val popupProperties = remember(expanded) {
+                PopupProperties(
+                    focusable = expanded,""", """            val popupFocusable = LocalGlasmioMenuPopupFocusable.current
+            val popupProperties = remember(expanded, popupFocusable) {
+                PopupProperties(
+                    focusable = expanded && popupFocusable,""")
+    path.write_text(text, encoding="utf-8")
+
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)

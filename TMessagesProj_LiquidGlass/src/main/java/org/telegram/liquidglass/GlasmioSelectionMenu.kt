@@ -9,6 +9,7 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
+import io.github.neoruaa.glasmio.ui.LocalGlasmioMenuPopupFocusable
 import io.github.neoruaa.glasmio.ui.GlasmioTextSelectionLabels
 import io.github.neoruaa.glasmio.ui.GlasmioTextSelectionMenu
 
@@ -225,19 +227,23 @@ class GlasmioSelectionMenu(private val anchor: View) {
                 colors = defaultGlassColors(dark, accent),
                 appearance = GlasmioAppearanceStore.appearance(context),
             ) {
-                GlasmioTextSelectionMenu(
-                    selectionBounds = boundsState.value,
-                    primaryActions = presentation.primary,
-                    additionalItems = presentation.more,
-                    onDismiss = {
-                        expandedState.value = false
-                        onDismiss?.run()
-                    },
-                    labels = labelsState.value,
-                    backdrop = backdrop,
-                    expanded = expanded,
-                    onClosed = { onClosed() },
-                )
+                // The field ends its selection when its window loses focus: the "More" menu's
+                // popup must not take it
+                CompositionLocalProvider(LocalGlasmioMenuPopupFocusable provides false) {
+                    GlasmioTextSelectionMenu(
+                        selectionBounds = boundsState.value,
+                        primaryActions = presentation.primary,
+                        additionalItems = presentation.more,
+                        onDismiss = {
+                            expandedState.value = false
+                            onDismiss?.run()
+                        },
+                        labels = labelsState.value,
+                        backdrop = backdrop,
+                        expanded = expanded,
+                        onClosed = { onClosed() },
+                    )
+                }
             }
         }
     }
