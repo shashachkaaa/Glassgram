@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import com.kyant.shapes.Capsule
-import org.telegram.liquidglass.catalog.LiquidBottomTabs
-import org.telegram.liquidglass.catalog.LocalLiquidBottomTabScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.height
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
@@ -85,16 +83,17 @@ import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import android.view.MotionEvent
 
 /**
- * Telegram's bottom tab bar drawn by LiquidBottomTabs, as in shashachkaaa/ward: the glass
- * capsule, the drop that rides between tabs, swells under the finger, can be dragged and
- * refracts the tabs it passes over, all from the Kyant0/AndroidLiquidGlass catalog.
+ * Telegram's tab bars in Glasmio: the main tabs ([NativeTab]) are Glasmio's navigation bar, with
+ * its own symbols and labels and Telegram's badges; every other bar (the folders, the profile's
+ * and the search's tabs, the attach menu's buttons) is Glasmio's segmented control on a glass
+ * track, each segment drawing its Telegram tab.
  *
  * The tabs themselves stay Telegram's views (animated icons, counters, avatar); they live,
  * laid out but not drawn, in their old container, and are painted here into each slot. The
  * content behind the bar comes from a [Source] in the coordinates of its source view.
  *
  * Tabs that do not fit side by side, each as wide as its title ([setTabWidths]), scroll inside
- * the capsule under the same drop ([LiquidScrollTabs]).
+ * the control.
  */
 class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
@@ -150,7 +149,6 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     private var tabsState by mutableStateOf<List<View>>(emptyList())
     private var selectedIndexState by mutableIntStateOf(0)
     private var accentColorState by mutableIntStateOf(0)
-    private var containerColorState by mutableIntStateOf(0)
     private var lightState by mutableStateOf(true)
     private var insetPx by mutableFloatStateOf(0f)
     private var tabsTick by mutableIntStateOf(0)
@@ -454,12 +452,12 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     private val tabTicks = androidx.compose.runtime.mutableStateMapOf<View, Int>()
 
     /**
-     * Repaints the tab [target] is in (or is), after it changed. On the segmented control (text tabs)
-     * only that segment draws again, and the glass is not told: its backdrop holds no tab. Other
-     * bars, or a view of no tab, repaint all of them, as [invalidateTabs].
+     * Repaints the tab [target] is in (or is), after it changed. On the segmented control only
+     * that segment draws again, and the glass is not told: its backdrop holds no tab. The main
+     * tabs, or a view of no tab, repaint all of them, as [invalidateTabs].
      */
     fun invalidateTabOf(target: View) {
-        if (textTabsState) {
+        if (!useNativeNavigation()) {
             val tabs = tabsState
             var v: View? = target
             while (v != null) {
@@ -484,20 +482,12 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         accentColorState = color
     }
 
-    /** 0 keeps the catalog's own 40% surface. */
-    fun setContainerColor(color: Int) {
-        containerColorState = color
-    }
 
     fun setLight(light: Boolean) {
         lightState = light
     }
 
-    /**
-     * Tabs that are words, not icons (the chats list's folders): a wide drop, so it grows by a few
-     * dp instead of the icons' third, the bar grows less, and the drop's lens is gentler and
-     * without the rainbow fringe, which smeared the letters at its edges.
-     */
+    /** Tabs that are words, not icons (the chats list's folders): never the navigation bar. */
     fun setTextTabs(textTabs: Boolean) {
         textTabsState = textTabs
     }
@@ -597,108 +587,17 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             NativeNavigation(tabs.map { it as NativeTab }, inset)
             return
         }
+        // Text tabs and the attach bar's buttons alike: Glasmio's segmented control, each segment
+        // drawing its Telegram tab. Widths are kept in one array while they stay: it keys the
+        // control's gestures
         val widths = tabWidthsState?.takeIf { it.size == tabs.size }
-        if (textTabsState) {
-            // one array while the widths stay: it keys the control's gestures
-            val segmentWidths = remember(widths) { widths?.toFloatArray() }
-            TextSegments(tabs, inset, segmentWidths)
-            return
-        }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
-            val barHeight = maxHeight
-            key(tabs.size, widths != null) {
-                val external = selectedIndexState.coerceIn(0, tabs.size - 1)
-                val reset = resetTick
-                var shown by remember { mutableIntStateOf(external) }
-                LaunchedEffect(external, reset) { shown = external }
-                val shownState = rememberUpdatedState(shown)
-                val selectedTabIndex = remember { { shownState.value } }
-                val externalState = rememberUpdatedState(external)
-
-                val onTabSelected: (Int) -> Unit = { index ->
-                    shown = index
-                    // Called for outside changes too; only report the user's own choice
-                    if (index != externalState.value) listener?.onTabSelected(index)
-                }
-                val accentColor = Color(accentColorState)
-                // As in ward: the bar spans the screen, and the catalog's 1000 makes the drop jump
-                val stiffness = 320f
-                val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                val refracts = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                val containerColor = if (containerColorState != 0) Color(containerColorState) else Color.Unspecified
-                val barGrowth = if (textTabsState) 8f.dp else 16f.dp
-                val dropGrowth = if (textTabsState) 12f.dp else Dp.Unspecified
-                val dropLensHeight = if (textTabsState) 6f.dp else 10f.dp
-                val dropLensAmount = if (textTabsState) 8f.dp else 14f.dp
-                val tabsContent: @Composable RowScope.() -> Unit = {
-                    tabs.forEachIndexed { index, view ->
-                        ViewTab(
-                            view = view,
-                            widthPx = widths?.get(index),
-                            onClick = {
-                                if (shown == index) {
-                                    reselectListener?.onTabReselected(index)
-                                } else {
-                                    shown = index
-                                }
-                            },
-                            onLongClick = { listener?.onTabLongPress(index) }
-                        )
-                    }
-                }
-
-                if (widths != null) {
-                    LiquidScrollTabs(
-                        selectedTabIndex = selectedTabIndex,
-                        onTabSelected = onTabSelected,
-                        backdrop = backdrop,
-                        tabWidths = widths,
-                        modifier = Modifier.fillMaxWidth(),
-                        accentColor = accentColor,
-                        stiffness = stiffness,
-                        blurs = blurs,
-                        refracts = refracts,
-                        containerColor = containerColor,
-                        isLightTheme = lightState,
-                        barHeight = barHeight,
-                        barGrowth = barGrowth,
-                        dropGrowth = dropGrowth,
-                        dropLensHeight = dropLensHeight,
-                        dropLensAmount = dropLensAmount,
-                        dropChromaticAberration = !textTabsState,
-                        flatSelection = true,
-                        content = tabsContent
-                    )
-                } else {
-                    LiquidBottomTabs(
-                        selectedTabIndex = selectedTabIndex,
-                        onTabSelected = onTabSelected,
-                        backdrop = backdrop,
-                        tabsCount = tabs.size,
-                        modifier = Modifier.fillMaxWidth(),
-                        accentColor = accentColor,
-                        stiffness = stiffness,
-                        blurs = blurs,
-                        refracts = refracts,
-                        containerColor = containerColor,
-                        isLightTheme = lightState,
-                        barHeight = barHeight,
-                        barGrowth = barGrowth,
-                        dropGrowth = dropGrowth,
-                        dropLensHeight = dropLensHeight,
-                        dropLensAmount = dropLensAmount,
-                        dropChromaticAberration = !textTabsState,
-                        flatSelection = true,
-                        content = tabsContent
-                    )
-                }
-            }
-        }
+        val segmentWidths = remember(widths) { widths?.toFloatArray() }
+        TextSegments(tabs, inset, segmentWidths)
     }
 
     /**
-     * Text tabs (the chats' folders, the profile's and the search's tabs) are Glasmio's segmented
-     * control with a native glass track and flat moving selection, in equal cells or in cells as
+     * Text tabs (the chats' folders, the profile's and the search's tabs), and the attach menu's
+     * buttons, are Glasmio's segmented control with a native glass track and flat moving selection, in equal cells or in cells as
      * wide as their titles, scrolling when they are more than the bar holds. Each segment shows the
      * Telegram tab (its title and badge). A long press on any segment is the tab's (the folder's
      * menu), and the press then belongs to it.
@@ -980,51 +879,6 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 }
             }
         }
-    }
-
-    @Composable
-    private fun RowScope.ViewTab(view: View, widthPx: Float?, onClick: () -> Unit, onLongClick: () -> Unit) {
-        val scale = LocalLiquidBottomTabScale.current
-        val density = LocalDensity.current
-        val onClickState = rememberUpdatedState(onClick)
-        val onLongClickState = rememberUpdatedState(onLongClick)
-        Box(
-            Modifier
-                .clip(Capsule())
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { onClickState.value() },
-                        onLongPress = { onLongClickState.value() }
-                    )
-                }
-                .fillMaxHeight()
-                .then(
-                    // A slot of one width, or as wide as the tab's title when they scroll
-                    if (widthPx != null) Modifier.width(with(density) { widthPx.toDp() }) else Modifier.weight(1f)
-                )
-                .graphicsLayer {
-                    val s = scale()
-                    scaleX = s
-                    scaleY = s
-                }
-                .drawBehind {
-                    tabsTick
-                    val w = view.width
-                    val h = view.height
-                    if (w > 0 && h > 0) {
-                        drawIntoCanvas {
-                            val canvas = it.nativeCanvas
-                            canvas.save()
-                            canvas.translate((size.width - w) / 2f, (size.height - h) / 2f)
-                            // As a parent draws a child: a single-line title centered in its
-                            // view (a text tab) is scrolled to the middle of its very wide line
-                            canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
-                            view.draw(canvas)
-                            canvas.restore()
-                        }
-                    }
-                }
-        )
     }
 
     companion object {

@@ -3555,7 +3555,7 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
     }
 
     /*
-     * glassGram: the tabs as the library's LiquidBottomTabs (LiquidTabBarView), as on the main
+     * glassGram: the tabs as Glasmio's tab bar (LiquidTabBarView), as on the main
      * screen: the glass capsule with the drop that rides between the tabs. The tabs stay these
      * GlassTabViews, laid out but not drawn in their layout, and painted into the bar's slots.
      */

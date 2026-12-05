@@ -2384,7 +2384,7 @@ public class ViewPagerFixed extends FrameLayout {
         }
 
         /*
-         * glassGram: the tabs as the library's LiquidBottomTabs (LiquidTabBarView), like the chats
+         * glassGram: the tabs as Glasmio's tab bar (LiquidTabBarView), like the chats
          * list's folders: a glass capsule with a drop that rides between the tabs, swells under
          * the finger, can be dragged and refracts the tabs it passes over. The tabs stay this
          * view's, laid out but not drawn in the list, and painted into the bar's slots, which are

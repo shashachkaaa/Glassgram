@@ -1712,9 +1712,8 @@ public class FilterTabsView extends FrameLayout {
     }
 
     /*
-     * glassGram: the folders as the bottom bar's Liquid Glass tabs (LiquidBottomTabs from the
-     * Kyant0/AndroidLiquidGlass catalog): a glass capsule with a drop that rides between the tabs,
-     * swells under the finger, can be dragged and refracts the tabs it passes over. The tabs stay
+     * glassGram: the folders as Glasmio's segmented control on a glass track (LiquidTabBarView),
+     * its selection moving between the tabs and following the finger. The tabs stay
      * this view's (titles, counters, emoji): laid out but not drawn in the list, and painted into
      * the bar's slots, which are of one width. Folders that do not fit side by side, and editing,
      * keep the scrolling list.

@@ -1176,8 +1176,8 @@ public class ChatAttachAlert extends BottomSheet implements NotificationCenter.N
     protected boolean captionLimitBulletinShown = false;
 
     /*
-     * The buttons bar as LiquidBottomTabs from the Kyant0/AndroidLiquidGlass catalog, the same
-     * bar as on the main screen. The buttons stay Telegram's (animated icons, counters, bot
+     * The buttons bar as Glasmio's segmented control on a glass track (LiquidTabBarView), as
+     * the folders' tabs. The buttons stay Telegram's (animated icons, counters, bot
      * avatars): laid out but not drawn in their list, and painted into the bar's slots. A bar
      * with more buttons than fit side by side keeps the scrolling list.
      */

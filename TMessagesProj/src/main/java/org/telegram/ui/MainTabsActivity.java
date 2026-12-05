@@ -1466,7 +1466,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return themeDescriptions;
     }
 
-    /* Liquid tab bar: LiquidBottomTabs from the Kyant0/AndroidLiquidGlass catalog, as in ward */
+    /* Liquid tab bar: Glasmio's navigation bar (LiquidTabBarView) */
 
     private LiquidTabBarView liquidTabs;
     private final ArrayList<View> liquidVisibleTabs = new ArrayList<>();
