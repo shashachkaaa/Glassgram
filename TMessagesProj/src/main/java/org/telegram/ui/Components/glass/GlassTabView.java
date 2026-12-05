@@ -83,6 +83,19 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override public void drawNativeAccessories(Canvas canvas, float left, float top, float right, float bottom) {
         if (right <= left || bottom <= top) return;
+        final boolean hasBadge = !TextUtils.isEmpty(nativeCounter) || usePremiumCounter;
+        // The badge stays inside the icon's slot at the top: Glasmio's tab clips what sticks out
+        // above it, which cut the badge's top off. Its right side may still go past the slot.
+        final float gap = dpf2(1.33f);
+        final float height = dp(15);
+        final float width = Math.max(height, counter.getCurrentWidth() + dp(7));
+        final float cx = right - dp(2), cy = top + height / 2f + gap;
+        tmpRectF.set(cx - width / 2f - gap, cy - height / 2f - gap, cx + width / 2f + gap, cy + height / 2f + gap);
+        if (hasBadge) {
+            // The icon goes into its own layer, so the badge's outline can be cut out of it
+            canvas.saveLayer(Math.min(left, tmpRectF.left), Math.min(top, tmpRectF.top),
+                    Math.max(right, tmpRectF.right), Math.max(bottom, tmpRectF.bottom), null);
+        }
         // Render the actual existing animated icon/avatar in the library's measured icon slot.
         final android.view.View artwork = backupImageView != null ? backupImageView : imageView;
         if (artwork.getWidth() > 0 && artwork.getHeight() > 0) {
@@ -95,20 +108,25 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             artwork.draw(canvas);
             canvas.restore();
         }
-        if (TextUtils.isEmpty(nativeCounter) && !usePremiumCounter) return;
-        final float height = dp(15), cx = right - dp(2), cy = top + dp(2);
-        final float width = Math.max(height, counter.getCurrentWidth() + dp(7));
-        tmpRectF.set(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f);
-        paintCounterBackground.setColor(Theme.getColor(nativeCounterError ? Theme.key_fill_RedNormal : Theme.key_telegram_color));
+        if (!hasBadge) return;
+        // The gap around the badge, as on Telegram's own tabs
+        canvas.drawRoundRect(tmpRectF, height / 2f + gap, height / 2f + gap, Theme.PAINT_CLEAR);
+        tmpRectF.inset(gap, gap);
+        final int background = Theme.getColor(nativeCounterError ? Theme.key_fill_RedNormal : Theme.key_telegram_color);
+        paintCounterBackground.setColor(background);
         canvas.drawRoundRect(tmpRectF, height / 2f, height / 2f, paintCounterBackground);
         if (usePremiumCounter) {
             if (premiumStarDrawable == null) premiumStarDrawable = getContext().getResources().getDrawable(R.drawable.star).mutate();
             premiumStarDrawable.setBounds((int) (cx - dp(7)), (int) (cy - dp(7)), (int) (cx + dp(7)), (int) (cy + dp(7)));
             premiumStarDrawable.draw(canvas);
         } else {
+            // A white accent (dark themes) made a white circle with a white number lost in it
+            counter.setTextColor(ColorUtils.calculateLuminance(background) > .6f ? Color.BLACK : Color.WHITE);
             counter.setBounds(tmpRectF);
             counter.draw(canvas);
+            counter.setTextColor(Color.WHITE);
         }
+        canvas.restore();
     }
 
     private TabAnimation tabAnimation;
