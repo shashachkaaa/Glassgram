@@ -87,6 +87,7 @@ fun LiquidBottomTabs(
     dropLensHeight: Dp = 10f.dp,
     dropLensAmount: Dp = 14f.dp,
     dropChromaticAberration: Boolean = true,
+    flatSelection: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val indicatorHeight = barHeight - 8f.dp
@@ -121,7 +122,7 @@ fun LiquidBottomTabs(
             derivedStateOf {
                 val fraction = (offsetAnimation.value / constraints.maxWidth).fastCoerceIn(-1f, 1f)
                 with(density) {
-                    4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+                    if (flatSelection) 0f else 4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
                 }
             }
         }
@@ -144,7 +145,7 @@ fun LiquidBottomTabs(
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = DROP_PRESSED_SCALE,
+                pressedScale = if (flatSelection) 1f else DROP_PRESSED_SCALE,
                 stiffness = stiffness,
                 onDragStarted = {},
                 onDragStopped = {
@@ -169,7 +170,7 @@ fun LiquidBottomTabs(
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
                     )
                     animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                        if (!flatSelection) offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
                 }
             )
@@ -220,7 +221,7 @@ fun LiquidBottomTabs(
                     shadowAlpha = if (glassOuterShadow() == null) 0f else 1f,
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
+                        val scale = if (flatSelection) 1f else lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
                         scaleX = scale
                         scaleY = scale
                     },
@@ -231,7 +232,7 @@ fun LiquidBottomTabs(
                     shadow = glassOuterShadow(),
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
+                        val scale = if (flatSelection) 1f else lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
                         scaleX = scale
                         scaleY = scale
                     },
@@ -247,7 +248,7 @@ fun LiquidBottomTabs(
 
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                if (flatSelection) 1f else lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
             }
         ) {
             Row(
@@ -302,25 +303,30 @@ fun LiquidBottomTabs(
                         if (refracts) {
                             nativeControlLens(
                                 style = NativeControlLensStyle.TabBarIndicator,
-                                liftProgress = dampedDragAnimation.pressProgress.coerceAtLeast(0f),
+                                liftProgress = if (flatSelection) 0f else dampedDragAnimation.pressProgress.coerceAtLeast(0f),
                                 isDark = !isLightTheme,
                                 liftedContent = tabsBackdrop,
                             )
                         }
                     },
                     layerBlock = {
-                        if (!dropGrowth.value.isNaN()) {
-                            // The same springs, turned into a growth in dp on each side
-                            val growth = dropGrowth.toPx()
-                            scaleX = 1f + growth / size.width * (dampedDragAnimation.scaleX - 1f) / (DROP_PRESSED_SCALE - 1f)
-                            scaleY = 1f + growth / size.height * (dampedDragAnimation.scaleY - 1f) / (DROP_PRESSED_SCALE - 1f)
+                        if (flatSelection) {
+                            scaleX = 1f
+                            scaleY = 1f
                         } else {
-                            scaleX = dampedDragAnimation.scaleX
-                            scaleY = dampedDragAnimation.scaleY
+                            if (!dropGrowth.value.isNaN()) {
+                                // The same springs, turned into a growth in dp on each side
+                                val growth = dropGrowth.toPx()
+                                scaleX = 1f + growth / size.width * (dampedDragAnimation.scaleX - 1f) / (DROP_PRESSED_SCALE - 1f)
+                                scaleY = 1f + growth / size.height * (dampedDragAnimation.scaleY - 1f) / (DROP_PRESSED_SCALE - 1f)
+                            } else {
+                                scaleX = dampedDragAnimation.scaleX
+                                scaleY = dampedDragAnimation.scaleY
+                            }
+                            val velocity = dampedDragAnimation.velocity / 10f
+                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
                         }
-                        val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
                     },
                     onDrawSurface = {
                         if (!refracts) {

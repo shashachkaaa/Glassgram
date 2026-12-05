@@ -104,6 +104,7 @@ internal fun LiquidScrollTabs(
     dropLensHeight: Dp,
     dropLensAmount: Dp,
     dropChromaticAberration: Boolean,
+    flatSelection: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val tabsCount = tabWidths.size
@@ -129,7 +130,7 @@ internal fun LiquidScrollTabs(
             derivedStateOf {
                 val fraction = (offsetAnimation.value / viewportState.value).fastCoerceIn(-1f, 1f)
                 with(density) {
-                    4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
+                    if (flatSelection) 0f else 4f.dp.toPx() * fraction.sign * EaseOut.transform(abs(fraction))
                 }
             }
         }
@@ -147,7 +148,7 @@ internal fun LiquidScrollTabs(
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = DROP_PRESSED_SCALE,
+                pressedScale = if (flatSelection) 1f else DROP_PRESSED_SCALE,
                 stiffness = stiffness,
                 onDragStarted = {},
                 onDragStopped = {
@@ -174,7 +175,7 @@ internal fun LiquidScrollTabs(
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
                     )
                     animationScope.launch {
-                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                        if (!flatSelection) offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
                 }
             )
@@ -258,7 +259,7 @@ internal fun LiquidScrollTabs(
                     shadowAlpha = if (glassOuterShadow() == null) 0f else 1f,
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
+                        val scale = if (flatSelection) 1f else lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
                         scaleX = scale
                         scaleY = scale
                     },
@@ -269,7 +270,7 @@ internal fun LiquidScrollTabs(
                     shadow = glassOuterShadow(),
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
-                        val scale = lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
+                        val scale = if (flatSelection) 1f else lerp(1f, 1f + barGrowth.toPx() / size.width, progress)
                         scaleX = scale
                         scaleY = scale
                     },
@@ -284,7 +285,7 @@ internal fun LiquidScrollTabs(
 
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
-                lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
+                if (flatSelection) 1f else lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
             }
         ) {
             Box(
@@ -352,26 +353,31 @@ internal fun LiquidScrollTabs(
                             if (refracts) {
                                 nativeControlLens(
                                     style = NativeControlLensStyle.SegmentedIndicator,
-                                    liftProgress = dampedDragAnimation.pressProgress.coerceAtLeast(0f),
+                                    liftProgress = if (flatSelection) 0f else dampedDragAnimation.pressProgress.coerceAtLeast(0f),
                                     isDark = !isLightTheme,
                                     liftedContent = tabsBackdrop,
                                 )
                             }
                         },
                         layerBlock = {
-                            if (!dropGrowth.value.isNaN()) {
-                                val growth = dropGrowth.toPx()
-                                scaleX = 1f + growth / size.width * (dampedDragAnimation.scaleX - 1f) / (DROP_PRESSED_SCALE - 1f)
-                                scaleY = 1f + growth / size.height * (dampedDragAnimation.scaleY - 1f) / (DROP_PRESSED_SCALE - 1f)
+                            if (flatSelection) {
+                                scaleX = 1f
+                                scaleY = 1f
                             } else {
-                                scaleX = dampedDragAnimation.scaleX
-                                scaleY = dampedDragAnimation.scaleY
+                                if (!dropGrowth.value.isNaN()) {
+                                    val growth = dropGrowth.toPx()
+                                    scaleX = 1f + growth / size.width * (dampedDragAnimation.scaleX - 1f) / (DROP_PRESSED_SCALE - 1f)
+                                    scaleY = 1f + growth / size.height * (dampedDragAnimation.scaleY - 1f) / (DROP_PRESSED_SCALE - 1f)
+                                } else {
+                                    scaleX = dampedDragAnimation.scaleX
+                                    scaleY = dampedDragAnimation.scaleY
+                                }
+                                // The drag's speed as a share of what is in sight, as across the
+                                // catalog's bar, where the tabs fill it
+                                val velocity = dampedDragAnimation.velocity / 10f * geometry.velocityScale(viewportState.value)
+                                scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                                scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
                             }
-                            // The drag's speed as a share of what is in sight, as across the
-                            // catalog's bar, where the tabs fill it
-                            val velocity = dampedDragAnimation.velocity / 10f * geometry.velocityScale(viewportState.value)
-                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
                         },
                         onDrawSurface = {
                             if (!refracts) {
