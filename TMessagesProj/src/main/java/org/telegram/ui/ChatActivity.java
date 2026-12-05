@@ -31635,7 +31635,8 @@ public class ChatActivity extends BaseFragment implements
      * same menu as they are, with their own clicks and submenu pages (the swipe-back pages stay).
      * Only a row Glasmio has no form for (a checkbox) keeps the whole Telegram menu.
      */
-    private boolean glassgramNativeMessageActions(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout) {
+    private boolean glassgramNativeMessageActions(ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout,
+                                                  List<View> items, @Nullable View assumeVisible) {
         if (!org.telegram.messenger.GlassgramConfig.glassPanels || getParentActivity() == null) {
             return false;
         }
@@ -31645,9 +31646,9 @@ public class ChatActivity extends BaseFragment implements
         final ArrayList<Integer> order = new ArrayList<>();
         // The width the items are laid out at: the alert's, inside its 14dp padding
         final int itemWidth = Math.max(dp(160), Math.min(dp(300), (int) (contentView.getWidth() - dp(76)))) - dp(28);
-        for (int i = 0; i < popupLayout.getItemsCount(); i++) {
-            final View child = popupLayout.getItemAt(i);
-            if (child.getVisibility() != View.VISIBLE || child instanceof ActionBarPopupWindow.GapView) continue;
+        for (int i = 0; i < items.size(); i++) {
+            final View child = items.get(i);
+            if (child != assumeVisible && child.getVisibility() != View.VISIBLE || child instanceof ActionBarPopupWindow.GapView) continue;
             if (child instanceof ActionBarMenuSubItem) {
                 final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
                 if (row.getCheckView() != null && row.getCheckView().getVisibility() == View.VISIBLE) return false;
@@ -33112,6 +33113,8 @@ public class ChatActivity extends BaseFragment implements
 
             final AtomicBoolean waitForLangDetection = new AtomicBoolean(false);
             final AtomicReference<Runnable> onLangDetectionDone = new AtomicReference(null);
+            // The Translate row, hidden until the language is known: the Glasmio menu keeps room for it meanwhile
+            final AtomicReference<View> langDetectionCell = new AtomicReference<>(null);
 
             Rect rect = new Rect();
 
@@ -34061,6 +34064,7 @@ public class ChatActivity extends BaseFragment implements
                             final String[] fromLang = {null};
                             cell.setVisibility(View.GONE);
                             waitForLangDetection.set(true);
+                            langDetectionCell.set(cell);
                             LanguageDetector.detectLanguage(
                                 finalMessageText.toString(),
                                 (String lang) -> {
@@ -34439,9 +34443,22 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            if (optionsView != null || waitForLangDetection.get() || !glassgramNativeMessageActions(popupLayout)) {
-                glassgramIosMenu(popupLayout);
+            // While the language of the message is being found (own messages mostly), the old menu
+            // showed: the Glasmio one is made now, with the Translate row counted in, and again with
+            // the rows as they are once the language is known, before the menu shows
+            final boolean nativeWaitsForLanguage = waitForLangDetection.get();
+            final ArrayList<View> nativeMenuItems = new ArrayList<>();
+            for (int i = 0; i < popupLayout.getItemsCount(); i++) {
+                nativeMenuItems.add(popupLayout.getItemAt(i));
             }
+            Runnable nativeMenuRebuild = null;
+            if (optionsView != null || !glassgramNativeMessageActions(popupLayout, nativeMenuItems,
+                    nativeWaitsForLanguage ? langDetectionCell.get() : null)) {
+                glassgramIosMenu(popupLayout);
+            } else if (nativeWaitsForLanguage) {
+                nativeMenuRebuild = () -> glassgramNativeMessageActions(popupLayout, nativeMenuItems, null);
+            }
+            final Runnable finalNativeMenuRebuild = nativeMenuRebuild;
             ReactionsContainerLayout finalReactionsLayout1 = reactionsLayout;
             if (reactionsLayout != null) {
                 reactionsLayout.setParentLayout(scrimPopupContainerLayout);
@@ -34556,7 +34573,12 @@ public class ChatActivity extends BaseFragment implements
                 }, 420);
             };
             if (waitForLangDetection.get()) {
-                onLangDetectionDone.set(showMenu);
+                onLangDetectionDone.set(finalNativeMenuRebuild == null ? showMenu : () -> {
+                    if (scrimPopupWindow != null && !scrimPopupWindow.isShowing()) {
+                        finalNativeMenuRebuild.run();
+                    }
+                    showMenu.run();
+                });
             } else {
                 showMenu.run();
             }
