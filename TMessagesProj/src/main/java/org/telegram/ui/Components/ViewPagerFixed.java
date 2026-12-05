@@ -2576,7 +2576,8 @@ public class ViewPagerFixed extends FrameLayout {
         public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
             super.onDescendantInvalidated(child, target);
             if (liquidTabsUsed && liquidTabs != null && child != liquidTabs) {
-                liquidTabs.invalidateTabs();
+                // only the tab that changed (an emoji's frame in its title)
+                liquidTabs.invalidateTabOf(target);
             }
         }
 

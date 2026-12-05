@@ -446,7 +446,34 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         if (tabs != tabsState) {
             nativeBounds.clear()
             tabsState = ArrayList(tabs)
+            tabTicks.keys.retainAll(tabs.toSet())
         }
+    }
+
+    /** A redraw of each text tab of its own: an animated emoji in one title repaints that segment alone. */
+    private val tabTicks = androidx.compose.runtime.mutableStateMapOf<View, Int>()
+
+    /**
+     * Repaints the tab [target] is in (or is), after it changed. On the segmented control (text tabs)
+     * only that segment draws again, and the glass is not told: its backdrop holds no tab. Other
+     * bars, or a view of no tab, repaint all of them, as [invalidateTabs].
+     */
+    fun invalidateTabOf(target: View) {
+        if (textTabsState) {
+            val tabs = tabsState
+            var v: View? = target
+            while (v != null) {
+                if (tabs.contains(v)) {
+                    val tab = v
+                    androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                        tabTicks[tab] = (tabTicks[tab] ?: 0) + 1
+                    }
+                    return
+                }
+                v = v.parent as? View
+            }
+        }
+        invalidateTabs()
     }
 
     fun setSelectedIndex(index: Int) {
@@ -752,6 +779,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                             val view = tabs[index]
                             Canvas(Modifier.fillMaxSize()) {
                                 tabsTick
+                                tabTicks[view]
                                 val w = view.width
                                 val h = view.height
                                 if (w > 0 && h > 0) drawIntoCanvas {

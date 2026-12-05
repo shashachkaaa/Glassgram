@@ -95,9 +95,11 @@ object GlasmioChoiceMenu {
     }
 
     /** A hardware bitmap cannot be drawn on a software canvas: there it is left out. */
-    private fun drawPicture(canvas: android.graphics.Canvas, picture: Bitmap, paint: Paint) {
+    private fun drawPicture(canvas: android.graphics.Canvas, picture: Bitmap, paint: Paint, w: Int, h: Int) {
         if (picture.config == Bitmap.Config.HARDWARE && !canvas.isHardwareAccelerated) return
-        canvas.drawBitmap(picture, 0f, 0f, paint)
+        // only the anchor's own corner of a renderer kept from a larger one
+        val area = AndroidRect(0, 0, minOf(w, picture.width), minOf(h, picture.height))
+        canvas.drawBitmap(picture, area, area, paint)
     }
 
     /**
@@ -134,19 +136,30 @@ object GlasmioChoiceMenu {
         companion object {
             private var spare: Target? = null
 
+            /**
+             * The kept renderer when it is large enough: the anchor is drawn at its top-left corner,
+             * the rest of the picture stays transparent. Not one four times as large, for the memory.
+             */
             private fun obtain(w: Int, h: Int): Target {
                 val t = spare
-                if (t != null && t.w == w && t.h == h) {
+                if (t != null && t.w >= w && t.h >= h && t.w.toLong() * t.h <= 4L * w * h) {
                     spare = null
                     return t
                 }
                 return Target(w, h)
             }
 
+            /** Keeps the larger of the two: it serves the most anchors. */
             private fun recycle(t: Target) {
                 val old = spare
-                spare = t
-                if (old != null && old !== t) old.destroy()
+                if (old == null || old === t) {
+                    spare = t
+                } else if (t.w.toLong() * t.h >= old.w.toLong() * old.h) {
+                    spare = t
+                    old.destroy()
+                } else {
+                    t.destroy()
+                }
             }
         }
 
@@ -467,7 +480,7 @@ object GlasmioChoiceMenu {
                 if (cascade) {
                     val anchorState = rememberGlasmioMenuAnchorState()
                     Canvas(Modifier.fillMaxSize().glasmioMenuAnchor(anchorState)) {
-                        drawIntoCanvas { drawPicture(it.nativeCanvas, picture, picturePaint) }
+                        drawIntoCanvas { drawPicture(it.nativeCanvas, picture, picturePaint, w, h) }
                     }
                     val items = mutableListOf<GlasmioCascadingMenuItem>()
                     currentEntries.forEach { entry ->
@@ -512,7 +525,7 @@ object GlasmioChoiceMenu {
                         onClosed = { dispose(true) },
                         anchor = {
                             Canvas(Modifier.fillMaxSize()) {
-                                drawIntoCanvas { drawPicture(it.nativeCanvas, picture, picturePaint) }
+                                drawIntoCanvas { drawPicture(it.nativeCanvas, picture, picturePaint, w, h) }
                             }
                         }
                     ) { childBackdrop, close ->

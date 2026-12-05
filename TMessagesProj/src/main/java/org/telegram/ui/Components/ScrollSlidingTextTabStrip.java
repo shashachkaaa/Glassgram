@@ -1252,7 +1252,8 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
         super.onDescendantInvalidated(child, target);
         if (liquidTabsUsed && liquidTabs != null && target != liquidTabs && !isDescendantOf(target, liquidTabs)) {
-            liquidTabs.invalidateTabs();
+            // only the tab that changed (an emoji's frame in its title)
+            liquidTabs.invalidateTabOf(target);
         }
     }
 
