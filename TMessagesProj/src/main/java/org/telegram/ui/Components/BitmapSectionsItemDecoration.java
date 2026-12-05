@@ -13,6 +13,7 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
@@ -57,6 +58,8 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     private int opaqueIntervalsCount;
     private int bitmapSize;
     private float bitmapRadius = -1.0f;
+    private boolean bitmapContinuous;
+    private final Path capturePath = new Path();
     private boolean drawBackground;
     private RecyclerListView.SectionsDrawingMode drawingMode;
     private float[] vertices = new float[VERTEX_FLOATS_PER_RECT * 16];
@@ -541,7 +544,12 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
             final int sectionColor = parent.getSectionColorForDecoration();
             final int sectionAlpha = Math.round(Color.alpha(sectionColor) * Math.max(0.0f, Math.min(1.0f, alpha)));
             sectionPaint.setColor(ColorUtils.setAlphaComponent(sectionColor, sectionAlpha));
-            canvas.drawRoundRect(rect, radius, radius, sectionPaint);
+            if (RecyclerListView.glasmioSections()) {
+                org.telegram.liquidglass.GlasmioSectionShape.set(capturePath, rect, radius, radius);
+                canvas.drawPath(capturePath, sectionPaint);
+            } else {
+                canvas.drawRoundRect(rect, radius, radius, sectionPaint);
+            }
             return;
         }
         if (drawBackground) {
@@ -740,16 +748,25 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     }
 
     private void ensureBitmaps() {
-        final int size = Math.max(1, (int) Math.ceil(radius));
-        if (cornerBitmap != null && bitmapSize == size && bitmapRadius == radius) return;
+        // Glasmio's continuous corners reach past the radius: their pieces are larger
+        final boolean continuous = RecyclerListView.glasmioSections();
+        final int size = continuous ? org.telegram.liquidglass.GlasmioSectionShape.cornerExtent(radius) : Math.max(1, (int) Math.ceil(radius));
+        if (cornerBitmap != null && bitmapSize == size && bitmapRadius == radius && bitmapContinuous == continuous) return;
         bitmapSize = size;
         bitmapRadius = radius;
+        bitmapContinuous = continuous;
         cornerBitmap = Bitmap.createBitmap(size * 2, size * 2, Bitmap.Config.ARGB_8888);
         final Canvas bitmapCanvas = new Canvas(cornerBitmap);
         bitmapCanvas.drawColor(backgroundPaint.getColor());
         final Paint clearPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         clearPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-        bitmapCanvas.drawCircle(size, size, radius, clearPaint);
+        if (continuous) {
+            final Path corners = new Path();
+            org.telegram.liquidglass.GlasmioSectionShape.set(corners, new RectF(0, 0, size * 2, size * 2), radius, radius);
+            bitmapCanvas.drawPath(corners, clearPaint);
+        } else {
+            bitmapCanvas.drawCircle(size, size, radius, clearPaint);
+        }
         cornerBitmapShader = new BitmapShader(cornerBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         cornerVerticesPaint.setShader(cornerBitmapShader);
     }

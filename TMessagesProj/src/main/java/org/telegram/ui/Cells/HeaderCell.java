@@ -26,6 +26,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.RecyclerListView;
+import java.util.Objects;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.LayoutHelper;
@@ -110,6 +112,32 @@ public class HeaderCell extends FrameLayout {
         }
 
         ViewCompat.setAccessibilityHeading(this, true);
+    }
+
+    private boolean glasmioTitle;
+
+    /** Whether this header is styled as a Glasmio section title: it then stands above its group. */
+    public boolean isGlasmioTitle() {
+        return glasmioTitle;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // A standard header of a Glasmio grouped list: its section title, secondary text over the
+        // list's background above the group, as GlasmioSectionTitle
+        if (!glasmioTitle && textView != null && textView2 == null
+                && Objects.equals(textView.getTag(), Theme.key_windowBackgroundWhiteBlueHeader)
+                && getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasGlasmioSectionTitles()) {
+            glasmioTitle = true;
+            ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+            textView.setTag(Theme.key_windowBackgroundWhiteGrayText);
+            setBackground(null);
+            // Out of the group the list does not inset it: line it up with the group's rows
+            final int inset = AndroidUtilities.dp(org.telegram.liquidglass.GlasmioSectionShape.GROUP_INSET_DP);
+            setPadding(inset, getPaddingTop(), inset, getPaddingBottom());
+            ((RecyclerListView) getParent()).invalidateItemDecorations();
+        }
     }
 
     public void setOnWidthUpdateListener(Runnable listener) {
