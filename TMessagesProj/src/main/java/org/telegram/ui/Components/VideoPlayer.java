@@ -38,6 +38,7 @@ import androidx.annotation.OptIn;
 import androidx.media3.common.C;
 import androidx.media3.common.VideoListener;
 import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.util.ExperimentalApi;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
@@ -111,7 +112,7 @@ import java.util.Map;
 import java.util.Objects;
 
 @SuppressLint("NewApi")
-@OptIn(markerClass = UnstableApi.class)
+@OptIn(markerClass = {UnstableApi.class, ExperimentalApi.class})
 public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsListener, NotificationCenter.NotificationCenterDelegate {
 
     private static int lastPlayerId = 0;
@@ -261,9 +262,13 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             }
             factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
             // factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
+            // glassGram: media3's dynamic scheduling (on by default) ran the playback loop only when
+            // the audio buffer wanted more, about every 250 ms, and the position the progress bars
+            // read moved only then: they went in steps. The loop runs every 10 ms, as in Telegram.
             ExoPlayer.Builder builder = new ExoPlayer.Builder(ApplicationLoader.applicationContext).setRenderersFactory(factory)
                     .setTrackSelector(trackSelector)
-                    .setLoadControl(loadControl);
+                    .setLoadControl(loadControl)
+                    .experimentalSetDynamicSchedulingEnabled(false);
             if (looper != null) {
                 builder.setLooper(looper);
             }
@@ -290,7 +295,8 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             if (audioPlayer == null) {
                 audioPlayer = new ExoPlayer.Builder(ApplicationLoader.applicationContext)
                         .setTrackSelector(trackSelector)
-                        .setLoadControl(loadControl).build();
+                        .setLoadControl(loadControl)
+                        .experimentalSetDynamicSchedulingEnabled(false).build();
                 audioPlayer.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
