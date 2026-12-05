@@ -161,6 +161,36 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     if section.count(old_call) != 2:
         raise SystemExit("GlasmioSegmentedControl: content calls")
     section = section.replace(old_call, "            SegmentedTabContent(\n                weights = cellWidths,\n                items = items,\n")
+    # Telegram's folder/profile/search tabs are a single navigation-glass capsule,
+    # not the opaque settings segmented control. Keep the thumb flat while dragging.
+    section = replace_once(section,
+        "    segmentWeights: List<Float>? = null,\n",
+        "    segmentWeights: List<Float>? = null,\n    glassTrack: Boolean = false,\n")
+    section = replace_once(section,
+        "        val isLifted by remember(animation) { derivedStateOf { animation.pressProgress > 0.0001f } }\n",
+        "        val isLifted by remember(animation, glassTrack) { derivedStateOf { !glassTrack && animation.pressProgress > 0.0001f } }\n")
+    section = replace_once(section,
+        "        // 1. Record the actual track independently from both label planes while lifted.\n",
+        "        val trackShadows = rememberNavigationInnerShadows(true)\n"
+        "        val trackSurface = if (glassTrack) Modifier.navigationGlassBackground(\n"
+        "            backdrop = backdrop,\n"
+        "            shape = { Capsule() },\n"
+        "            containerColor = if (isLight) Color.White else Color(0xFF202020),\n"
+        "            navigationMaterial = appearance.usesBackdrop,\n"
+        "            innerShadows = trackShadows,\n"
+        "            isDark = !isLight,\n"
+        "            appearance = appearance,\n"
+        "        ) else Modifier.clip(Capsule()).background(trackColor)\n"
+        "        // 1. Record the actual track independently from both label planes while lifted.\n")
+    section = replace_once(section,
+        "                .clip(Capsule())\n                .background(trackColor),",
+        "                .then(trackSurface),")
+    section = replace_once(section,
+        "                        val velocity = animation.velocity / 10f\n",
+        "                        val velocity = if (glassTrack) 0f else animation.velocity / 10f\n")
+    section = replace_once(section,
+        "                            if (appearance.usesRefraction) animation.pressProgress else 0f\n",
+        "                            if (appearance.usesRefraction && !glassTrack) animation.pressProgress else 0f\n")
     text = text[:start] + section + text[end:]
     start = text.index("private fun <T> androidx.compose.foundation.layout.RowScope.SegmentedTabContent(")
     end = text.index("\n}\n", start)
