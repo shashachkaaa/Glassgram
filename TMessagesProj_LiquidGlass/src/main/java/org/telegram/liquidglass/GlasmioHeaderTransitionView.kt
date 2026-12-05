@@ -153,13 +153,19 @@ class GlasmioHeaderTransitionView(context: Context) : AbstractComposeView(contex
     private fun group(pieces: List<Piece>, region: Int, endpoint: String,
                       density: androidx.compose.ui.unit.Density): GlasmioHeaderGroup? {
         if (pieces.isEmpty()) return null
+        // The live capsules' frost and coat (LiquidButton): the "Glass material" settings
+        val reduced = GlasmioAppearanceStore.current().reduceTransparency
+        val frost = with(density) { GlasmioAppearanceStore.frost(5.dp.toPx(), density.density).toDp() }
+        val faceFill = frame?.let { GlasmioAppearanceStore.faceFill(it.dark) } ?: 0
         val actions = pieces.mapIndexed { i, piece ->
             val actionKey = if (region == 2) pieces.lastIndex - i else i
             GlasmioHeaderAction(key = actionKey, visualKey = endpoint + ":" + i,
                 contentDescription = "", enabled = true, onClick = {},
                 hostedSurfaceColor = if (piece.tint == 0) null else Color(piece.tint),
                 hostedWidthPx = piece.width,
-                hostedLeftPx = piece.left - pieces.first().left) {
+                hostedLeftPx = piece.left - pieces.first().left,
+                hostedFrostRadius = if (reduced || piece.tint != 0) null else frost,
+                hostedFaceFill = if (piece.tint == 0 && faceFill != 0) Color(faceFill) else null) {
                 val innerWidth = with(density) { (piece.width.toDp() - 20.dp).coerceAtLeast(1.dp) }
                 Canvas(Modifier.width(innerWidth).height(with(density) { piece.height.toDp() })) {
                     drawIntoCanvas {

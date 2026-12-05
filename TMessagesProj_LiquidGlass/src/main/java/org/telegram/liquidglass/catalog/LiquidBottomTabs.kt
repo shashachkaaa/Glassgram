@@ -90,6 +90,8 @@ fun LiquidBottomTabs(
     flatSelection: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
+    // The "Glass material" settings, not Glasmio's defaults
+    val glassAppearance = org.telegram.liquidglass.GlasmioAppearanceStore.appearance(androidx.compose.ui.platform.LocalContext.current)
     val indicatorHeight = barHeight - 8f.dp
     @Suppress("NAME_SHADOWING")
     val accentColor =
@@ -209,6 +211,7 @@ fun LiquidBottomTabs(
                     translationX = panelOffset
                 }
                 .then(if (blurs) Modifier.navigationGlassBackground(
+                    appearance = glassAppearance,
                     backdrop = backdrop,
                     shape = { Capsule() },
                     containerColor = containerColor,
@@ -260,6 +263,7 @@ fun LiquidBottomTabs(
                         translationX = panelOffset
                     }
                     .then(if (blurs) Modifier.navigationGlassBackground(
+                    appearance = glassAppearance,
                         backdrop = backdrop,
                         shape = { Capsule() },
                         containerColor = containerColor,

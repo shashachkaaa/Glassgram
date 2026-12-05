@@ -102,6 +102,15 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     path.write_text(text, encoding="utf-8")
     # Expose external dismissal for Java-hosted cascading menus while retaining
     # upstream's own close(), child animation and anchor restoration.
+    # The adaptive slider's thumb travels between the centers of the first and last thirds,
+    # but a touch was read across the whole track: a tap at the end stopped at ~5/6 and a drag
+    # led the thumb at 2/3 of the finger. Read the touch along the thumb's own travel.
+    slider = stage / "java/io/github/neoruaa/glasmio/ui/GlasmioAdaptiveSlider.kt"
+    slider.write_text(replace_once(slider.read_text(encoding="utf-8"),
+        "draft = adaptiveInteractionValue((logical(x) - cell.left) / cell.width.coerceAtLeast(1f), currentDiscrete)",
+        "draft = adaptiveInteractionValue(((logical(x) - cell.left - g.unit * .5f) /\n"
+        "                                (cell.width - g.unit).coerceAtLeast(1f)).coerceIn(0f, 1f), currentDiscrete)"),
+        encoding="utf-8")
     cascade = stage / "java/io/github/neoruaa/glasmio/ui/IosCascadingMenu.kt"
     text = cascade.read_text(encoding="utf-8")
     text = replace_once(text,
@@ -176,7 +185,7 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     imports = header[:header.index("/** Navigation adapters")]
     specs = header[header.index("data class GlasmioHeaderGroup("):header.index("private class HeaderOverflowState")]
     specs = replace_once(specs, "    val search: GlasmioHeaderSearchState? = null,\n", "")
-    specs = replace_once(specs, "    val overflowSystemName: String? = null,\n", "    val overflowSystemName: String? = null,\n    val hostedSurfaceColor: Color? = null,\n    val hostedWidthPx: Int? = null,\n    val hostedLeftPx: Int? = null,\n")
+    specs = replace_once(specs, "    val overflowSystemName: String? = null,\n", "    val overflowSystemName: String? = null,\n    val hostedSurfaceColor: Color? = null,\n    val hostedWidthPx: Int? = null,\n    val hostedLeftPx: Int? = null,\n    val hostedFrostRadius: Dp? = null,\n    val hostedFaceFill: Color? = null,\n")
     tracks = header[header.index("private data class LayerKey("):header.index("@Composable\nprivate fun GlasmioNavigationHeader(")]
     groups = header[header.index("@Composable\nprivate fun HeaderSide("):]
     start = groups.index("    val search = owner?.search")
@@ -223,8 +232,16 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
         "                        navigationSurfaceAlphaMultiplier = 1f,\n"
         "                        material = if (action.hostedSurfaceColor == null && LocalGlassAppearance.current.reduceTransparency)\n"
         "                            NavigationGlassMaterial.RegularSmall else null,\n"
+        "                        frostRadius = action.hostedFrostRadius,\n"
         "                        preserveBackdropColors = true,\n"
         "                        enabled = ownsInteraction")
+    # The live capsules' coat towards Tinted (the "Glass material" settings), as LiquidButton draws it.
+    groups = replace_once(groups,
+        "                        if (ownsInteraction) Box(Modifier.matchParentSize().semantics { contentDescription = action.contentDescription })\n",
+        "                        action.hostedFaceFill?.let {\n"
+        "                            Box(Modifier.matchParentSize().background(it, androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)))\n"
+        "                        }\n"
+        "                        if (ownsInteraction) Box(Modifier.matchParentSize().semantics { contentDescription = action.contentDescription })\n")
     hosted = stage / "java/io/github/neoruaa/glasmio/scaffold/HostedHeaderGroups.kt"
     hosted.parent.mkdir(parents=True, exist_ok=True)
     hosted.write_text(imports + specs + tracks + groups + """

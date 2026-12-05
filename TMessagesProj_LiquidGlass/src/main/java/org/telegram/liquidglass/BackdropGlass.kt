@@ -17,7 +17,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.render.asComposeShader
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import io.github.neoruaa.glasmio.glass.render.effects.blur
+import io.github.neoruaa.glasmio.glass.render.effects.colorFilter
 import io.github.neoruaa.glasmio.glass.render.effects.lens
 import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
 import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
@@ -53,6 +57,9 @@ class BackdropGlass {
     private var depthEffect = false
     private var chromaticAberration = false
     private var dark = false
+    private var frost = -1f
+    private var faceFill = 0
+    private var opaque = 0
     private var built = false
 
     private var shape = AbsoluteRoundedCornerShape(0f)
@@ -120,13 +127,18 @@ class BackdropGlass {
         chromaticAberration: Boolean,
         dark: Boolean
     ): Boolean {
+        // The "Glass material" settings: its frost, its coat towards Tinted, or a solid surface
+        val frost = GlasmioAppearanceStore.frost(blurRadius, density)
+        val faceFill = GlasmioAppearanceStore.faceFill(dark)
+        val opaque = GlasmioAppearanceStore.opaqueSurface(dark)
         if (built &&
             this.width == width && this.height == height &&
             this.radii.contentEquals(radii) && this.density == density &&
             this.colorMode == colorMode && this.blurRadius == blurRadius &&
             this.lensHeight == lensHeight && this.lensAmount == lensAmount &&
             this.depthEffect == depthEffect && this.chromaticAberration == chromaticAberration &&
-            this.dark == dark
+            this.dark == dark && this.frost == frost &&
+            this.faceFill == faceFill && this.opaque == opaque
         ) {
             return false
         }
@@ -141,6 +153,9 @@ class BackdropGlass {
         this.depthEffect = depthEffect
         this.chromaticAberration = chromaticAberration
         this.dark = dark
+        this.frost = frost
+        this.faceFill = faceFill
+        this.opaque = opaque
         built = true
 
         shape = AbsoluteRoundedCornerShape(radii[0], radii[1], radii[2], radii[3])
@@ -152,14 +167,22 @@ class BackdropGlass {
         scope.resetEffects()
 
         with(scope) {
-            if (colorMode == COLOR_VIBRANCY) vibrancy(saturation = 1.05f)
-            if (blurRadius > 0f) {
-                blur(blurRadius)
-            }
-            if (lensHeight > 0f && lensAmount > 0f) {
-                lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration,
-                    outerRefractionHeight = lensHeight * .20f,
-                    outerRefractionAmount = lensAmount * .18f)
+            if (opaque != 0) {
+                // Reduced transparency: nothing shows through, the glass is a plain surface
+                colorFilter(ColorFilter.tint(Color(opaque), BlendMode.SrcAtop))
+            } else {
+                if (colorMode == COLOR_VIBRANCY) vibrancy(saturation = 1.05f)
+                if (frost > 0f) {
+                    blur(frost)
+                }
+                if (lensHeight > 0f && lensAmount > 0f) {
+                    lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration,
+                        outerRefractionHeight = lensHeight * .20f,
+                        outerRefractionAmount = lensAmount * .18f)
+                }
+                if (faceFill != 0) {
+                    colorFilter(ColorFilter.tint(Color(faceFill), BlendMode.SrcAtop))
+                }
             }
         }
 

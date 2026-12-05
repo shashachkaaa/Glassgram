@@ -322,6 +322,8 @@ public class ApplicationLoader extends Application {
         }
 
         GlassgramCrashReporter.install(this);
+        // The "Glass material" settings, read by every glass the Views draw (BackdropGlass)
+        org.telegram.liquidglass.GlasmioAppearanceStore.init(this);
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();

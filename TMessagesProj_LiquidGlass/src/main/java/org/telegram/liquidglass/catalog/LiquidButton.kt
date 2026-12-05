@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Shape
 import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import org.telegram.liquidglass.GlasmioAppearanceStore
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
@@ -67,6 +68,11 @@ fun LiquidButton(
     val tintColor = tint()
     val useMaterial = hasSource && (!surface.isSpecified || surface.alpha < 0.99f)
     val appearance = GlasmioAppearanceStore.appearance(LocalContext.current)
+    // The uncoated glass doesn't read Glasmio's diffusion itself: its frost (5dp at Regular) and
+    // its coat towards Tinted come from the "Glass material" settings, as every other glass's.
+    val density = LocalDensity.current
+    val frost = with(density) { GlasmioAppearanceStore.frost(5.dp.toPx(), density.density).toDp() }
+    val faceFill = GlasmioAppearanceStore.faceFill(dark)
     val glassShape: () -> Shape = {
         val radius = cornerRadius()
         if (radius == Dp.Infinity) Capsule() else RoundedRectangle(radius)
@@ -92,9 +98,13 @@ fun LiquidButton(
                 material = if (appearance.reduceTransparency) NavigationGlassMaterial.RegularSmall else null,
                 navigationSurfaceColor = if (appearance.reduceTransparency) null else Color.Transparent,
                 navigationSurfaceAlphaMultiplier = 1f,
+                frostRadius = if (appearance.reduceTransparency) null else frost,
                 sampleBackdrop = true,
                 preserveBackdropColors = true,
                 content = {
+                    if (faceFill != 0) {
+                        Box(Modifier.fillMaxSize().background(Color(faceFill), glassShape()))
+                    }
                     // Only an explicitly colored action may tint the glass. The legacy
                     // theme background is not a tint for ordinary navigation buttons.
                     if (tintColor.isSpecified && tintColor.alpha > 0f) {

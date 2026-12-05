@@ -107,6 +107,8 @@ internal fun LiquidScrollTabs(
     flatSelection: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
+    // The "Glass material" settings, not Glasmio's defaults
+    val glassAppearance = org.telegram.liquidglass.GlasmioAppearanceStore.appearance(androidx.compose.ui.platform.LocalContext.current)
     val tabsCount = tabWidths.size
     val indicatorHeight = barHeight - 8f.dp
     val outerShadows = rememberNavigationInnerShadows(blurs)
@@ -247,6 +249,7 @@ internal fun LiquidScrollTabs(
                     translationX = panelOffset
                 }
                 .then(if (blurs) Modifier.navigationGlassBackground(
+                    appearance = glassAppearance,
                     backdrop = backdrop,
                     shape = { Capsule() },
                     containerColor = containerColor,
@@ -297,6 +300,7 @@ internal fun LiquidScrollTabs(
                         translationX = panelOffset
                     }
                     .then(if (blurs) Modifier.navigationGlassBackground(
+                    appearance = glassAppearance,
                         backdrop = backdrop,
                         shape = { Capsule() },
                         containerColor = containerColor,
