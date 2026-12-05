@@ -359,6 +359,56 @@ fun GlasmioHostedHeaderGroup(
     nav_end = floating.index("private fun Context.findActivity")
     navigation = stage / "java/io/github/neoruaa/glasmio/scaffold/NavigationBarWithTrailingItem.kt"
     navigation.write_text(floating[:floating.index("/**")] + floating[nav_start:nav_end], encoding="utf-8")
+    # The Tapback picker's balloon (its RegularMedium material and its silhouette: the pill and
+    # the tail's lobes joined by the balloon's bridges) for a host that lays out and animates its
+    # own picker, as Telegram's reactions do. Appended to its file, which keeps it private.
+    reaction = stage / "java/io/github/neoruaa/glasmio/ui/GlasmioMessageReactionBar.kt"
+    text = reaction.read_text(encoding="utf-8")
+    replace_once(text, "private fun reactionMaterialShape(", "")
+    replace_once(text, "private class ReactionBridgeBuilder {", "")
+    reaction.write_text(text + """
+
+/**
+ * The Tapback balloon alone, for a host that lays out and animates its picker itself: a [pill]
+ * and up to three round [lobes] (centers and radii), joined by the balloon's bridges at
+ * [smoothness], all in dp in this surface's space; [referenceHeight] is the picker's full height.
+ */
+@Composable
+fun GlasmioReactionBalloon(
+    pill: Rect,
+    lobes: List<Pair<Offset, Float>>,
+    smoothness: Float,
+    referenceHeight: Float,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val bridges = remember { ReactionBridgeBuilder() }
+    fun lobe(index: Int) = lobes.getOrNull(index) ?: (Offset.Zero to 0f)
+    val geometry = ReactionGeometry(
+        pill,
+        lobe(0).first, lobe(0).second,
+        lobe(1).first, lobe(1).second,
+        lobe(2).first, lobe(2).second,
+        smoothness,
+    )
+    CompositionLocalProvider(
+        LocalIosToolbarActionGroup provides null,
+        LocalToolbarActionSeparation provides null,
+        LocalBottomControlContact provides null,
+    ) {
+        GlassSurface(
+            modifier,
+            backdrop = backdrop,
+            shape = reactionMaterialShape(geometry, bridges, density, referenceHeight.coerceAtLeast(1f)),
+            style = GlassSurfaceStyle.Navigation,
+            material = NavigationGlassMaterial.RegularMedium,
+            navigationSurfaceAlphaMultiplier = 1f,
+            contentAlignment = Alignment.TopStart,
+        ) {}
+    }
+}
+""", encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)

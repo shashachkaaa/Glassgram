@@ -1058,6 +1058,27 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         return true;
     }
 
+    /**
+     * glassGram: what is behind this drawable, in the coordinates its bounds are in, for a host
+     * that draws its own Glasmio glass over it (the reactions' Tapback balloon). Reaches
+     * {@link #BACKDROP_OUTSET_DP} past the bounds with their padding; false when there is no
+     * picture behind, only a color.
+     */
+    public boolean drawBackdropInto(Canvas c) {
+        final GlassSource picture = unwrap(source);
+        if (picture == null || picture instanceof GlassSourceColor) {
+            return false;
+        }
+        final Rect r = boundProps.boundsWithPadding;
+        backdropSource = picture;
+        final int saveCount = c.save();
+        c.translate(r.left, r.top);
+        drawBackdrop(c);
+        c.restoreToCount(saveCount);
+        backdropSource = null;
+        return true;
+    }
+
     // A method rather than a lambda in the field: the field is set before the constructor sets source
     private final GlassLayer.Backdrop backdrop = this::drawBackdrop;
 

@@ -640,6 +640,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(4))
             .setPadding(dp(8));
+        // The picker set up after it was attached still gets its Glasmio balloon
+        post(this::attachGlasmioBalloon);
     }
 
 
@@ -725,6 +727,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
         canvas.restoreToCount(s);
 
+        balloonDrawn = !skipDraw && type != TYPE_STORY && !delegate.drawBackground() && hintHeight <= 0
+            && drawGlasmioBalloon(canvas, pivotX, cPr, br, sr);
+
         if (!skipDraw) {
             s = canvas.save();
             if (transitionProgress != 1f) {
@@ -733,6 +738,8 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             }
             if (type == TYPE_STORY || delegate.drawBackground()) {
                 delegate.drawRoundRect(canvas, rect, radius, getX(), getY(), 255, false);
+            } else if (balloonDrawn) {
+                // Glasmio's balloon is drawn already, the lobes with it
             } else {
                 if (blurredBackgroundDrawable != null) {
                     rect.round(AndroidUtilities.rectTmp2);
@@ -907,7 +914,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     }
 
     private void drawBubbles(Canvas canvas, float br, float cPr, float sr, int alpha) {
-        if (type == TYPE_STORY) {
+        if (type == TYPE_STORY || balloonDrawn && !skipDraw) {
             return;
         }
         canvas.save();
@@ -968,6 +975,80 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
         shadow.setAlpha(255);
         bgPaint.setAlpha(255);
+    }
+
+    /*
+     * glassGram: the pill and its two bubbles as Glasmio's Tapback balloon: one piece of its
+     * RegularMedium glass, the bubbles joined to the pill by the balloon's bridges, over the
+     * picture behind the menu. The reactions, their layout and motion stay Telegram's.
+     */
+    private org.telegram.liquidglass.GlasmioReactionBalloonView glasmioBalloon;
+    private boolean balloonDrawn;
+    private final org.telegram.liquidglass.GlasmioReactionBalloonView.Source balloonSource = c -> {
+        if (blurredBackgroundDrawable == null) {
+            return;
+        }
+        // Bounds whose padding leaves this view's own: the picture in this view's coordinates
+        final int pad = dp(8);
+        blurredBackgroundDrawable.setBounds(-pad, -pad, getWidth() + pad, getHeight() + pad);
+        blurredBackgroundDrawable.drawBackdropInto(c);
+    };
+
+    private boolean glasmioBalloonAllowed() {
+        return blurredBackgroundDrawable != null && org.telegram.liquidglass.GlasmioReactionBalloonView.isSupported()
+            && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
+            && blurredBackgroundDrawable.getUnwrappedSource() != null
+            && !(blurredBackgroundDrawable.getUnwrappedSource() instanceof org.telegram.utils.glass.source.GlassSourceColor);
+    }
+
+    private void attachGlasmioBalloon() {
+        if (!isAttachedToWindow() || !glasmioBalloonAllowed()) {
+            return;
+        }
+        if (glasmioBalloon == null) {
+            glasmioBalloon = new org.telegram.liquidglass.GlasmioReactionBalloonView(getContext());
+            glasmioBalloon.setSource(balloonSource);
+        }
+        glasmioBalloon.attach(this);
+    }
+
+    /** Draws the balloon in this view's own (unscaled) coordinates; false to draw the old glass. */
+    private boolean drawGlasmioBalloon(Canvas canvas, float pivotX, float cPr, float br, float sr) {
+        if (glasmioBalloon == null || !glasmioBalloonAllowed() || !canvas.isHardwareAccelerated()) {
+            return false;
+        }
+        // The pill as the canvas's entry scale leaves it
+        final float sc = transitionProgress != 1f ? transitionProgress : 1f;
+        final float py = getHeight() / 2f;
+        final float pl = pivotX + (rect.left - pivotX) * sc, pr = pivotX + (rect.right - pivotX) * sc;
+        final float pt = py + (rect.top - py) * sc, pb = py + (rect.bottom - py) * sc;
+        if (pr - pl <= 0 || pb - pt <= 0) {
+            return false;
+        }
+        // The bubbles where drawBubbles puts them
+        final float flip = CubicBezierInterpolator.DEFAULT.getInterpolation(flipVerticalProgress);
+        final boolean start = LocaleController.isRTL || mirrorX;
+        final float cx1 = (start ? bigCircleOffset : getWidth() - bigCircleOffset) + bubblesOffset;
+        final float cy1 = isTop ? getPaddingTop() - expandSize() : getHeight() - getPaddingBottom() + expandSize();
+        final float cx2 = (start ? bigCircleOffset - bigCircleRadius : getWidth() - bigCircleOffset + bigCircleRadius) + bubblesOffset + miniBubblesOffset;
+        float cy2 = isTop ? getPaddingTop() - expandSize() - dp(16) : getHeight() - smallCircleRadius - dp(3) + expandSize();
+        cy2 = AndroidUtilities.lerp(cy2, smallCircleRadius + dp(3) - expandSize(), flip);
+        // Glasmio's balloon starts soft and firms up as it settles
+        final float smoothness = AndroidUtilities.lerp(AndroidUtilities.dpf2(3.9f), AndroidUtilities.dpf2(1.66f), cPr);
+        final int color = bgPaint.getColor();
+        glasmioBalloon.setDark(ColorUtils.calculateLuminance(color | 0xFF000000) < 0.5f);
+        glasmioBalloon.setAccentColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+        glasmioBalloon.setGeometry(pl, pt, pr, pb, cx1, cy1, br, cx2, cy2, sr, smoothness, rect.height() - expandSize() * 2f);
+        final int alpha = bgPaint.getAlpha();
+        if (alpha <= 0) {
+            return true;
+        }
+        final int restore = alpha < 255
+            ? canvas.saveLayerAlpha(-getWidth(), -getHeight(), getWidth() * 2, getHeight() * 2, alpha)
+            : canvas.save();
+        final boolean drawn = glasmioBalloon.drawInto(canvas, getWidth(), getHeight());
+        canvas.restoreToCount(restore);
+        return drawn;
     }
 
     public void setMiniBubblesOffset(float miniBubblesOffset) {
@@ -2415,6 +2496,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        attachGlasmioBalloon();
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.chatInfoDidLoad);
         if (type == TYPE_MESSAGE_EFFECTS) {
@@ -2425,6 +2507,9 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (glasmioBalloon != null) {
+            glasmioBalloon.detach();
+        }
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.chatInfoDidLoad);
         if (type == TYPE_MESSAGE_EFFECTS) {
