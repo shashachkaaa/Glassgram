@@ -8505,6 +8505,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         presentFragment(fragment);
     }
 
+    /** The main tabs' compact bar: the start is the round photo, not the pulled-down one. */
+    @Override
+    public Boolean isListAtStart(RecyclerView list) {
+        if (list != listView) {
+            return null;
+        }
+        final RecyclerView.ViewHolder header = listView.findViewHolderForAdapterPosition(0);
+        return header != null && header.itemView.getTop() >= getHeaderExtraHeight() - dp(1);
+    }
+
     private void checkListViewScroll() {
         if (listView.getVisibility() != View.VISIBLE) {
             return;

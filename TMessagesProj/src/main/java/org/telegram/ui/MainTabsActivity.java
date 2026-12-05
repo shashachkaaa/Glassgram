@@ -1205,6 +1205,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         default GlassSourceRenderNode getFrostedGlassSource() {
             return null;
         }
+
+        /**
+         * Whether the tab's list is at its start, for the compact bar to come back: null when
+         * that is where it cannot scroll further up. A header that a pull expands further (the
+         * profile's photo) has its start before that.
+         */
+        default Boolean isListAtStart(androidx.recyclerview.widget.RecyclerView list) {
+            return null;
+        }
     }
 
     @Override
@@ -1665,7 +1674,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
             if (dy != 0 && glassgramReportsScroll(recyclerView)) {
                 final int range = recyclerView.computeVerticalScrollRange() - recyclerView.computeVerticalScrollExtent();
-                liquidTabs.onListScrolled(dy, !recyclerView.canScrollVertically(-1), !recyclerView.canScrollVertically(1), Math.max(0, range));
+                final BaseFragment shown = getCurrentVisibleFragment();
+                final Boolean start = shown instanceof TabFragmentDelegate ? ((TabFragmentDelegate) shown).isListAtStart(recyclerView) : null;
+                final boolean atStart = start != null ? start : !recyclerView.canScrollVertically(-1);
+                liquidTabs.onListScrolled(dy, atStart, !recyclerView.canScrollVertically(1), Math.max(0, range));
             }
         }
     };
