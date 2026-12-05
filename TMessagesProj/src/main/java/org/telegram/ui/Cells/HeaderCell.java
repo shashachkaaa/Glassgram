@@ -136,7 +136,9 @@ public class HeaderCell extends FrameLayout {
             // Out of the group the list does not inset it: line it up with the group's rows
             final int inset = AndroidUtilities.dp(org.telegram.liquidglass.GlasmioSectionShape.GROUP_INSET_DP);
             setPadding(inset, getPaddingTop(), inset, getPaddingBottom());
-            ((RecyclerListView) getParent()).invalidateItemDecorations();
+            // Attached in the middle of the list's layout: its offsets are taken after this, its
+            // sections are drawn again with the next frame (decorations can't be invalidated here)
+            ((RecyclerListView) getParent()).invalidate();
         }
     }
 
