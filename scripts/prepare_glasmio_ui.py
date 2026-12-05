@@ -409,6 +409,71 @@ fun GlasmioReactionBalloon(
     }
 }
 """, encoding="utf-8")
+    # The popover's surface (its body and pointer in one contour under its navigation glass)
+    # for a host that lays out its own content, as Telegram's hints do.
+    popover = stage / "java/io/github/neoruaa/glasmio/ui/IosAnchoredPresentations.kt"
+    text = popover.read_text(encoding="utf-8")
+    replace_once(text, "private val PopoverPointerDepth = 9.dp", "")
+    replace_once((stage / "java/io/github/neoruaa/glasmio/ui/IosPopoverShape.kt").read_text(encoding="utf-8"),
+        "internal data class PopoverShape(", "")
+    popover.write_text(text + """
+
+/** How far the popover's pointer reaches out of its body, on every side of [GlasmioPopoverSurface]. */
+val GlasmioPopoverPointerDepth: Dp get() = PopoverPointerDepth
+
+/**
+ * The popover's surface alone, for a host that lays out its own content: its body and pointer in
+ * one contour under its Regular navigation glass, over [fill] (the popover's own when null). It
+ * fills its size, the body inset by [GlasmioPopoverPointerDepth] on every side. [pointerSide] is
+ * where the pointer is: 0 none, 1 top, 2 bottom, 3 left, 4 right; [pointerOffset] is its tip
+ * along that side of the body, in dp. A body no taller than [capsuleHeight] is a capsule.
+ */
+@Composable
+fun GlasmioPopoverSurface(
+    pointerSide: Int,
+    pointerOffset: Float,
+    radius: Dp,
+    capsuleHeight: Dp,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+    fill: Color? = null,
+) {
+    val material = io.github.neoruaa.glasmio.glass.render.rememberGlassMaterialContext(inheritLuminance = false)
+    val appearance = LocalGlassAppearance.current
+    val side = when (pointerSide) {
+        1 -> AnchoredSide.Below
+        2 -> AnchoredSide.Above
+        3 -> AnchoredSide.Right
+        4 -> AnchoredSide.Left
+        else -> null
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val depth = with(density) { PopoverPointerDepth.roundToPx() }
+        val width = (constraints.maxWidth - depth * 2).coerceAtLeast(0)
+        val height = (constraints.maxHeight - depth * 2).coerceAtLeast(0)
+        val offset = with(density) { pointerOffset.dp.roundToPx() }
+        val capsule = with(density) { capsuleHeight.roundToPx() }
+        val horizontal = side == AnchoredSide.Above || side == AnchoredSide.Below
+        val placement = side?.let {
+            AnchoredPlacement(IntRect(0, 0, width, height), it, if (horizontal) IntOffset(offset, 0) else IntOffset(0, offset))
+        }
+        val shape = remember(placement, radius, capsule) { PopoverShape(placement, radius, PopoverPointerDepth, capsule) }
+        val optical = remember(shape) { NavigationGlassOutlineShape(shape, bodyInset = PopoverPointerDepth) }
+        Box(
+            Modifier.matchParentSize().navigationGlassBackground(
+                backdrop = backdrop,
+                shape = { optical },
+                containerColor = fill ?: if (material.isDark) Color(0xFF202126) else Color(0xFFF6F7FA),
+                navigationMaterial = true,
+                innerShadows = rememberNavigationInnerShadows(enabled = true),
+                appearance = appearance,
+                materialContext = material,
+            )
+        )
+    }
+}
+""", encoding="utf-8")
     # Keep the source manifest from upstream for audit; AGP uses the equivalent checked-in one.
     if output.exists():
         shutil.rmtree(output)

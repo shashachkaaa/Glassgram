@@ -939,6 +939,10 @@ public class HintView2 extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (glasmioPopover != null) {
+            glasmioPopover.detach();
+            glasmioPopover = null;
+        }
         AnimatedEmojiSpan.release(this, emojiGroupedSpans);
         if (liquidBgTree != null && liquidBgTree.isAlive()) {
             liquidBgTree.removeOnPreDrawListener(liquidBgWatcher);
@@ -1004,6 +1008,67 @@ public class HintView2 extends View {
         return true;
     }
 
+    /*
+     * glassGram: the bubble as Glasmio's popover: its body and its arrow in one contour under the
+     * popover's navigation glass, over what is on the screen under the hint, in its corners (a
+     * capsule while it holds a line). The text, icons and motion stay the hint's.
+     */
+    private static final int DEFAULT_BG_COLOR = 0xe6282828;
+    private org.telegram.liquidglass.GlasmioPopoverView glasmioPopover;
+    private final org.telegram.liquidglass.GlasmioPopoverView.Source glasmioPopoverSource = c -> {
+        if (liquidBgBackdrop != null) {
+            liquidBgBackdrop.draw(c);
+        }
+    };
+
+    private boolean drawGlasmioPopover(Canvas canvas, float alpha) {
+        if (!org.telegram.liquidglass.GlasmioPopoverView.isSupported() || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS)
+                || bounds.isEmpty() || !canvas.isHardwareAccelerated() || !isAttachedToWindow()) {
+            return false;
+        }
+        if (liquidBgBackdrop == null) {
+            liquidBgBackdrop = new org.telegram.ui.Components.ViewBehindBackdrop(this);
+        }
+        // What is under the whole hint, from its top-left corner: the arrow and the shadow too
+        AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
+        liquidBgBackdrop.setArea(AndroidUtilities.rectTmp);
+        if (liquidBgBackdrop.isDrawing() || !liquidBgBackdrop.isAvailable()) {
+            return false;
+        }
+        if (glasmioPopover == null) {
+            glasmioPopover = new org.telegram.liquidglass.GlasmioPopoverView(getContext());
+            glasmioPopover.setSource(glasmioPopoverSource);
+            // Not into the window's root in the middle of its drawing
+            post(() -> {
+                if (glasmioPopover != null && isAttachedToWindow()) {
+                    glasmioPopover.attach(this);
+                    invalidate();
+                }
+            });
+            return false;
+        }
+        final int side;
+        switch (direction) {
+            case DIRECTION_TOP: side = 1; break;
+            case DIRECTION_BOTTOM: side = 2; break;
+            case DIRECTION_LEFT: side = 3; break;
+            default: side = 4; break;
+        }
+        final float tip = side <= 2 ? arrowX - bounds.left : arrowY - bounds.top;
+        final int color = backgroundPaint.getColor();
+        glasmioPopover.setDark(ColorUtils.calculateLuminance(color | 0xFF000000) < 0.5f);
+        // The popover's own coat unless the hint was given a color of its own
+        glasmioPopover.setFillColor(color == DEFAULT_BG_COLOR ? 0 : color);
+        glasmioPopover.setGeometry(bounds.left, bounds.top, bounds.right, bounds.bottom, side, tip,
+            Math.max(rounding, dp(18)), dp(44));
+        final int restore = alpha < 1f
+            ? canvas.saveLayerAlpha(-dp(32), -dp(32), getWidth() + dp(32), getHeight() + dp(32), (int) (0xFF * alpha))
+            : canvas.save();
+        final boolean drawn = glasmioPopover.drawInto(canvas, getWidth(), getHeight());
+        canvas.restoreToCount(restore);
+        return drawn;
+    }
+
     private final ButtonBounce bounce = new ButtonBounce(this, 2f, 5f);
     private float bounceX, bounceY;
 
@@ -1027,8 +1092,8 @@ public class HintView2 extends View {
     private long flickerStart;
 
     protected void drawBgPath(Canvas canvas, float alpha) {
-        // glassGram: the library's glass first, as on the hints without a glass of their own
-        if (blurBackgroundPaint == null && !flicker && drawLiquidBgPath(canvas, alpha)) {
+        // glassGram: Glasmio's popover first, then the library's glass, as on the hints without a glass of their own
+        if (blurBackgroundPaint == null && !flicker && (drawGlasmioPopover(canvas, alpha) || drawLiquidBgPath(canvas, alpha))) {
             return;
         }
         if (glass != null) {
