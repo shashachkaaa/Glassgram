@@ -24,6 +24,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -35,16 +38,11 @@ import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
-import org.telegram.liquidglass.glassOuterShadow
 import io.github.neoruaa.glasmio.glass.render.drawBackdrop
-import io.github.neoruaa.glasmio.glass.render.effects.blur
 import io.github.neoruaa.glasmio.glass.NativeControlLensStyle
 import io.github.neoruaa.glasmio.glass.nativeControlLens
 import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Build
-import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
-import io.github.neoruaa.glasmio.glass.render.shadow.InnerShadow
-import io.github.neoruaa.glasmio.glass.render.shadow.Shadow
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
@@ -225,56 +223,37 @@ fun LiquidSlider(
                             (-size.width / 2f + trackWidth * dampedDragAnimation.progress)
                                 .fastCoerceIn(-size.width / 4f, trackWidth - size.width * 3f / 4f)
                     }
+                    // Glasmio's slider thumb: 37 by 24 dp at rest, its lens growing by 55% as it
+                    // lifts under the finger (GlasmioSlider's native control lens geometry)
+                    .size(37f.dp, 24f.dp)
+                    .sliderThumbLensGeometry { dampedDragAnimation.pressProgress.fastCoerceIn(0f, 1f) }
                     .drawBackdrop(
                         backdrop = thumbBackdrop,
                         shape = { Capsule() },
                         effects = {
-                            val progress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f)
                             if (nativeLens) {
                                 nativeControlLens(
                                     style = NativeControlLensStyle.SliderThumb,
-                                    liftProgress = progress,
+                                    liftProgress = dampedDragAnimation.pressProgress.coerceIn(0f, 1f),
                                     isDark = dark,
                                     tint = accentColor,
                                 )
-                            } else {
-                                blur(org.telegram.liquidglass.GlasmioAppearanceStore.frost(lerp(3f, 1.5f, progress).dp.toPx(), 1f.dp.toPx()))
                             }
                         },
-                        highlight = if (nativeLens) null else ({
-                            val progress = dampedDragAnimation.pressProgress
-                            Highlight.Ambient.copy(
-                                width = Highlight.Ambient.width / 1.5f,
-                                blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                                alpha = progress
-                            )
-                        }),
-                        shadow = if (nativeLens) null else glassOuterShadow {
-                            Shadow(
-                                radius = 4f.dp,
-                                color = Color.Black.copy(alpha = 0.05f)
-                            )
-                        },
-                        innerShadow = if (nativeLens) null else ({
-                            val progress = dampedDragAnimation.pressProgress
-                            InnerShadow(
-                                radius = 4f.dp * progress,
-                                alpha = progress
-                            )
-                        }),
-                        layerBlock = {
-                            scaleX = dampedDragAnimation.scaleX
-                            scaleY = dampedDragAnimation.scaleY
-                            val velocity = dampedDragAnimation.velocity / 10f
-                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
-                        },
+                        highlight = null,
+                        shadow = null,
                         onDrawSurface = {
-                            val progress = dampedDragAnimation.pressProgress
-                            if (!nativeLens) drawRect(Color.White.copy(alpha = 1f - progress))
+                            if (!nativeLens) {
+                                // Glasmio's thumb without its lens: a white capsule, finely outlined
+                                drawRect(Color.White)
+                                drawRoundRect(
+                                    color = Color.Black.copy(alpha = 0.12f),
+                                    cornerRadius = CornerRadius(size.height / 2f),
+                                    style = Stroke(width = 1f.dp.toPx())
+                                )
+                            }
                         }
                     )
-                    .size(40f.dp, 24f.dp)
             )
         }
 
@@ -329,5 +308,21 @@ private fun DrawScope.drawTrack(
             drawRoundRect(accentColor.copy(alpha = accentColor.alpha * 0.5f), size = Size(size.width * minValue, size.height), cornerRadius = radius)
         }
         drawRoundRect(accentColor, size = Size(x, size.height), cornerRadius = radius)
+    }
+}
+
+/**
+ * GlasmioSlider's thumb geometry: the lens is drawn [progress] of the way to 1.55 times its resting
+ * size, about its middle, while its layout stays at rest.
+ */
+private fun Modifier.sliderThumbLensGeometry(progress: () -> Float): Modifier = layout { measurable, constraints ->
+    val restingWidth = constraints.maxWidth
+    val restingHeight = constraints.maxHeight
+    val grow = 1f + .55f * progress()
+    val width = (restingWidth * grow).roundToInt().coerceAtLeast(1)
+    val height = (restingHeight * grow).roundToInt().coerceAtLeast(1)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(restingWidth, restingHeight) {
+        placeable.place((restingWidth - width) / 2, (restingHeight - height) / 2)
     }
 }

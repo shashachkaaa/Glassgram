@@ -19,12 +19,20 @@ import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import io.github.neoruaa.glasmio.glass.render.Backdrop
-import org.telegram.liquidglass.catalog.LiquidMagnifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.dp
+import com.kyant.shapes.Capsule
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.NavigationGlassMaterial
 
 /**
- * The catalog's [LiquidMagnifier] for text selection, in place of the system's magnifier: drawn
- * by its owner in its own canvas ([drawInto]) over the text, like [LiquidButtonView], which it
- * lives as: out of sight in the root of the owner's window, for its composition.
+ * Glasmio's caret loupe for text selection, in place of the system's magnifier: its Clear glass
+ * capsule without frost, with its 8/24 dp edge refraction, [WIDTH_DP] by [HEIGHT_DP], showing what
+ * lies [OFFSET_DP] below its middle at [MAGNIFICATION]x (GlasmioMagnifier at rest). Drawn by its
+ * owner in its own canvas ([drawInto]) over the text, like [LiquidButtonView], which it lives as:
+ * out of sight in the root of the owner's window, for its composition.
  */
 class LiquidMagnifierView(context: Context) : AbstractComposeView(context) {
 
@@ -99,22 +107,46 @@ class LiquidMagnifierView(context: Context) : AbstractComposeView(context) {
         ) {
             backdropTick
             val source = source ?: return
-            drawIntoCanvas { source.draw(it.nativeCanvas) }
+            // The point OFFSET_DP below the loupe's middle lands on its middle, magnified about
+            // itself, as GlasmioMagnifier transforms its sample
+            val anchor = Offset(size.width / 2f, size.height / 2f)
+            val touch = Offset(anchor.x, anchor.y + OFFSET_DP * density.density)
+            withTransform({
+                translate(MAGNIFICATION * (anchor.x - touch.x), MAGNIFICATION * (anchor.y - touch.y))
+                scale(MAGNIFICATION, MAGNIFICATION, pivot = anchor)
+            }) {
+                drawIntoCanvas { source.draw(it.nativeCanvas) }
+            }
         }
     }
 
     @Composable
     override fun Content() {
-        LiquidMagnifier(backdrop = backdrop, modifier = Modifier.fillMaxSize())
+        GlasmioTheme(appearance = GlasmioAppearanceStore.appearance(context)) {
+            GlassSurface(
+                modifier = Modifier.fillMaxSize(),
+                backdrop = backdrop,
+                shape = Capsule(),
+                // Glasmio's loupe: the Clear edges without frosting the magnified glyphs
+                material = NavigationGlassMaterial.Clear,
+                frostRadius = 0.dp,
+                preserveBackdropColors = true,
+                refractionHeight = 8.dp,
+                refractionAmount = 24.dp,
+            ) {}
+        }
     }
 
     companion object {
-        /** The catalog's magnifier. */
-        const val WIDTH_DP = 128
-        const val HEIGHT_DP = 96
+        /** Glasmio's loupe, 115 by 85 dp. */
+        const val WIDTH_DP = 115
+        const val HEIGHT_DP = 85
 
-        /** How far below the magnifier what it shows is. */
-        const val OFFSET_DP = org.telegram.liquidglass.catalog.MAGNIFIER_OFFSET_DP
+        /** How far below the loupe's middle what it shows is, dp. */
+        const val OFFSET_DP = 75f
+
+        /** Glasmio's loupe magnification. */
+        const val MAGNIFICATION = 1.25f
 
         @JvmStatic
         fun isSupported(): Boolean = LiquidToggleView.isSupported()
