@@ -8704,6 +8704,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (FloatingDebugController.onBackPressed(invoked)) {
             return false;
         }
+        if (org.telegram.liquidglass.GlasmioChoiceMenu.closeForBack(invoked)) {
+            return false;
+        }
         if (passcodeDialog != null && passcodeDialog.passcodeView.getVisibility() == View.VISIBLE) {
             if (invoked) finish();
             return false;

@@ -1,6 +1,8 @@
 package org.telegram.liquidglass
 
 import android.app.Activity
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.neoruaa.glasmio.ui.LocalGlasmioMenuPopupFocusable
 import android.graphics.RenderNode
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
@@ -57,6 +59,17 @@ import io.github.neoruaa.glasmio.glass.rememberGlasmioMenuAnchorState
  * Glasmio owns acquisition, the two-lobe morph, window synchronization and dismissal.
  */
 object GlasmioChoiceMenu {
+    /** Menus opened over the keyboard: their popup leaves the window its focus, so Back reaches the activity. */
+    private val passiveSessions = ArrayList<Session>()
+
+    /** Closes the last menu opened over the keyboard; for the activity's Back. */
+    @JvmStatic
+    fun closeForBack(invoked: Boolean): Boolean {
+        val session = passiveSessions.lastOrNull() ?: return false
+        if (invoked) session.close()
+        return true
+    }
+
     class Entry(
         val title: String, val icon: Drawable?, val enabled: Boolean,
         val destructive: Boolean, val checked: Boolean?, val subtitle: String?,
@@ -414,6 +427,10 @@ object GlasmioChoiceMenu {
         }
         val host = ComposeView(activity)
         val session = Session()
+        // Taking the window's focus would hide the keyboard for as long as the menu is open
+        // (the field gets it back on closing): over the keyboard the popup does not take it.
+        val keepFocus = root.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+        if (keepFocus) passiveSessions.add(session)
         session.replaceEntries(entries)
         val cascade = forceCascade || entries.any { !it.children.isNullOrEmpty() || it.separatorBefore || it.subtitle != null }
         val previousAlpha = anchor.alpha
@@ -454,6 +471,7 @@ object GlasmioChoiceMenu {
         fun dispose(notify: Boolean) {
             if (finished) return
             finished = true
+            passiveSessions.remove(session)
             session.disposal = null
             session.finish = null
             root.removeCallbacks(recapture)
@@ -487,6 +505,7 @@ object GlasmioChoiceMenu {
                     handoff(false)
                 }
             }
+            CompositionLocalProvider(LocalGlasmioMenuPopupFocusable provides !keepFocus) {
             GlasmioTheme(isDark = dark, colors = defaultGlassColors(dark, Color(accent)),
                 appearance = GlasmioAppearanceStore.appearance(activity)) {
                 val currentEntries = session.rows
@@ -553,6 +572,7 @@ object GlasmioChoiceMenu {
                         }
                     }
                 }
+            }
             }
         }
         return session
