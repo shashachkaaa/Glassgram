@@ -633,6 +633,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return false;
     }
 
+    private void onContentSettingsLoaded(org.telegram.tgnet.tl.TL_account.contentSettings settings) {
+        if (listView != null && listView.isAttachedToWindow() && listAdapter != null) {
+            if ((sensitiveContentRow >= 0) == (settings != null && settings.sensitive_can_change)) {
+                listAdapter.notifyItemChanged(sensitiveContentRow);
+            } else {
+                updateRows(true);
+            }
+        }
+    }
+
     private void updateRows(boolean notify) {
         int oldRowCount = rowCount;
 
@@ -1079,13 +1089,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             if (getMessagesController().getContentSettings() == null) {
                 getMessagesController().getContentSettings(settings -> {
-                    if (listView != null && listView.isAttachedToWindow() && listAdapter != null) {
-                        if ((sensitiveContentRow >= 0) == (settings != null && settings.sensitive_can_change)) {
-                            listAdapter.notifyItemChanged(sensitiveContentRow);
-                        } else {
-                            updateRows(true);
-                        }
+                    if (listView != null && listView.isComputingLayout()) {
+                        // glassGram: not in the middle of the list's layout, it cannot change then
+                        listView.post(() -> onContentSettingsLoaded(settings));
+                        return;
                     }
+                    onContentSettingsLoaded(settings);
                 });
             }
         } else {
