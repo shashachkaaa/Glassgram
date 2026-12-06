@@ -116,7 +116,11 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             val location = IntArray(2)
             getLocationInWindow(location)
             val point = Offset(location[0] + e.x, location[1] + e.y)
-            val index = nativeBounds.entries.firstOrNull { it.value.contains(point) }?.key ?: return
+            // Neighbouring slots overlap (a slot is wider than the step between them): the tab is
+            // the one whose center is nearest, as Glasmio's own lens reads the touch, not the
+            // first slot holding the point, which took the left neighbour's edge
+            val index = nativeBounds.entries.filter { it.value.contains(point) }
+                .minByOrNull { kotlin.math.abs(it.value.center.x - point.x) }?.key ?: return
             nativeLongPressed = true
             listener?.onTabLongPress(index)
         }
