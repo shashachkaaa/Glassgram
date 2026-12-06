@@ -165,6 +165,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private boolean opened;
     private org.telegram.liquidglass.GlasmioChoiceMenu.Session nativeMenu;
+    /** The native menu hides and shows the host's pill itself, through setNativeMenuPillHidden. */
+    private boolean nativeMenuOwnsPill;
     private long nativeMenuGeneration;
     private boolean startFromPill;
     private boolean trackingOutside;
@@ -339,16 +341,25 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
      * of the button with it: otherwise it showed the bare icon, the glass gone, until the live button returned.
      */
     private RectF nativeAnchorGlass(MenuOverlayHost bar, ActionBarMenuItem item, View source) {
-        if (item == null || source == null) return null;
+        if (source == null) return null;
+        final RectF glass = new RectF();
+        if (item == null) {
+            // A pill on the input island (a channel's membership button): the island draws its glass
+            if (!bar.isMenuFromPillBelow() || !bar.hasButtonGlass() || !bar.getMenuItemGlassRect(null, glass)) return null;
+            return glassInSource(bar, glass, source);
+        }
         if (bar instanceof ActionBar) {
             if (!((ActionBar) bar).hasLiquidGlassButtons()) return null;
         } else if (!(bar instanceof SimpleActionBar)) {
             return null;
         }
-        final RectF glass = new RectF();
         if (!(bar instanceof ActionBar) || !((ActionBar) bar).getDrawnMenuGlassRect(glass)) {
             bar.getMenuItemGlassRect(item, glass);
         }
+        return glassInSource(bar, glass, source);
+    }
+
+    private static RectF glassInSource(MenuOverlayHost bar, RectF glass, View source) {
         if (glass.isEmpty()) return null;
         final View host = bar.getMenuHostView();
         if (host == null) return null;
@@ -404,6 +415,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
                     || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
             final RectF glass = anchor == null ? nativeAnchorGlass(bar, item, source) : null;
+            nativeMenuOwnsPill = anchor == null && source == bar.getMenuView();
             if (anchor == null && source == bar.getMenuView()) {
                 // Both ActionBar implementations draw the pill glass themselves,
                 // outside the menu View. Transfer that surface and its children
@@ -421,7 +433,10 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                         dark, accent, closed, title, expanded, collapsed);
             }
         }
-        if (nativeMenu == null) return false;
+        if (nativeMenu == null) {
+            nativeMenuOwnsPill = false;
+            return false;
+        }
         opened = true;
         openedAt = SystemClock.uptimeMillis();
         reportShown(true);
@@ -429,6 +444,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         // legacy ActionBar pill suppression: native Glasmio owns its visibility.
         bar.setMenuOverlay(this, null);
         return true;
+    }
+
+    /** Whether the open native menu hides and shows the host's pill itself (see MenuOverlayHost#setNativeMenuPillHidden). */
+    public boolean isNativeMenuOwningPill() {
+        return nativeMenu != null && nativeMenuOwnsPill;
     }
 
     /** Closes the menu: animated pours it back into the button, otherwise it disappears at once. */
@@ -490,6 +510,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             nativeMenuGeneration++;
             session.dispose();
         }
+        nativeMenuOwnsPill = false;
         if (glass != null) {
             glass.clearReservedBounds();
         }

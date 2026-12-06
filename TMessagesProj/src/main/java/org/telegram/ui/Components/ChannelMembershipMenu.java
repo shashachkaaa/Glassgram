@@ -184,9 +184,21 @@ public class ChannelMembershipMenu implements MenuOverlayHost {
     @Override
     public void setMenuOverlay(@Nullable SimpleActionBarMenuOverlay overlay, @Nullable ActionBarMenuItem item) {
         shown = overlay != null;
+        // The native menu hides the pill in step with its own morph (setNativeMenuPillHidden): hidden
+        // here until the menu had gone, the label came back without its glass for the end of the collapse
+        if (overlay != null && overlay.isNativeMenuOwningPill()) return;
+        setPillHidden(shown);
+    }
+
+    @Override
+    public void setNativeMenuPillHidden(boolean hidden) {
+        setPillHidden(hidden);
+    }
+
+    private void setPillHidden(boolean hidden) {
         // the overlay draws the pill's glass and its label while the menu is shown
-        source.setCenterMenuVisible(shown);
-        pill.setGlassHidden(shown);
+        source.setCenterMenuVisible(hidden);
+        pill.setGlassHidden(hidden);
     }
 
     @Nullable
