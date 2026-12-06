@@ -16,3 +16,6 @@ TMessagesProj/jni/ffmpeg/build_android
 
 # built by the CI (build-apk.yml)
 TMessagesProj/libs/libXray.aar
+
+# CMake output of the Glasmio glass module built from source
+TMessagesProj_Modules/glasmio-glass/.cxx/

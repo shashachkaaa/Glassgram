@@ -224,8 +224,10 @@ class BackdropGlass {
      * [widthScale]. Every Telegram glass, with a backdrop or only a fill, is outlined by it.
      */
     fun drawRim(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
-        drawEdges(canvas, alpha)
-        drawUpperHighlight(canvas, alpha, widthScale)
+        // Glasmio blends these inside its material, under the face; drawn over the finished glass
+        // at full strength they outlined Telegram's panels far brighter than Glasmio's own glass
+        drawEdges(canvas, alpha * RimEdgeStrength)
+        drawUpperHighlight(canvas, alpha * RimHighlightStrength, widthScale)
     }
 
     private var innerShadows: NavigationInnerShadowRenderer? = null
@@ -314,6 +316,10 @@ class BackdropGlass {
         @JvmStatic
         fun usesGlasmioFace(colorMode: Int): Boolean =
             colorMode == COLOR_GLASMIO || colorMode == COLOR_CONTROLS_DARK || colorMode == COLOR_CONTROLS_LIGHT
+
+        /** How much of Glasmio's native edges and of its upper highlight outline a Telegram glass. */
+        private const val RimEdgeStrength = .35f
+        private const val RimHighlightStrength = .6f
 
         /** Glasmio's refraction amount for a 50 dp control, dp: the strength a screen's 0.75 intensity means. */
         const val DefaultRefractionAmount = 24f
