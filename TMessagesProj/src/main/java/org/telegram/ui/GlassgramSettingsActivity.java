@@ -693,7 +693,8 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             tabKinds.add(tab);
             names.add(tabName(tab));
         }
-        items.add(GlassgramAppearancePreview.of(GlassgramAppearancePreview.TABS, 0,
+        items.add(GlassgramAppearancePreview.of(GlassgramAppearancePreview.TABS,
+                (GlassgramConfig.compactTabBar ? 1 : 0) | (GlassgramConfig.tabBarSearch ? 2 : 0),
                 TextUtils.join(" · ", names), getString(R.string.GlassgramTabs), tabKinds));
         items.add(UItem.asButton(ID_TABS, getString(R.string.GlassgramTabs), tabsSummary()));
         items.add(UItem.asCheck(ID_COMPACT_TAB_BAR, getString(R.string.GlassgramCompactTabBar)).setChecked(GlassgramConfig.compactTabBar));
