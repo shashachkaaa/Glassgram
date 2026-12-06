@@ -1,5 +1,5 @@
-// Build only the pinned Glasmio UI module from source. The glass renderer, core and
-// icons still come from the original Maven release, including its native binaries.
+// Build the pinned Glasmio UI module from source. The glass renderer is built from source as
+// well (TMessagesProj_Modules/glasmio-glass); core and icons come from the original Maven release.
 apply plugin: 'com.android.library'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
@@ -54,7 +54,8 @@ dependencies {
     api 'androidx.compose.ui:ui'
     api 'androidx.compose.foundation:foundation:1.12.1'
     api 'androidx.compose.material3:material3:1.4.0'
-    api 'io.github.neoruaa.glasmio:glasmio-glass:0.1.6'
+    // the glass renderer of the same release, from source with glassGram's softer refraction
+    api project(':TMessagesProj_Modules:glasmio-glass')
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'sh.calvin.reorderable:reorderable:3.1.0'
 }

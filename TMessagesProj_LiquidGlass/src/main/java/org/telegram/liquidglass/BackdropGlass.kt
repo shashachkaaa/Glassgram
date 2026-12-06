@@ -321,7 +321,8 @@ class BackdropGlass {
         /**
          * How much of Glasmio's inner refraction a Telegram surface takes. Glasmio splits it over
          * two rays (the inner and a softer outer one); one lens with all of it stretches the edges
-         * far more than Glasmio's glass does.
+         * far more than Glasmio's glass does. Glasmio's renderer softens every lens after that, this
+         * one included (scripts/prepare_glasmio_glass.py).
          */
         private const val RefractionHeightScale = .8f
         private const val RefractionAmountScale = .5f
