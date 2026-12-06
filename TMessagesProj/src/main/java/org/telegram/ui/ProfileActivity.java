@@ -11095,7 +11095,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else {
             previousActionBar = null;
         }
-        transitionChatActionBar = previousActionBar != null && ((ChatActivity) previousTransitionFragment).hasIosHeader() ? previousActionBar : null;
+        transitionChatActionBar = previousActionBar != null && previousTransitionFragment instanceof ChatActivity
+                && ((ChatActivity) previousTransitionFragment).hasIosHeader() ? previousActionBar : null;
         fadeTransitionButtons(isOpen ? 0f : 1f);
         widenTransitionCopies(transitionChatActionBar != null);
 
