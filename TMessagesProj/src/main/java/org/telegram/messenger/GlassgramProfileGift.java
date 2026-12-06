@@ -151,7 +151,7 @@ public final class GlassgramProfileGift {
     }
 
     // A regular Telegram text message transports the display metadata; it never conveys ownership.
-    private static final String TRANSFER_URL = "https://glassgram-api.vanguard-cloud.xyz/gift-transfer";
+    private static final String TRANSFER_URL = "https://glassgram-api.tendercheck.pro/gift-transfer";
 
     public String transferMessageUrl(TL_stars.TL_starGiftUnique original) {
         return Uri.parse(TRANSFER_URL).buildUpon()
