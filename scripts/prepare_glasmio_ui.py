@@ -99,7 +99,18 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
 
     # The expanded selection lifts into Glasmio's drop as upstream does: pressed and dragged it
     # becomes the lens whose rim refracts and splits the colors.
+    # Pressed, the platter swelled by up to 16 pt (a quarter of the compact circle): half of that now.
+    text = replace_once(text, "    return navigationPressScale(length, lerp(expandedLift, compactLift, liftProgress), pressProgress)",
+        "    return navigationPressScale(length, lerp(expandedLift, compactLift, liftProgress) * .5f, pressProgress)")
     path.write_text(text, encoding="utf-8")
+    # Dragged between tabs, the lens widened up to 15% and flattened to 75% of its height:
+    # it now stretches by about a third of that.
+    tab_motion = stage / "java/io/github/neoruaa/glasmio/ui/NavigationTabMotion.kt"
+    tab_motion.write_text(replace_once(tab_motion.read_text(encoding="utf-8"),
+        """                minScale = lerp(.90f, .75f, sizeFraction),
+                maxScale = lerp(1.10f, 1.15f, sizeFraction),""",
+        """                minScale = lerp(.96f, .91f, sizeFraction),
+                maxScale = lerp(1.03f, 1.05f, sizeFraction),"""), encoding="utf-8")
     # Expose external dismissal for Java-hosted cascading menus while retaining
     # upstream's own close(), child animation and anchor restoration.
     # The adaptive slider's thumb travels between the centers of the first and last thirds,

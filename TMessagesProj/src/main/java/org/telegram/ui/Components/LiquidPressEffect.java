@@ -510,12 +510,13 @@ public class LiquidPressEffect {
         final float scaleBaseY = 1f + swell / height;
 
         final float maxOffset = Math.min(width, height);
-        final float initialDerivative = 0.05f;
+        // as Glasmio's press in glassGram (scripts/prepare_glasmio_glass.py): it follows the drag less
+        final float initialDerivative = 0.03f;
         curTx = maxOffset * (float) Math.tanh(initialDerivative * ox / maxOffset);
         curTy = maxOffset * (float) Math.tanh(initialDerivative * oy / maxOffset);
 
         // The drag stretch too is 4dp at most along each side, whatever the surface's size
-        final float maxStretch = AndroidUtilities.dpf2(4);
+        final float maxStretch = AndroidUtilities.dpf2(2.5f);
         final float maxDimension = Math.max(width, height);
         final double angle = Math.atan2(oy, ox);
         // The stretch grows with the drag up to one size of the surface, then holds

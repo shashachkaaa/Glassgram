@@ -22,6 +22,11 @@ output.parent.mkdir(parents=True, exist_ok=True)
 # library's calibration. Every refraction shader goes through nativeGlassDisplacement.
 AMOUNT_SCALE = "0.5"
 HEIGHT_SCALE = "0.8"
+# A pressed glass control: how much of the library's swell it takes, how far it slides after the
+# finger (the library's 0.05) and how much the drag stretches it, dp (the library's 4).
+PRESS_LIFT_SCALE = "0.35"
+DRAG_FOLLOW = "0.03"
+DRAG_STRETCH_DP = "2.5"
 
 
 def replace_once(text, old, new):
@@ -65,6 +70,20 @@ with tempfile.TemporaryDirectory(dir=output.parent) as temp:
     float u = clamp(-signedDistance * inverseHeight * (1.0 / {HEIGHT_SCALE}), 0.0, 1.0);
     return signedAmount * {AMOUNT_SCALE} * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
 }}""")
+    path.write_text(text, encoding="utf-8")
+
+    # The press: a small button swelled by up to 16 pt of its size (a third of a 46 dp circle) and
+    # stretched and slid after the finger. It now swells by a third of that and follows the drag less.
+    path = stage / "java/io/github/neoruaa/glasmio/glass/GlassSurface.kt"
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(text, """    val lift = if (nativeButtonLift) nativeFlexLiftPoints(size, density) * density / size.maxDimension.coerceAtLeast(1f)
+        else 4.dp.toPx() / controlHeight""", f"""    val lift = (if (nativeButtonLift) nativeFlexLiftPoints(size, density) * density / size.maxDimension.coerceAtLeast(1f)
+        else 4.dp.toPx() / controlHeight) * {PRESS_LIFT_SCALE}f""")
+    text = replace_once(text, """    translationX = maxOffset * tanh(0.05f * offset.x / maxOffset)
+    translationY = maxOffset * tanh(0.05f * offset.y / maxOffset)
+    val maxDragScale = 4.dp.toPx() / controlHeight""", f"""    translationX = maxOffset * tanh({DRAG_FOLLOW}f * offset.x / maxOffset)
+    translationY = maxOffset * tanh({DRAG_FOLLOW}f * offset.y / maxOffset)
+    val maxDragScale = {DRAG_STRETCH_DP}.dp.toPx() / controlHeight""")
     path.write_text(text, encoding="utf-8")
 
     if output.exists():
