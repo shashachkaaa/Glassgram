@@ -102,6 +102,9 @@ val LocalGlasmioHiddenNavigationItem = staticCompositionLocalOf<Any?> { null }
     # Pressed, the platter swelled by up to 16 pt (a quarter of the compact circle): half of that now.
     text = replace_once(text, "    return navigationPressScale(length, lerp(expandedLift, compactLift, liftProgress), pressProgress)",
         "    return navigationPressScale(length, lerp(expandedLift, compactLift, liftProgress) * .5f, pressProgress)")
+    # Report the actual navigation surface, not the invisible full-width host.
+    text = replace_once(text, "Box(Modifier.matchParentSize()\n                        .then(commonTransform)", "Box(Modifier.matchParentSize()\n                        .then(commonTransform)\n                        .glassgramSnowSurface(0)")
+    text += "\n// Optional host-only collision geometry. Coordinates remain live through layout and transforms.\nval LocalGlasmioSnowSurface = staticCompositionLocalOf<((Int, LayoutCoordinates) -> Unit)?> { null }\n\n@Composable\nfun Modifier.glassgramSnowSurface(index: Int): Modifier {\n    val receiver = LocalGlasmioSnowSurface.current ?: return this\n    return onGloballyPositioned { receiver(index, it) }\n}\n"
     path.write_text(text, encoding="utf-8")
     # Dragged between tabs, the lens widened up to 15% and flattened to 75% of its height:
     # it now stretches by about a third of that.
@@ -373,7 +376,16 @@ fun GlasmioHostedHeaderGroup(
     nav_start = floating.index("/**\n * A navigation item can share the main capsule")
     nav_end = floating.index("private fun Context.findActivity")
     navigation = stage / "java/io/github/neoruaa/glasmio/scaffold/NavigationBarWithTrailingItem.kt"
-    navigation.write_text(floating[:floating.index("/**")] + floating[nav_start:nav_end], encoding="utf-8")
+    nav_text = floating[:floating.index("/**")] + floating[nav_start:nav_end]
+    nav_text = replace_once(nav_text, "import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight", "import io.github.neoruaa.glasmio.ui.NavigationBarSurfaceHeight\nimport io.github.neoruaa.glasmio.ui.glassgramSnowSurface")
+    nav_text = replace_once(nav_text, "                .onGloballyPositioned { coordinates ->\n                    if (itemActive) onBoundsChanged?.invoke(coordinates.boundsInWindow())", "                .then(if (itemActive) Modifier.glassgramSnowSurface(1) else Modifier)\n                .onGloballyPositioned { coordinates ->\n                    if (itemActive) onBoundsChanged?.invoke(coordinates.boundsInWindow())")
+    navigation.write_text(nav_text, encoding="utf-8")
+    # Search morph replaces the navigation capsule with a field and separate cancel control.
+    search_toolbar = stage / "java/io/github/neoruaa/glasmio/ui/IosToolbars.kt"
+    search_text = search_toolbar.read_text(encoding="utf-8")
+    search_text = replace_once(search_text, "Modifier.weight(1f).height(48.dp).testTag(\"GlasmioSearchFieldSurface\")", "Modifier.weight(1f).height(48.dp).testTag(\"GlasmioSearchFieldSurface\").glassgramSnowSurface(2)")
+    search_text = replace_once(search_text, "Modifier.size(48.dp).testTag(\"GlasmioSearchCancelSurface\")", "Modifier.size(48.dp).testTag(\"GlasmioSearchCancelSurface\").glassgramSnowSurface(3)")
+    search_toolbar.write_text(search_text, encoding="utf-8")
     # The Tapback picker's balloon (its RegularMedium material and its silhouette: the pill and
     # the tail's lobes joined by the balloon's bridges) for a host that lays out and animates its
     # own picker, as Telegram's reactions do. Appended to its file, which keeps it private.

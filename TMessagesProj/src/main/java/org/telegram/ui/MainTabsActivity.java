@@ -417,12 +417,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         winterSnow.getLocationInWindow(winterSnowLocation);
         final View bar = liquidTabs != null ? liquidTabs : tabsView;
         if (bar != null && bar.isShown() && bar.getAlpha() > .5f && tabsViewWrapper != null && tabsViewWrapper.getAlpha() > .5f) {
-            bar.getLocationInWindow(winterViewLocation);
-            final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN);
-            final float left = winterViewLocation[0] - winterSnowLocation[0] + inset, top = winterViewLocation[1] - winterSnowLocation[1] + inset;
-            out[count].set(left, top, left + bar.getWidth() - inset * 2, top + bar.getHeight() - inset * 2);
-            radii[count] = out[count].height() / 2f;
-            count++;
+            if (liquidTabs != null) {
+                count = liquidTabs.collectSnowSurfaces(out, radii, count, winterSnowLocation[0], winterSnowLocation[1]);
+            } else {
+                // Non-liquid fallback still draws a single capsule.
+                bar.getLocationInWindow(winterViewLocation);
+                final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN);
+                final float left = winterViewLocation[0] - winterSnowLocation[0] + inset, top = winterViewLocation[1] - winterSnowLocation[1] + inset;
+                out[count].set(left, top, left + bar.getWidth() - inset * 2, top + bar.getHeight() - inset * 2);
+                radii[count] = out[count].height() / 2f;
+                count++;
+            }
         }
         final BaseFragment page = getCurrentVisibleFragment();
         final ActionBar header = page != null ? page.getActionBar() : null;

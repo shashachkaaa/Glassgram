@@ -18,6 +18,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +74,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioSearchToolbar
 import kotlin.math.roundToInt
 import io.github.neoruaa.glasmio.ui.LocalGlasmioNavigationArtwork
 import io.github.neoruaa.glasmio.ui.LocalGlasmioHiddenNavigationItem
+import io.github.neoruaa.glasmio.ui.LocalGlasmioSnowSurface
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.core.GlasmioTheme
@@ -106,6 +110,40 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
     }
 
     private val nativeBounds = mutableMapOf<Int, Rect>()
+    // LayoutCoordinates, not cached screen rectangles: the wrapper may slide or follow the IME.
+    private val snowSurfaceCoordinates = arrayOfNulls<LayoutCoordinates>(4)
+    private val snowSurfaceReceiver: (Int, LayoutCoordinates) -> Unit = { index, coordinates ->
+        snowSurfaceCoordinates[index] = coordinates
+    }
+    private var snowSearchMorph: State<Float>? = null
+
+    /** Appends only the glass currently drawn by the native navigation or its search toolbar. */
+    fun collectSnowSurfaces(out: Array<android.graphics.RectF>, radii: FloatArray,
+                            start: Int, originX: Int, originY: Int): Int {
+        if (!useNativeNavigation()) return start
+        var count = start
+        fun append(index: Int) {
+            if (count >= out.size || count >= radii.size) return
+            val coordinates = snowSurfaceCoordinates[index] ?: return
+            if (!coordinates.isAttached) return
+            val bounds = coordinates.boundsInWindow()
+            if (bounds.width <= 0f || bounds.height <= 0f) return
+            out[count].set(bounds.left - originX, bounds.top - originY,
+                bounds.right - originX, bounds.bottom - originY)
+            radii[count] = minOf(bounds.width, bounds.height) / 2f
+            count++
+        }
+        val progress = snowSearchMorph?.value ?: if (searchActiveState) 1f else 0f
+        if (progress < .5f) {
+            append(0)
+            if (searchEnabledState) append(1)
+        } else {
+            append(2)
+            // The cancel circle fades in separately (the toolbar's own reveal curve).
+            if (progress > .575f) append(3)
+        }
+        return count
+    }
     private var hiddenNativeTab by mutableStateOf<Int?>(null)
     private var nativeLongPressed = false
     private val nativeGesture = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -749,6 +787,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
             // The same artwork is composed by Glasmio inside its visible tab content AND
             // its hidden refracted content. Nothing is drawn above the moving glass lens.
             CompositionLocalProvider(LocalGlasmioHiddenNavigationItem provides hiddenNativeTab,
+                LocalGlasmioSnowSurface provides snowSurfaceReceiver,
                 LocalGlasmioNavigationArtwork provides { key, modifier, iconSize ->
                 val tab = tabs.getOrNull(key as? Int ?: -1)
                 Canvas(modifier.size(iconSize)) {
@@ -759,6 +798,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 }
             }) {
                 val morph = remember { Animatable(if (searchActiveState) 1f else 0f) }
+                SideEffect { snowSearchMorph = morph.asState() }
                 LaunchedEffect(searchActiveState) {
                     // Glasmio's search morph: critically damped, .45 s response
                     morph.animateTo(if (searchActiveState) 1f else 0f, spring(1f, 195f, .001f))
