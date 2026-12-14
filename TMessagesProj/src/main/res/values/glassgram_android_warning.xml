@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GlassgramAndroidWarningTitle">The future of open Android</string>
+    <string name="GlassgramAndroidWarningMessage">Google is introducing developer verification for Android apps, including apps distributed outside Google Play. These requirements may affect how glassGram can be installed and updated on certified Android devices.\n\nWe support an open Android ecosystem and the freedom to choose your own software.</string>
+    <string name="GlassgramAndroidWarningContinue">Continue</string>
+    <string name="GlassgramAndroidWarningDetails">Learn more</string>
+</resources>

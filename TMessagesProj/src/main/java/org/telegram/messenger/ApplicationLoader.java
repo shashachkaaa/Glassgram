@@ -322,6 +322,7 @@ public class ApplicationLoader extends Application {
         }
 
         GlassgramCrashReporter.install(this);
+        GlassgramAndroidWarning.install(this);
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
