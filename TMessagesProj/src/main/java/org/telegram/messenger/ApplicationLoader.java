@@ -322,6 +322,7 @@ public class ApplicationLoader extends Application {
         }
 
         GlassgramCrashReporter.install(this);
+        GlassgramAndroidWarning.install(this);
         // The "Glass material" settings, read by every glass the Views draw (BackdropGlass)
         org.telegram.liquidglass.GlasmioAppearanceStore.init(this);
 
