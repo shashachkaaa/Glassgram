@@ -34,7 +34,6 @@ import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
 import org.telegram.utils.glass.fade.GlassFadeDirection;
 import org.telegram.utils.glass.fade.GlassFadeRangeParams;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceEmpty;
 
@@ -68,7 +67,6 @@ public class BaseFragmentSimpleGlass {
     public BaseFragmentSimpleGlass(GlassEngine engine, GlassEngine.ThemedColorDelegate themedColor) {
         glassEngine = engine;
         glassEngine.setGlassInvalidationListener(this::invalidate);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
 
         glassBackgroundSourceColor = new GlassSourceColor();
         glassBackgroundSourceColor.setColor(themedColor.getThemedColor());
@@ -169,6 +167,35 @@ public class BaseFragmentSimpleGlass {
         return registerHeaderScrollEdge(view);
     }
 
+
+    /**
+     * The content fading out under a header, blurred more and more towards it, of a glass engine and its blurred source
+     * (e.g. the attach menu's); the overlay of its background color.
+     */
+    @NonNull
+    public static Drawable createActionBarFadeDrawable(GlassEngine glassEngine, GlassSource blurredSource, GlassSourceColor overlayColorSource, View view) {
+        final GlassFadeBlurredDrawable glassBlurredFadeDrawable = new GlassFadeBlurredDrawable(blurredSource);
+
+        final GlassFadeRangeParams gradientRangeMask = new GlassFadeRangeParams(
+                dp(32), GlassFadeRangeParams.Gravity.START, 0, 0);
+        final GlassFadeRangeParams gradientRangeFade = new GlassFadeRangeParams(
+                dp(56), GlassFadeRangeParams.Gravity.START, 0, 0);
+        final GlassFadeRangeParams gradientRangeFallback = new GlassFadeRangeParams(
+                dp(48), GlassFadeRangeParams.Gravity.START, 0, 0);
+
+        glassBlurredFadeDrawable.setDirection(GlassFadeDirection.TOP);
+        glassBlurredFadeDrawable.setOverlayColorSource(overlayColorSource);
+        glassBlurredFadeDrawable.setOverlayAlpha(160);
+        glassBlurredFadeDrawable.setMaskRange(gradientRangeMask);
+        glassBlurredFadeDrawable.setOverlayRange(gradientRangeFade);
+
+        glassBlurredFadeDrawable.setOverlayOnlyAlpha(210);
+        glassBlurredFadeDrawable.setOverlayOnlyRange(gradientRangeFallback);
+
+        glassEngine.registerDrawable(view, glassBlurredFadeDrawable);
+        return glassBlurredFadeDrawable;
+    }
+
     /** The plain blur under a header of its own height (the profile's), without the fade of the content. */
     @NonNull
     public Drawable createActionBarBlurDrawable(View view) {
@@ -199,6 +226,30 @@ public class BaseFragmentSimpleGlass {
     @NonNull
     public Drawable createNavigationBarFadeDrawable(View view) {
         return registerScrollBlur(view, GlassFadeDirection.BOTTOM, dp(40), glassBackgroundSourceColor, dp(30));
+    }
+
+    /** The content fading out over the navigation bar, of a glass engine and its blurred source (e.g. the attach menu's). */
+    @NonNull
+    public static GlassFadeBlurredDrawable createNavigationBarFadeDrawable(GlassEngine glassEngine, GlassSource blurredSource, GlassSourceColor overlayColorSource, View view) {
+        return createBottomFadeDrawable(glassEngine, blurredSource, overlayColorSource, view, dp(28), dp(40), dp(30));
+    }
+
+    /**
+     * The content fading out towards the bottom, blurred more and more towards it: the blur over {@code mask}, the
+     * overlay of the background color over {@code overlay}, only the overlay (no blur) over {@code fallback}.
+     */
+    @NonNull
+    public static GlassFadeBlurredDrawable createBottomFadeDrawable(GlassEngine glassEngine, GlassSource blurredSource, GlassSourceColor overlayColorSource, View view, int mask, int overlay, int fallback) {
+        final GlassFadeBlurredDrawable glassBlurredFadeDrawable = new GlassFadeBlurredDrawable(blurredSource);
+        glassBlurredFadeDrawable.setDirection(GlassFadeDirection.BOTTOM);
+        glassBlurredFadeDrawable.setOverlayColorSource(overlayColorSource);
+        glassBlurredFadeDrawable.setOverlayAlpha(160);
+        glassBlurredFadeDrawable.setMaskRange(new GlassFadeRangeParams(mask, GlassFadeRangeParams.Gravity.START, 0, 0));
+        glassBlurredFadeDrawable.setOverlayRange(new GlassFadeRangeParams(overlay, GlassFadeRangeParams.Gravity.START, 0, 0));
+        glassBlurredFadeDrawable.setOverlayOnlyAlpha(210);
+        glassBlurredFadeDrawable.setOverlayOnlyRange(new GlassFadeRangeParams(fallback, GlassFadeRangeParams.Gravity.START, 0, 0));
+        glassEngine.registerDrawable(view, glassBlurredFadeDrawable);
+        return glassBlurredFadeDrawable;
     }
 
     private Drawable registerScrollBlur(View view, GlassFadeDirection direction, int fadeHeight,

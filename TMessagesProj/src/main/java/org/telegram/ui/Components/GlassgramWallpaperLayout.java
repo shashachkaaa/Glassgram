@@ -11,6 +11,7 @@ import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 /**
  * A FrameLayout that draws the current chat wallpaper behind its children,
