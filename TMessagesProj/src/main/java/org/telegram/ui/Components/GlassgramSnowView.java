@@ -225,19 +225,18 @@ public class GlassgramSnowView extends View {
     private final RectF held = new RectF();
     private boolean holding;
     private long heldUntil;
-    private int collectedCount;
 
     /**
      * Every touch of the screen, in this view's coordinates: the glass under the finger shakes its
      * snow off, the snow flying away from the finger, and holds none while it is held.
      */
     public void touchAt(float x, float y, int action) {
-        dragAt(x, y, action);
         if (action == android.view.MotionEvent.ACTION_DOWN) {
             holding = false;
             held.setEmpty();
             final float reach = AndroidUtilities.dpf2(10);
-            for (int i = 0; i < collectedCount; i++) {
+            final int count = collectSurfaces();
+            for (int i = 0; i < count; i++) {
                 final RectF r = collected[i];
                 if (x >= r.left - reach && x <= r.right + reach && y >= r.top - reach * 2 && y <= r.bottom + reach) {
                     if (held.isEmpty()) {
@@ -259,11 +258,13 @@ public class GlassgramSnowView extends View {
             if (shed && !running) {
                 invalidate();
             }
+        }
+        // A gesture that starts on glass belongs to that control, even if the finger leaves it.
+        if (!holding) {
+            dragAt(x, y, action);
         } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
-            if (holding) {
-                holding = false;
-                heldUntil = SystemClock.uptimeMillis() + HOLD_AFTER_MS;
-            }
+            holding = false;
+            heldUntil = SystemClock.uptimeMillis() + HOLD_AFTER_MS;
         }
     }
 
@@ -395,13 +396,12 @@ public class GlassgramSnowView extends View {
         return driftLayer;
     }
 
+    private int collectSurfaces() {
+        return surfaces == null ? 0 : Math.min(MAX_SURFACES, surfaces.collect(collected, collectedRadii));
+    }
+
     private void step(float dt, float time) {
-        // the glass, where it is now
-        int count = 0;
-        if (surfaces != null) {
-            count = Math.min(MAX_SURFACES, surfaces.collect(collected, collectedRadii));
-        }
-        collectedCount = count;
+        final int count = collectSurfaces();
         final long uptime = SystemClock.uptimeMillis();
         for (int i = 0; i < MAX_SURFACES; i++) {
             final Drift drift = drifts[i];
