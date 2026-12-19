@@ -13064,7 +13064,10 @@ public class ChatActivity extends BaseFragment implements
             parent = null;
         }
         if (parent == null) {
-            contentView.addView(videoPlayerContainer, 1, new FrameLayout.LayoutParams(AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode()), AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode())));
+            // Round videos draw in child order, above the falling snow and below the message list.
+            final int snowIndex = winterSnow == null ? -1 : contentView.indexOfChild(winterSnow);
+            final int playerIndex = snowIndex >= 0 ? snowIndex + 1 : 1;
+            contentView.addView(videoPlayerContainer, playerIndex, new FrameLayout.LayoutParams(AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode()), AndroidUtilities.roundPlayingMessageSize(isSideMenued(), isCompactMode())));
         }
         videoPlayerContainer.setTag(null);
         aspectRatioFrameLayout.setDrawingReady(false);
