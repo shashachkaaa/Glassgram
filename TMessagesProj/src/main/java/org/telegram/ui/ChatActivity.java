@@ -24646,7 +24646,9 @@ public class ChatActivity extends BaseFragment implements
                     if (messageObject.isRoundVideo()) {
                         if (!MediaController.getInstance().isPlayingMessage(messageObject)) {
                             Bitmap bitmap = null;
-                            if (id == NotificationCenter.messagePlayingDidReset && cell.getMessageObject() != null && cell.getMessageObject().getId() == messageId && videoTextureView != null) {
+                            if (id == NotificationCenter.messagePlayingDidReset && messageObject.getId() == messageId
+                                    && videoTextureView != null && videoTextureView.isAvailable()
+                                    && aspectRatioFrameLayout != null && aspectRatioFrameLayout.isDrawingReady()) {
                                 bitmap = videoTextureView.getBitmap();
                                 if (bitmap != null && bitmap.getPixel(0, 0) == Color.TRANSPARENT) {
                                     bitmap = null;

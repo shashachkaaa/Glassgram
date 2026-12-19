@@ -1758,11 +1758,14 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                     videoQualities = Quality.filterByCodec(videoQualities);
                     if (videoQualities != null) {
                         preparePlayer(videoQualities, videoQualityToSelect);
+                    } else {
+                        // Single-source playback has no alternative codec to switch to.
+                        delegate.onError(this, error);
                     }
                     return;
                 }
             }
-            if (textureView != null && (!triedReinit && cause instanceof MediaCodecRenderer.DecoderInitializationException || cause instanceof SurfaceNotValidException)) {
+            if (textureView != null && !triedReinit && (cause instanceof MediaCodecRenderer.DecoderInitializationException || cause instanceof SurfaceNotValidException)) {
                 triedReinit = true;
                 if (player != null) {
                     ViewGroup parent = (ViewGroup) textureView.getParent();

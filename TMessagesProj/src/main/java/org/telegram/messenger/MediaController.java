@@ -3401,7 +3401,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             if (currentAspectRatioFrameLayout.getParent() == null) {
                 currentTextureViewContainer.addView(currentAspectRatioFrameLayout);
             }
-            if (isDrawingWasReady) {
+            if (wasInPip && playingMessageObject != null && playingMessageObject.isRoundVideo()) {
+                // A frame rendered in PiP does not make the chat texture ready.
+                isDrawingWasReady = false;
+                currentAspectRatioFrameLayout.setDrawingReady(false);
+            } else if (isDrawingWasReady) {
                 currentAspectRatioFrameLayout.setDrawingReady(true);
             }
             videoPlayer.setTextureView(currentTextureView);
@@ -3895,9 +3899,22 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     updateVideoState(messageObject, playCount, destroyAtEnd, playWhenReady, playbackState);
                 }
 
+                private boolean retried;
+
                 @Override
                 public void onError(VideoPlayer player, Exception e) {
                     FileLog.e(e);
+                    if (tag != playerNum || player != videoPlayer || !messageObject.isRoundVideo()) {
+                        return;
+                    }
+                    // Media3 keeps the position and playWhenReady when preparing after an error.
+                    if (!retried && player.player != null && player.player.getPlaybackState() == ExoPlayer.STATE_IDLE) {
+                        retried = true;
+                        player.player.prepare();
+                    } else {
+                        // Do not leave a failed player registered as playing on the next tap.
+                        cleanupPlayer(true, true);
+                    }
                 }
 
                 @Override
@@ -3916,15 +3933,33 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
 
                 @Override
-                public void onRenderedFirstFrame() {
+                public void onSurfaceTextureUpdated(SurfaceTexture surfaceTexture) {
+                    // Only the chat's own texture can replace the round video thumbnail.
+                    if (tag == playerNum && messageObject.isRoundVideo() && roundPip == null
+                            && currentTextureView != null && currentTextureView.getSurfaceTexture() == surfaceTexture
+                            && currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
+                        markFrameReady();
+                    }
+                }
+
+                private void markFrameReady() {
                     hideRoundFrame();
-                    if (currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
-                        isDrawingWasReady = true;
-                        currentAspectRatioFrameLayout.setDrawingReady(true);
-                        currentTextureViewContainer.setTag(1);
-                        //if (currentTextureViewContainer != null && currentTextureViewContainer.getVisibility() != View.VISIBLE) {
-                        //    currentTextureViewContainer.setVisibility(View.VISIBLE);
-                        //}
+                    isDrawingWasReady = true;
+                    currentAspectRatioFrameLayout.setDrawingReady(true);
+                    currentTextureViewContainer.setTag(1);
+                }
+
+                @Override
+                public void onRenderedFirstFrame() {
+                    if (tag != playerNum) {
+                        return;
+                    }
+                    if (messageObject.isRoundVideo()) {
+                        if (roundPip != null) {
+                            isDrawingWasReady = true;
+                        }
+                    } else if (currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
+                        markFrameReady();
                     }
                     if (videoPlayer != null && CastSync.isActive()) {
                         videoPlayer.setMute(true);
@@ -3933,8 +3968,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                 @Override
                 public boolean onSurfaceDestroyed(SurfaceTexture surfaceTexture) {
-                    if (videoPlayer == null) {
+                    if (tag != playerNum || videoPlayer == null) {
                         return false;
+                    }
+                    if (messageObject.isRoundVideo() && currentTextureView != null
+                            && currentTextureView.getSurfaceTexture() == surfaceTexture && currentAspectRatioFrameLayout != null) {
+                        currentAspectRatioFrameLayout.setDrawingReady(false);
+                        isDrawingWasReady = false;
                     }
                     if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isInjectingVideoPlayer()) {
                         PhotoViewer.getInstance().injectVideoPlayerSurface(surfaceTexture);
