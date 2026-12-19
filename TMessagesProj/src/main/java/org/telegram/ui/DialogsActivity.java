@@ -988,8 +988,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return viewPages[0];
         }
 
-        @Override
-        public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
+        public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null || !BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourceProvider)) {
                 canvas.drawRect(rectTmp, blurScrimPaint);
                 return;
@@ -1095,7 +1094,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (progressToActionMode > 0 && !glassHeaderOverList()) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     blurBounds.set(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
-                    drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint, true);
+                    drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint);
                 } else if (!glassHeaderOverList()) {
                     blurBounds.set(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
                     drawBlurRect(canvas, 0, blurBounds, actionBarDefaultPaint);
@@ -5111,9 +5110,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                    if (contentView != null) {
-                        contentView.updateBlurContent();
-                    }
                     // the iOS-like header's own glass buttons show the list moved under them
                     glassgramInvalidateHeaderGlass();
                     glassgramReportListScroll(recyclerView, 0, dy, false);

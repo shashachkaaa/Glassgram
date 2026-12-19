@@ -409,7 +409,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
         owner.prepareSubMenu();
         owner.lendSubMenu(overlay, item);
-        overlay.open(this, item, owner.getPopupLayout());
+        overlay.open(this, item, owner.getPopupLayout(), null, null);
     }
 
     /** Opens {@code content} out of the title, e.g. a list of albums for the title that names the shown one. */
