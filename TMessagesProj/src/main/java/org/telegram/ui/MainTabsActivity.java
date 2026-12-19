@@ -413,6 +413,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     /** The glass the snow settles on: the tab bar's capsule, the buttons of the header of the tab shown and a profile's own. */
     private int collectWinterSurfaces(android.graphics.RectF[] out, float[] radii) {
+        // A preview blurs the tabs underneath, but their buttons still report isShown().
+        if (parentLayout != null && (parentLayout.isInPreviewMode() || parentLayout.isPreviewOpenAnimationInProgress())) {
+            return 0;
+        }
         int count = 0;
         winterSnow.getLocationInWindow(winterSnowLocation);
         final View bar = liquidTabs != null ? liquidTabs : tabsView;
