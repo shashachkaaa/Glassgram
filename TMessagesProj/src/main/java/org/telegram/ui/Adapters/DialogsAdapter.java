@@ -139,7 +139,6 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     RecyclerListView recyclerListView;
     private PullForegroundDrawable pullForegroundDrawable;
     ArrayList<ItemInternal> itemInternals = new ArrayList<>();
-    ArrayList<ItemInternal> oldItems = new ArrayList<>();
 
     private Drawable arrowDrawable;
 
@@ -556,11 +555,10 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             return;
         }
         isCalculatingDiff = true;
-        oldItems = new ArrayList<>();
-        oldItems.addAll(itemInternals);
-        updateItemList();
-        ArrayList<ItemInternal> newItems = new ArrayList<>(itemInternals);
-        itemInternals = oldItems;
+        // Keep the displayed rows intact until the diff is ready, including while saving scroll.
+        final ArrayList<ItemInternal> oldItems = itemInternals;
+        final ArrayList<ItemInternal> newItems = new ArrayList<>();
+        updateItemList(newItems);
 
         DiffUtil.Callback callback = new DiffUtil.Callback() {
             @Override
@@ -584,7 +582,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 return oldItem.viewType == newItem.viewType;
             }
         };
-        if (itemInternals.size() < 50 || !ALLOW_UPDATE_IN_BACKGROUND) {
+        if (oldItems.size() < 50 || !ALLOW_UPDATE_IN_BACKGROUND) {
             DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
             isCalculatingDiff = false;
             if (saveScrollPosition != null) {
@@ -596,7 +594,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             Utilities.searchQueue.postRunnable(() -> {
                 DiffUtil.DiffResult result = DiffUtil.calculateDiff(callback);
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (!isCalculatingDiff) {
+                    if (!isCalculatingDiff || itemInternals != oldItems) {
                         return;
                     }
                     isCalculatingDiff = false;
@@ -621,7 +619,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             itemInternals = new ArrayList<>();
         }
         isCalculatingDiff = false;
-        updateItemList();
+        updateItemList(itemInternals);
         super.notifyDataSetChanged();
     }
 
@@ -1577,23 +1575,21 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 }
                 height -= blurOffset;
                 int cellHeight = AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70);
-                int dialogsHeight = 0;
-                for (int i = 0; i < size; i++) {
-                    if (itemInternals.get(i).viewType == VIEW_TYPE_DIALOG) {
-                        if (itemInternals.get(i).isForumCell && !collapsedView) {
-                            dialogsHeight += AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 86 : 91);
-                        } else {
-                            dialogsHeight += cellHeight;
-                        }
-                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER) {
-                        dialogsHeight += cellHeight;
-                    }
-                }
-                dialogsHeight += size - 1;
+                int forumHeight = AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 86 : 91);
+                int archiveHeight = hasArchive ? cellHeight + 1 : 0;
+                int dialogsHeight = size - 1;
                 if (onlineContacts != null) {
                     dialogsHeight += onlineContacts.size() * AndroidUtilities.dp(58) + (onlineContacts.size() - 1) + AndroidUtilities.dp(52);
                 }
-                int archiveHeight = (hasArchive ? cellHeight + 1 : 0);
+                // Once the rows cover the viewport and archive, the spacer is always zero.
+                for (int i = 0; i < size && dialogsHeight < height + archiveHeight; i++) {
+                    ItemInternal item = itemInternals.get(i);
+                    if (item.viewType == VIEW_TYPE_DIALOG) {
+                        dialogsHeight += item.isForumCell && !collapsedView ? forumHeight : cellHeight;
+                    } else if (item.viewType == VIEW_TYPE_FLICKER) {
+                        dialogsHeight += cellHeight;
+                    }
+                }
                 if (dialogsHeight < height) {
                     height = height - dialogsHeight + archiveHeight - paddingBottom;
                     if (paddingTop != 0) {
@@ -1637,7 +1633,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     }
 
 
-    private void updateItemListForCommunity() {
+    private void updateItemListForCommunity(ArrayList<ItemInternal> itemInternals) {
         itemInternals.clear();
         updateHasHints();
 
@@ -1645,6 +1641,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         MessagesController.CommunityPeersDialog communityPeersDialog = messagesController.buildCommunityPeers(communityId);
 
         dialogsCount = communityPeersDialog.getDialogsCount();
+        itemInternals.ensureCapacity(dialogsCount + 4);
         isEmpty = false;
 
 
@@ -1682,9 +1679,9 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
     }
 
-    private void updateItemList() {
+    private void updateItemList(ArrayList<ItemInternal> itemInternals) {
         if (communityId != 0) {
-            updateItemListForCommunity();
+            updateItemListForCommunity(itemInternals);
             return;
         }
 
@@ -1704,6 +1701,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         }
 
         dialogsCount = array.size();
+        itemInternals.ensureCapacity(dialogsCount + 2);
         isEmpty = false;
         if (dialogsCount == 0 && parentFragment.isArchive()) {
             itemInternals.add(new ItemInternal(VIEW_TYPE_ARCHIVE_FULLSCREEN));

@@ -13,9 +13,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.nativePaint
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.glass.render.asComposeShader
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -43,9 +41,13 @@ class BackdropGlass {
 
     private val scope = GlassEffectScope()
     private val drawScope = CanvasDrawScope()
-    private val emptyCanvas = Canvas(android.graphics.Canvas())
 
-    private val highlightPaint = Paint().apply { style = PaintingStyle.Stroke }
+    private val highlightPaint = Paint().apply {
+        style = PaintingStyle.Stroke
+        color = Highlight.Default.style.color
+        blendMode = Highlight.Default.style.blendMode
+    }
+    private var highlightOutline: Outline? = null
     private val clipPath = Path()
     private var highlightBlurRadius = -1f
 
@@ -139,9 +141,9 @@ class BackdropGlass {
         val frost = GlasmioAppearanceStore.frost(blurRadius, density)
         val faceFill = GlasmioAppearanceStore.faceFill(dark)
         val opaque = GlasmioAppearanceStore.opaqueSurface(dark)
-        if (built &&
-            this.width == width && this.height == height &&
-            this.radii.contentEquals(radii) && this.density == density &&
+        val cornersChanged = !this.radii.contentEquals(radii)
+        val geometryChanged = cornersChanged || this.width != width || this.height != height || this.density != density
+        if (built && !geometryChanged &&
             this.colorMode == colorMode && this.blurRadius == blurRadius &&
             this.lensHeight == lensHeight && this.lensAmount == lensAmount &&
             this.depthEffect == depthEffect && this.chromaticAberration == chromaticAberration &&
@@ -152,7 +154,11 @@ class BackdropGlass {
         }
         this.width = width
         this.height = height
-        this.radii = radii.copyOf()
+        if (cornersChanged) {
+            this.radii = radii.copyOf()
+            shape = AbsoluteRoundedCornerShape(radii[0], radii[1], radii[2], radii[3])
+        }
+        if (geometryChanged) highlightOutline = null
         this.density = density
         this.colorMode = colorMode
         this.blurRadius = blurRadius
@@ -166,11 +172,8 @@ class BackdropGlass {
         this.opaque = opaque
         built = true
 
-        shape = AbsoluteRoundedCornerShape(radii[0], radii[1], radii[2], radii[3])
-        val size = Size(width, height)
-        drawScope.draw(Density(density), LayoutDirection.Ltr, emptyCanvas, size) {
-            scope.update(this)
-        }
+        scope.size = Size(width, height)
+        scope.density = density
         scope.shape = shape
         scope.resetEffects()
 
@@ -241,7 +244,7 @@ class BackdropGlass {
         if (!built || width <= 0f || height <= 0f || alpha <= 0f || !canvas.isHardwareAccelerated ||
             Build.VERSION.SDK_INT < 36) return
         val renderer = innerShadows ?: NavigationInnerShadowRenderer().also { innerShadows = it }
-        drawScope.draw(Density(density), LayoutDirection.Ltr, Canvas(canvas), Size(width, height)) {
+        drawScope.draw(scope, LayoutDirection.Ltr, Canvas(canvas), scope.size) {
             renderer.draw(this, shape, isDark = dark, alpha = alpha.coerceIn(0f, 1f))
         }
     }
@@ -249,40 +252,36 @@ class BackdropGlass {
     /** Glasmio's upper highlight (`Highlight.Default`, as its GlassSurface) along the outline, at (0, 0). */
     private fun drawUpperHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
         if (!built || width <= 0f || height <= 0f || alpha <= 0f || !canvas.isHardwareAccelerated) return
-        val base = Highlight.Default
-        val highlight = base.copy(
-            width = base.width * widthScale,
-            blurRadius = base.blurRadius * widthScale,
-            alpha = alpha.coerceIn(0f, 1f)
-        )
-        val size = Size(width, height)
-        drawScope.draw(Density(density), LayoutDirection.Ltr, Canvas(canvas), size) {
-            val outline = shape.createOutline(size, layoutDirection, this)
+        val highlight = Highlight.Default
+        drawScope.draw(scope, LayoutDirection.Ltr, Canvas(canvas), scope.size) {
+            // The default shader's uniforms depend only on size, corners and density.
+            // Keep the outline and shader while the backdrop scrolls or the rim fades.
+            val outline = highlightOutline ?: shape.createOutline(size, layoutDirection, this).also {
+                if (it is Outline.Rounded) {
+                    clipPath.rewind()
+                    clipPath.addRoundRect(it.roundRect)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    highlightPaint.shader = with(highlight.style) {
+                        createShader(shape, scope)?.asComposeShader()
+                    }
+                }
+                highlightOutline = it
+            }
 
-            highlightPaint.color = highlight.style.color
-            highlightPaint.alpha = highlight.style.color.alpha * highlight.alpha
-            highlightPaint.blendMode = highlight.style.blendMode
-            highlightPaint.strokeWidth = ceil(min(highlight.width.toPx(), size.minDimension / 2f)) * 2f
-            val blurRadius = highlight.blurRadius.toPx()
+            highlightPaint.alpha = highlight.style.color.alpha * alpha.coerceIn(0f, 1f)
+            highlightPaint.strokeWidth = ceil(min((highlight.width * widthScale).toPx(), size.minDimension / 2f)) * 2f
+            val blurRadius = (highlight.blurRadius * widthScale).toPx()
             if (blurRadius != highlightBlurRadius) {
                 highlightBlurRadius = blurRadius
                 highlightPaint.nativePaint.maskFilter =
                     if (blurRadius > 0f) BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL) else null
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                highlightPaint.shader = with(highlight.style) {
-                    createShader(shape, scope)?.asComposeShader()
-                }
-            }
 
             val c = drawContext.canvas
             c.save()
             when (outline) {
-                is Outline.Rounded -> {
-                    clipPath.reset()
-                    clipPath.addRoundRect(outline.roundRect)
-                    c.clipPath(clipPath)
-                }
+                is Outline.Rounded -> c.clipPath(clipPath)
                 is Outline.Rectangle -> c.clipRect(outline.rect)
                 is Outline.Generic -> c.clipPath(outline.path)
             }

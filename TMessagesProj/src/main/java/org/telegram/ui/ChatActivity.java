@@ -565,6 +565,12 @@ public class ChatActivity extends BaseFragment implements
     private HintView2 videoConversionTimeHint;
     private float videoConversionTimeHintY;
 
+    // Handler.removeCallbacks matches by identity. Reuse the same callbacks across scroll events and retries.
+    private final Runnable botMessageHintCheck = this::checkBotMessageHint;
+    private final Runnable savedMessagesHintCheck = this::checkSavedMessagesHint;
+    private final Runnable savedMessagesTagHintCheck = this::checkSavedMessagesTagHint;
+    private final Runnable conversionTimeHintCheck = this::checkConversionDateTimeToast;
+
     private TL_stories.TL_premium_boostsStatus boostsStatus;
     private ChannelBoostsController.CanApplyBoost canApplyBoosts;
 
@@ -3449,6 +3455,11 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(botMessageHintCheck);
+        AndroidUtilities.cancelRunOnUIThread(savedMessagesHintCheck);
+        AndroidUtilities.cancelRunOnUIThread(savedMessagesTagHintCheck);
+        AndroidUtilities.cancelRunOnUIThread(conversionTimeHintCheck);
+        AndroidUtilities.cancelRunOnUIThread(checkTranslationRunnable);
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
@@ -6100,20 +6111,29 @@ public class ChatActivity extends BaseFragment implements
                 if (scrimView instanceof ChatMessageCell) {
                     scrimGroup = ((ChatMessageCell) scrimView).getCurrentMessagesGroup();
                 }
+                boolean hasDeletedGroupBackgrounds = false;
                 for (int k = 0; k < 3; k++) {
                     drawingGroups.clear();
-                    if (k == 2 && !chatListView.isFastScrollAnimationRunning()) {
+                    if ((k == 1 && !hasDeletedGroupBackgrounds) || (k == 2 && !chatListView.isFastScrollAnimationRunning())) {
                         continue;
                     }
                     for (int i = 0; i < count; i++) {
                         View child = chatListView.getChildAt(i);
                         if (child instanceof ChatMessageCell) {
                             ChatMessageCell cell = (ChatMessageCell) child;
-                            if (child.getY() > chatListView.getHeight() || child.getY() + child.getHeight() < 0 || cell.getVisibility() == View.GONE) {
+                            MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
+                            if (group == null || cell.getVisibility() == View.GONE) {
                                 continue;
                             }
-                            MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
-                            if (group == null || (k == 0 && group.messages.size() == 1) || (k == 1 && !group.transitionParams.drawBackgroundForDeletedItems)) {
+                            final float y = child.getY();
+                            if (y > chatListView.getHeight() || y + child.getHeight() < 0) {
+                                continue;
+                            }
+                            // The second pass is only used while an album is being removed.
+                            if (k == 0 && group.transitionParams.drawBackgroundForDeletedItems) {
+                                hasDeletedGroupBackgrounds = true;
+                            }
+                            if ((k == 0 && group.messages.size() == 1) || (k == 1 && !group.transitionParams.drawBackgroundForDeletedItems)) {
                                 continue;
                             }
                             if ((k == 0 && cell.getMessageObject().deleted) || (k == 1 && !cell.getMessageObject().deleted)) {
@@ -7207,18 +7227,20 @@ public class ChatActivity extends BaseFragment implements
                         savedMessagesTagHint.hide();
                     } else if (!savedMessagesTagHintShown) {
                         lastScrollTime = System.currentTimeMillis();
-                        AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkSavedMessagesTagHint);
-                        AndroidUtilities.runOnUIThread(ChatActivity.this::checkSavedMessagesTagHint, 2000);
+                        AndroidUtilities.cancelRunOnUIThread(savedMessagesTagHintCheck);
+                        AndroidUtilities.runOnUIThread(savedMessagesTagHintCheck, 2000);
                     }
                 }
                 if (videoConversionTimeHint != null && videoConversionTimeHint.shown()) {
                     videoConversionTimeHint.hide();
                 }
-                if (botMessageHint != null && botMessageHint.shown()) {
-                    botMessageHint.hide();
+                if (botMessageHint != null) {
+                    if (botMessageHint.shown()) {
+                        botMessageHint.hide();
+                    }
                 } else {
-                    AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkBotMessageHint);
-                    AndroidUtilities.runOnUIThread(ChatActivity.this::checkBotMessageHint, 2000);
+                    AndroidUtilities.cancelRunOnUIThread(botMessageHintCheck);
+                    AndroidUtilities.runOnUIThread(botMessageHintCheck, 2000);
                 }
                 if (factCheckHint != null) {
                     factCheckHint.hide();
@@ -9545,7 +9567,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void checkBotMessageHint() {
-        if (botMessageHint != null) {
+        if (botMessageHint != null || chatListView == null || isFinished) {
             return;
         }
         ChatMessageCell cell = null;
@@ -26602,26 +26624,29 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (minId <= maxId) {
-                ArrayList<Long> groupsChecked = new ArrayList<>();
+                final TranslateController translator = getMessagesController().getTranslateController();
+                HashSet<Long> groupsChecked = null;
                 for (int i = 0; i < messages.size(); ++i) {
                     MessageObject messageObject = messages.get(i);
                     MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
                     if (group != null) {
-                        if (!groupsChecked.contains(group.groupId)) {
+                        if (groupsChecked == null) {
+                            groupsChecked = new HashSet<>();
+                        }
+                        if (groupsChecked.add(group.groupId)) {
                             for (int j = 0; j < group.messages.size(); ++j) {
                                 MessageObject messageObject1 = group.messages.get(j);
                                 if (messageObject1 != null) {
                                     final int mid = messageObject1.getId();
-                                    getMessagesController().getTranslateController().checkTranslation(
+                                    translator.checkTranslation(
                                         messageObject1, mid >= minId - 7 && mid <= maxId + 7
                                     );
                                 }
                             }
-                            groupsChecked.add(group.groupId);
                         }
                     } else {
                         final int mid = messageObject.getId();
-                        getMessagesController().getTranslateController().checkTranslation(
+                        translator.checkTranslation(
                             messageObject, mid >= minId - 7 && mid <= maxId + 7
                         );
                     }
@@ -28921,8 +28946,9 @@ public class ChatActivity extends BaseFragment implements
             }
             keyboardWasVisible = false;
         }
-        if (savedMessagesHint != null) {
-            AndroidUtilities.runOnUIThread(this::checkSavedMessagesHint, 600);
+        if (savedMessagesHint != null && !checkedSavedMessagesHint) {
+            AndroidUtilities.cancelRunOnUIThread(savedMessagesHintCheck);
+            AndroidUtilities.runOnUIThread(savedMessagesHintCheck, 600);
         }
         if (convertingToast && !convertingToastShown) {
             convertingToastShown = true;
@@ -28936,7 +28962,7 @@ public class ChatActivity extends BaseFragment implements
 
     private boolean shownConversionDateTimeToast;
     private void checkConversionDateTimeToast() {
-        if (shownConversionDateTimeToast || !isFullyVisible || !chatListView.isAttachedToWindow() || getContext() == null) return;
+        if (shownConversionDateTimeToast || isFinished || !isFullyVisible || chatListView == null || !chatListView.isAttachedToWindow() || getContext() == null) return;
         final int[] loc = new int[2];
         ChatMessageCell foundCell = null;
         for (int i = chatListView.getChildCount() - 1; i >= 0; --i) {
@@ -28983,8 +29009,8 @@ public class ChatActivity extends BaseFragment implements
             videoConversionTimeHint.setJointPx(0, -dp(16) + loc[0] + foundCell.timeX + foundCell.timeWidth / 2f);
             videoConversionTimeHint.show();
         } else {
-            AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkConversionDateTimeToast);
-            AndroidUtilities.runOnUIThread(ChatActivity.this::checkConversionDateTimeToast, 2000);
+            AndroidUtilities.cancelRunOnUIThread(conversionTimeHintCheck);
+            AndroidUtilities.runOnUIThread(conversionTimeHintCheck, 2000);
         }
     }
 
@@ -29015,7 +29041,7 @@ public class ChatActivity extends BaseFragment implements
     private long lastScrollTime;
     private boolean savedMessagesTagHintShown;
     private void checkSavedMessagesTagHint() {
-        if (savedMessagesTagHint == null || savedMessagesTagHint.shown() || savedMessagesTagHintShown || !checkedSavedMessagesHint) {
+        if (isFinished || chatListView == null || savedMessagesTagHint == null || savedMessagesTagHint.shown() || savedMessagesTagHintShown || !checkedSavedMessagesHint) {
             return;
         }
         if (savedMessagesTagHint != null && !isMessagesSearchListVisible() && System.currentTimeMillis() - lastScrollTime > 1800 && MessagesController.getGlobalMainSettings().getInt("savedsearchtaghint", 0) < 1) {
@@ -29047,8 +29073,8 @@ public class ChatActivity extends BaseFragment implements
 
                 MessagesController.getGlobalMainSettings().edit().putInt("savedsearchtaghint", 1).apply();
             } else {
-                AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkSavedMessagesTagHint);
-                AndroidUtilities.runOnUIThread(ChatActivity.this::checkSavedMessagesTagHint, 2000);
+                AndroidUtilities.cancelRunOnUIThread(savedMessagesTagHintCheck);
+                AndroidUtilities.runOnUIThread(savedMessagesTagHintCheck, 2000);
             }
         }
     }

@@ -3245,12 +3245,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }, true, iBlur3FactoryLiquidGlass, colors);
 
         // Edit and the new message button are the header's glass too when it flows into a chat's
+        final GlassgramHeaderButton[] buttons = {glassgramEditButton, glassgramComposeButton};
         actionBar.setGlassgramExtraPieces((out, tints, start) -> {
+            if (glassgramHeaderButtons.getVisibility() != View.VISIBLE || glassgramHeaderButtons.getAlpha() < 0.5f) {
+                return start;
+            }
             int count = start;
-            final GlassgramHeaderButton[] buttons = {glassgramEditButton, glassgramComposeButton};
             for (GlassgramHeaderButton button : buttons) {
-                if (count >= out.length || button == null || button.getVisibility() != View.VISIBLE || button.getAlpha() < 0.5f
-                        || glassgramHeaderButtons.getVisibility() != View.VISIBLE || glassgramHeaderButtons.getAlpha() < 0.5f) {
+                if (count >= out.length || button == null || button.getVisibility() != View.VISIBLE || button.getAlpha() < 0.5f) {
                     continue;
                 }
                 final float x = glassgramHeaderButtons.getX() + button.getX(), y = glassgramHeaderButtons.getY() + button.getY();

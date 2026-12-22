@@ -37,6 +37,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
+import org.telegram.liquidglass.GlassLayer;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.GlassgramBadges;
 import org.telegram.messenger.GlassgramProfileGift;
@@ -476,10 +477,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         public final RectF bounds = new RectF();
         private final RectF visualBounds = new RectF();
         private final ArrayList<Gift> lowerGifts = new ArrayList<>();
+        private final GlassLayer.Backdrop lowerBackdrop = this::drawLowerGifts;
         private boolean sampledByOtherGift;
         private Object renderedGift;
 
         private Orbit orbit;
+        private double drawDepth;
+        private float angle, stretch;
         private float alpha, artworkScale;
         private boolean inFront;
 
@@ -497,13 +501,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
         private void draw(Canvas canvas, ProfileHeaderGlass glass, boolean hasGlass, boolean advanceParticles) {
             canvas.save();
-            // The film stretches with how fast the bubble goes, smoothed: the finger's speed
-            // jumps from one touch event to the next, the bubble must not twitch with it
-            double vx = orbit.stretchVx, vy = orbit.stretchVy;
-            float stretch = (float) (MAX_STRETCH * Math.tanh(Math.hypot(vx, vy) / dpf2(STRETCH_SPEED)));
             // Into a glass's backdrop (advanceParticles false) only the bubble and its gift: the
             // backdrop shows blurred and bent, the lights cost the most and would not be seen there
-            drawBubble(canvas, bounds, alpha, (float) Math.toDegrees(Math.atan2(vy, vx)), stretch,
+            drawBubble(canvas, bounds, alpha, angle, stretch,
                     hasGlass, glass, inFront ? frontPiece : rearPiece, advanceParticles);
             canvas.translate(bounds.centerX(), bounds.centerY());
             final float scale = artworkScale;
@@ -587,7 +587,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 // through blurred and bigger, as on iOS
                 glass.drawSphere(canvas, layer, lensBounds,
                         ColorUtils.setAlphaComponent(tint, (int) (0x10 + 0x3C * held)), alpha, 1.22f + .1f * held,
-                        dpf2(LIFT_BLUR) * held, lowerGifts.isEmpty() ? null : this::drawLowerGifts);
+                        dpf2(LIFT_BLUR) * held, lowerGifts.isEmpty() ? null : lowerBackdrop);
             } else {
                 bubblePaint.setColor(Theme.multAlpha(tint, (.1f + .24f * lift) * alpha));
                 canvas.drawPath(bubbleOutline, bubblePaint);
@@ -887,7 +887,6 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
 
     public final ArrayList<Gift> oldGifts = new ArrayList<>();
     public final ArrayList<Gift> gifts = new ArrayList<>();
-    private final ArrayList<Gift> drawOrder = new ArrayList<>();
     private final ArrayList<Gift> renderOrder = new ArrayList<>();
     public final HashSet<Long> giftIds = new HashSet<>();
     public int maxCount;
@@ -1082,16 +1081,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         // A new gift starts on its own orbit around the avatar, at a place of its own, not spread
         // evenly with the others: some close together, some apart, as on iOS. Where round it, how
         // fast, how its orbit drifts, new each time the profile is opened
-        drawOrder.clear();
+        renderOrder.clear();
         for (int i = 0; i < gifts.size(); i++) {
             final Gift gift = gifts.get(i);
             if (gift.orbit == null) {
                 gift.orbit = new Orbit(orbitRandom, freeAngle(gifts.size()), physicsTime);
             }
-            drawOrder.add(gift);
+            renderOrder.add(gift);
         }
-        renderOrder.clear();
-        renderOrder.addAll(drawOrder);
 
         if (movingGift != null) {
             Gift replacement = null;
@@ -1492,9 +1489,10 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final double blow = dpf2(1300);
         for (int i = 0; i < gifts.size(); i++) {
             Orbit a = gifts.get(i).orbit;
-            double ra = base * a.radiusScale();
             // held or flying back, it goes over the avatar too, it does not land on it
-            if (!a.isPassing() && a.isInFront() && avatarRadius > 0) {
+            if (a.isPassing()) continue;
+            double ra = base * a.radiusScale();
+            if (a.isInFront() && avatarRadius > 0) {
                 double dx = orbitCenterX + a.x * rx - avatarCenterX, dy = orbitCenterY + a.y * ry - avatarCenterY;
                 double d = Math.hypot(dx, dy);
                 if (d < avatarRadius + ra * .5 && d > .001) {
@@ -1520,10 +1518,13 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             for (int j = i + 1; j < gifts.size(); j++) {
                 Orbit b = gifts.get(j).orbit;
                 // a thrown or springing back bubble flies over the others
-                if (a.isInFront() != b.isInFront() || a.isPassing() || b.isPassing()) continue;
+                if (b.isPassing() || a.isInFront() != b.isInFront()) continue;
                 double rb = base * b.radiusScale();
                 double dx = (b.x - a.x) * rx, dy = (b.y - a.y) * ry;
-                double d = Math.hypot(dx, dy), touch = (ra + rb) * .92, contact = (ra + rb) * .7;
+                // Only nearby pairs need an exact distance and contact normal.
+                double touch = (ra + rb) * .92;
+                if (dx * dx + dy * dy > touch * touch) continue;
+                double d = Math.hypot(dx, dy), contact = (ra + rb) * .7;
                 if (d >= touch) continue;
                 double nx = d > .001 ? dx / d : 1, ny = d > .001 ? dy / d : 0;
                 double vn = (b.vx - a.vx) * rx * nx + (b.vy - a.vy) * ry * ny;
@@ -1652,7 +1653,14 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 scale = AndroidUtilities.lerp(scale / 2f, scale, collapse);
             }
 
-            gift.inFront = gift.orbit.isInFront();
+            // Reuse the same depth and film deformation for sorting and all backdrop passes.
+            final Orbit orbit = gift.orbit;
+            gift.inFront = orbit.isInFront();
+            gift.drawDepth = orbit.isLifted() ? 2 + orbit.lift : orbit.depth();
+            gift.angle = (float) Math.toDegrees(Math.atan2(orbit.stretchVy, orbit.stretchVx));
+            gift.stretch = (float) (MAX_STRETCH * Math.tanh(Math.hypot(orbit.stretchVx, orbit.stretchVy) / dpf2(STRETCH_SPEED)));
+            // Restore the original tie order without allocating an array via addAll each frame.
+            renderOrder.set(i, gift);
             scale *= 1f + .12f * musicPulse;
             float rim = dpf2(BUBBLE_DIAMETER / 2) * scale * (float) gift.orbit.radiusScale();
             gift.bounds.set(gx - rim, gy - rim, gx + rim, gy + rim);
@@ -1664,9 +1672,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         }
         // The nearer bubbles go over the farther ones; held and springing back ones over them
         // all, the most lifted on top
-        renderOrder.clear();
-        renderOrder.addAll(drawOrder);
-        renderOrder.sort((a, b) -> Double.compare(a.orbit.isLifted() ? 2 + a.orbit.lift : a.orbit.depth(), b.orbit.isLifted() ? 2 + b.orbit.lift : b.orbit.depth()));
+        renderOrder.sort((a, b) -> Double.compare(a.drawDepth, b.drawDepth));
         collectLitShapes(realX, realY, realW, realH);
     }
 
@@ -1766,7 +1772,8 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         if (litCount == 0) return;
         final float strength = lightStrength();
         final float rimWidth = dpf2(1.3f);
-        for (Gift gift : drawOrder) {
+        for (int g = 0; g < gifts.size(); g++) {
+            final Gift gift = gifts.get(g);
             if (gift.alpha <= 0f || gift.glintShader == null) continue;
             final float lift = (float) Math.min(1, gift.orbit.lift);
             final float bx = gift.bounds.centerX(), by = gift.bounds.centerY();
@@ -1781,15 +1788,16 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                 // the avatar catches the light from further off: all of the bubbles round it
                 // tint its rim
                 final float reach = br * (avatar ? AVATAR_LIGHT_REACH : 2.2f) * (1f + .3f * musicPulse);
+                final float lightRadius = br + reach;
                 final float dx = Math.max(0, Math.max(l - bx, bx - r));
                 final float dy = Math.max(0, Math.max(t - by, by - b));
+                if (dx > lightRadius || dy > lightRadius) continue;
                 final float gap = Math.max(0, (float) Math.hypot(dx, dy) - br);
                 if (gap >= reach) continue;
                 final float near = 1f - gap / reach;
                 final float intensity = near * (.55f + .45f * near) * litShapes[i + 5] * power;
                 if (intensity <= .01f) continue;
                 // the light's own falloff from the bubble keeps it to the side facing it
-                final float lightRadius = br + reach;
                 if (!shaderSet || avatar) {
                     shaderSet = !avatar;
                     lightMatrix.setScale(lightRadius, lightRadius);
@@ -1823,7 +1831,9 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
                     lightPaint.setStrokeWidth(step + 1f);
                     for (int ring = 0; ring < 5; ring++) {
                         final float fade = 1f - ring / 5f;
-                        lightPaint.setAlpha((int) (0xFF * Utilities.clamp01(.3f * fade * fade * intensity)));
+                        final int alpha = (int) (0xFF * Utilities.clamp01(.3f * fade * fade * intensity));
+                        if (alpha == 0) break;
+                        lightPaint.setAlpha(alpha);
                         canvas.drawCircle(cx, cy, radius - step * (ring + .5f), lightPaint);
                     }
                 } else {
@@ -1861,7 +1871,7 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         for (int ring = 0; ring < AVATAR_WASH_RINGS; ring++) {
             final float fade = 1f - (float) ring / AVATAR_WASH_RINGS;
             final int a = (int) (0xFF * Utilities.clamp01(.8f * fade * fade * intensity));
-            if (a <= 1) continue;
+            if (a <= 1) break;
             washPaint.setAlpha(a);
             canvas.drawCircle(cx, cy, radius - step * (ring + .5f), washPaint);
         }

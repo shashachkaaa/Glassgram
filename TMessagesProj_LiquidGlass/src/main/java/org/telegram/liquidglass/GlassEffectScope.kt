@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.LayoutDirection
 import io.github.neoruaa.glasmio.glass.render.BackdropEffectScope
 import io.github.neoruaa.glasmio.glass.render.RuntimeShader
@@ -27,13 +26,6 @@ internal class GlassEffectScope : BackdropEffectScope {
 
     override fun obtainRuntimeShader(key: String, string: String): RuntimeShader =
         shaders.getOrPut(string) { RuntimeShader(string) }
-
-    fun update(scope: DrawScope) {
-        density = scope.density
-        fontScale = scope.fontScale
-        size = scope.size
-        layoutDirection = scope.layoutDirection
-    }
 
     fun resetEffects() {
         padding = 0f

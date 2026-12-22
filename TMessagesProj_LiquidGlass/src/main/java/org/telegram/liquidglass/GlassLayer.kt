@@ -31,6 +31,7 @@ class GlassLayer {
     private val node = RenderNode("LiquidGlassLayer")
     private val clip = Path()
     private val radii = FloatArray(4)
+    private var padding = 0
 
     /**
      * Draws the glass at (0, 0) of [canvas], which must be hardware accelerated.
@@ -73,18 +74,18 @@ class GlassLayer {
             )
         ) {
             node.setRenderEffect(glass.renderEffect)
+            padding = ceil(glass.padding).toInt()
+            node.setPosition(-padding, -padding, ceil(width).toInt() + padding, ceil(height).toInt() + padding)
+            clip.rewind()
+            clip.addRoundRect(0f, 0f, width, height, r, r, Path.Direction.CW)
         }
 
-        val pad = ceil(glass.padding).toInt()
-        node.setPosition(-pad, -pad, ceil(width).toInt() + pad, ceil(height).toInt() + pad)
         val recording = node.beginRecording()
-        recording.translate(pad.toFloat(), pad.toFloat())
+        recording.translate(padding.toFloat(), padding.toFloat())
         backdrop.draw(recording)
         node.endRecording()
 
         canvas.save()
-        clip.rewind()
-        clip.addRoundRect(0f, 0f, width, height, r, r, Path.Direction.CW)
         canvas.clipPath(clip)
         canvas.drawRenderNode(node)
         // The View fallback must not replay Glasmio's design-only blend stack:

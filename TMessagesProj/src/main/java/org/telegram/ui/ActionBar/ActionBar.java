@@ -510,7 +510,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private int collectGlassgramPieces(RectF[] out, int[] tints) {
         int count = 0;
-        for (int surface : new int[]{GLASS_BACK, GLASS_PILL, GLASS_MENU}) {
+        for (int surface : GLASS_PIECES) {
             if (count < out.length && glassShown[surface] && !glassRect[surface].isEmpty()) {
                 out[count].set(glassRect[surface]);
                 tints[count] = 0;
@@ -1112,6 +1112,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     // Each piece swells, leans towards the finger and lights up under it like the
     // Kyant0/AndroidLiquidGlass catalog's LiquidButton, together with what it carries.
     private static final int GLASS_NONE = 0, GLASS_PILL = 1, GLASS_BACK = 2, GLASS_MENU = 3;
+    private static final int[] GLASS_PIECES = {GLASS_BACK, GLASS_PILL, GLASS_MENU};
+    private static final int[] GLASS_HIT_ORDER = {GLASS_BACK, GLASS_MENU, GLASS_PILL};
     private final LiquidPressEffect[] glassPress = new LiquidPressEffect[4];
     private final RectF[] glassRect = {new RectF(), new RectF(), new RectF(), new RectF()};
     private final boolean[] glassShown = new boolean[4];
@@ -1367,7 +1369,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         final float cx = menuView.getX() + child.getX() + child.getWidth() / 2f;
         final float cy = menuView.getY() + child.getY() + child.getHeight() / 2f;
-        for (int surface : new int[]{GLASS_BACK, GLASS_MENU, GLASS_PILL}) {
+        for (int surface : GLASS_HIT_ORDER) {
             final LiquidPressEffect effect = glassPress[surface];
             if (glassShown[surface] && glassRect[surface].contains(cx, cy)
                     && (effect != null && effect.isActive() || glassTransitionOutset(surface) > 0f || hasNavigationPulse())) {
@@ -1543,7 +1545,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             if (!handled) {
                 return;
             }
-            for (int surface : new int[]{GLASS_BACK, GLASS_MENU, GLASS_PILL}) {
+            for (int surface : GLASS_HIT_ORDER) {
                 if (glassShown[surface] && glassRect[surface].contains(ev.getX(), ev.getY())) {
                     glassPressed = surface;
                     break;
