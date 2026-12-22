@@ -426,10 +426,32 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         glassgramDimAnimator.start();
     }
 
+    // This notice arrives as text without a dedicated string resource. Only skip the
+    // informational message, leaving Premium prompts with choices and other limits alone.
+    private boolean isStoryPremiumNotice() {
+        if (progressViewStyle != ALERT_TYPE_MESSAGE || message == null || customView != null || items != null
+                || negative2ButtonText != null || neutralButtonText != null
+                || positiveButtonText != null && negativeButtonText != null) {
+            return false;
+        }
+        final String body = "Unfortunately, accounts without Premium have very strict limits on publishing stories.";
+        if (message.length() < body.length()) return false;
+        final String raw = message.toString();
+        if (body.equalsIgnoreCase(raw)) return true;
+        if (!raw.contains("Premium")) return false;
+        final String heading = "Telegram Premium required";
+        final String text = raw.trim().replaceAll("[\\s\u00a0]+", " ");
+        return body.equalsIgnoreCase(text) || (heading + " " + body).equalsIgnoreCase(text);
+    }
+
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         dismissed = false;
+        if (isStoryPremiumNotice()) {
+            dismissWithoutWindow();
+            return;
+        }
         if (showAsGlasmioChoice()) {
             return;
         }
@@ -517,7 +539,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         final org.telegram.liquidglass.GlasmioChoiceMenu.Session session = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(
             activity, row, entries, Theme.isCurrentThemeDark(), getThemedColor(Theme.key_featuredStickers_addButton),
             // after the chosen row's own listener, which runs right after this
-            () -> AndroidUtilities.runOnUIThread(this::onGlasmioChoiceClosed),
+            () -> AndroidUtilities.runOnUIThread(this::dismissWithoutWindow),
             title == null ? "" : title.toString(),
             LocaleController.getString(R.string.AccDescrExpandPanel), LocaleController.getString(R.string.AccDescrCollapsePanel));
         return session != null;
@@ -532,7 +554,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     }
 
     /** The dialog never showed: its platform dismiss listener (a fragment's showDialog) is told here. */
-    private void onGlasmioChoiceClosed() {
+    private void dismissWithoutWindow() {
         dismiss();
         if (platformDismissListener != null) {
             final DialogInterface.OnDismissListener listener = platformDismissListener;
@@ -2611,7 +2633,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         public void showGlasmio() {
             final AlertDialog d = alertDialog;
             final android.app.Activity activity = AndroidUtilities.findActivity(d.getContext());
-            if (activity == null || !org.telegram.messenger.GlassgramConfig.glassPanels
+            if (activity == null || !org.telegram.messenger.GlassgramConfig.glassPanels || d.isStoryPremiumNotice()
                     || d.progressViewStyle != ALERT_TYPE_MESSAGE || !d.canCacnel
                     || !d.dismissDialogByButtons || d.customView != null || d.bottomView != null
                     || d.aboveMessageView != null || d.topView != null || d.topResId != 0
