@@ -3233,6 +3233,7 @@ public class ChatActivity extends BaseFragment implements
 
         agentBotChat = dialog_id > 0 && AppGlobalConfig.getInstance(currentAccount).agentBotIds.contains(dialog_id);
         themeDelegate = parentThemeDelegate != null ? parentThemeDelegate : new ThemeDelegate();
+        observersGroup.addGlobal(NotificationCenter.glassgramHolidayChanged);
         if (themeDelegate.isThemeChangeAvailable(false)) {
             observersGroup.addGlobal(NotificationCenter.needSetDayNightTheme);
         }
@@ -3691,6 +3692,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public View createView(Context context) {
         Timer t = Timer.create("ChatActivity.createView");
+        removeWinterSnow();
 
         final GlassEngine glassEngine = getGlassEngine();
         if (parentChatActivity == null) {
@@ -7124,6 +7126,9 @@ public class ChatActivity extends BaseFragment implements
             @Override
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                 final ChatActivity chatToUpdate = parentChatActivity != null ? parentChatActivity : ChatActivity.this;
+                if (winterSnow != null && dy != 0) {
+                    winterSnow.push(0, -dy);
+                }
 
                 chatListView.invalidate();
                 if (chatListThanosEffect != null) {
@@ -7259,25 +7264,6 @@ public class ChatActivity extends BaseFragment implements
         glassEngine.addScrolledView(chatListView);
 
         contentView.addView(chatListView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        // glassGram: in the winter (GlassgramWinter), slow snow behind the messages, over the wallpaper
-        if (!inPreviewMode && org.telegram.messenger.GlassgramWinter.isAnimated()) {
-            winterSnow = new org.telegram.ui.Components.GlassgramSnowView(context);
-            winterSnow.setSlow(true);
-            winterSnow.setSurfaces(this::collectWinterSurfaces);
-            // the snow goes with the messages as they scroll, flung or dragged (not with the finger's
-            // other drags: a swipe to reply moves nothing under it)
-            winterSnow.setDragPushes(false);
-            final org.telegram.ui.Components.GlassgramSnowView snow = winterSnow;
-            chatListView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
-                @Override
-                public void onScrolled(@NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
-                    if (dy != 0) {
-                        snow.push(0, -dy);
-                    }
-                }
-            });
-            contentView.addView(winterSnow, contentView.indexOfChild(chatListView), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        }
 
         chatActivityFadeView = new ChatActivityFadeView(context);
         chatActivityFadeView.setResourcesProvider(themeDelegate);
@@ -9346,10 +9332,7 @@ public class ChatActivity extends BaseFragment implements
             });
         }
 
-        if (winterSnow != null) {
-            // the snow lying on the header's and the input's glass, over everything else of the chat
-            contentView.addView(winterSnow.createDriftLayer(context), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        }
+        checkWinterSnow();
         glassgramCheckLock();
         return fragmentView;
     }
@@ -9421,6 +9404,41 @@ public class ChatActivity extends BaseFragment implements
     private ActionBarMenuItem.Item glassgramLockItem;
     /** Snow behind the messages in the winter (GlassgramWinter), null otherwise. */
     private org.telegram.ui.Components.GlassgramSnowView winterSnow;
+    private View winterDriftLayer;
+
+    private void removeWinterSnow() {
+        if (winterSnow == null) return;
+        winterSnow.setRunning(false);
+        AndroidUtilities.removeFromParent(winterSnow);
+        AndroidUtilities.removeFromParent(winterDriftLayer);
+        winterSnow = null;
+        winterDriftLayer = null;
+    }
+
+    private void checkWinterSnow() {
+        if (inPreviewMode || !org.telegram.messenger.GlassgramWinter.showSnow()) {
+            removeWinterSnow();
+            return;
+        }
+        if (contentView == null || chatListView == null || chatListView.getParent() != contentView) return;
+        if (winterSnow == null) {
+            final Context context = contentView.getContext();
+            winterSnow = new org.telegram.ui.Components.GlassgramSnowView(context);
+            winterSnow.setSlow(true);
+            winterSnow.setSurfaces(this::collectWinterSurfaces);
+            winterSnow.setDragPushes(false);
+            // Falling snow stays behind both messages and round videos, even when enabled mid-playback.
+            int index = contentView.indexOfChild(chatListView);
+            if (videoPlayerContainer != null && videoPlayerContainer.getParent() == contentView) {
+                index = Math.min(index, contentView.indexOfChild(videoPlayerContainer));
+            }
+            contentView.addView(winterSnow, index, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            winterDriftLayer = winterSnow.createDriftLayer(context);
+            int lockIndex = glassgramLockView == null ? -1 : contentView.indexOfChild(glassgramLockView);
+            contentView.addView(winterDriftLayer, lockIndex, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
+        winterSnow.setRunning(!isPaused());
+    }
     private ActionBarMenuItem.Item glassgramHideItem;
     private GlassgramChatLockView glassgramLockView;
 
@@ -22154,7 +22172,10 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.messagesDidLoad) {
+        if (id == NotificationCenter.glassgramHolidayChanged) {
+            checkWinterSnow();
+            if (contentView != null) contentView.invalidateBackground();
+        } else if (id == NotificationCenter.messagesDidLoad) {
             didReceivedNotification_messagesDidLoad(id, account, args);
         } else {
             didReceivedNotification2(id, account, args);
@@ -31881,9 +31902,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
-        if (winterSnow != null) {
-            winterSnow.setRunning(true);
-        }
+        checkWinterSnow();
         glassgramUpdateBackCounter(false);
         // back after long away: locked again
         glassgramCheckLock();

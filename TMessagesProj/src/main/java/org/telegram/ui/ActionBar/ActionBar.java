@@ -1088,7 +1088,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             Drawable drawable = Theme.getCurrentHolidayDrawable();
             if (drawable != null && drawable.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
                 manualStart = true;
-                if (snowflakesEffect == null) {
+                if (org.telegram.messenger.GlassgramConfig.snowEnabled && snowflakesEffect == null) {
                     fireworksEffect = null;
                     snowflakesEffect = new SnowflakesEffect(0);
                     titleTextView[0].invalidate();
@@ -1702,7 +1702,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
 
-                if (Theme.canStartHolidayAnimation()) {
+                if (!org.telegram.messenger.GlassgramConfig.snowEnabled) {
+                    snowflakesEffect = null;
+                } else if (Theme.canStartHolidayAnimation()) {
                     if (snowflakesEffect == null) {
                         snowflakesEffect = new SnowflakesEffect(0);
                     }

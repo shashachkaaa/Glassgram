@@ -11654,6 +11654,7 @@
     <string name="GlassgramFontRestart">The new font is applied when glassGram starts again. Restart now?</string>
     <string name="GlassgramFontRestartNow">Restart</string>
     <string name="GlassgramFontRestartLater">Later</string>
+    <string name="GlassgramSnow">Snow</string>
     <string name="GlassgramAnimations">Animations</string>
     <string name="GlassgramIosTransitions">iOS-style Animations</string>
     <string name="GlassgramIosTransitionsInfo">Screens slide in from the right over the previous one, menus and sheets come out on a spring, tabs switch with a quick fade, sent messages fly out of the field and new ones spring into the chat, like on iPhone.</string>

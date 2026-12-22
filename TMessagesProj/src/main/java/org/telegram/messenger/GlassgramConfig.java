@@ -98,6 +98,8 @@ public class GlassgramConfig {
      * (GlassgramRemoteConfig) turns it off.
      */
     public static boolean holidayDecor = true;
+    /** Local preference for falling and settled snow, independent of the other decorations. */
+    public static boolean snowEnabled = true;
     /** glassGram's music player (ui/music) in place of Telegram's; its colors from the cover, its lyrics online. */
     public static boolean musicPlayer = true;
     public static boolean musicCoverColorsFull = true;
@@ -408,6 +410,7 @@ public class GlassgramConfig {
         iosTransitions = p.getBoolean("iosTransitions", true);
         frameStats = p.getBoolean("frameStats", false);
         holidayDecor = p.getBoolean("holidayDecor", true);
+        snowEnabled = p.getBoolean("snowEnabled", true);
         musicPlayer = p.getBoolean("musicPlayer", true);
         musicCoverColorsFull = p.getBoolean("musicCoverColorsFull", true);
         musicCoverColorsMini = p.getBoolean("musicCoverColorsMini", true);

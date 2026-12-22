@@ -2819,6 +2819,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         getNotificationCenter().addWeakObserver(this, NotificationCenter.profileMusicUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.updatedChatRanks);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.glassgramHolidayChanged);
         updateRowsIds();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
@@ -2971,6 +2972,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         getNotificationCenter().removeObserver(this, NotificationCenter.profileMusicUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.updatedChatRanks);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.glassgramHolidayChanged);
         if (avatarsViewPager != null) {
             avatarsViewPager.onDestroy();
         }
@@ -10409,7 +10411,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      */
     private void checkWinterProfile() {
         final boolean winter = isWinterProfile();
-        final boolean snow = winter && !hasMainTabs && org.telegram.messenger.GlassgramWinter.isAnimated() && fragmentView instanceof ViewGroup;
+        final boolean snow = winter && !hasMainTabs && org.telegram.messenger.GlassgramWinter.showSnow() && fragmentView instanceof ViewGroup;
         if (snow && winterProfileSnow == null) {
             winterProfileSnow = new org.telegram.ui.Components.GlassgramSnowView(fragmentView.getContext());
             winterProfileSnow.setSurfaces(this::collectWinterProfileSurfaces);
@@ -10627,7 +10629,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
-        if (id == NotificationCenter.glassgramProfileGiftLoaded) {
+        if (id == NotificationCenter.glassgramHolidayChanged) {
+            if (fragmentView != null) checkWinterProfile();
+        } else if (id == NotificationCenter.glassgramProfileGiftLoaded) {
             GlassgramProfileGift background = GlassgramBadges.getProfileBackground(userId);
             if (background != null && background.id.equals(args[0])) {
                 TLRPC.User user = getMessagesController().getUser(userId);

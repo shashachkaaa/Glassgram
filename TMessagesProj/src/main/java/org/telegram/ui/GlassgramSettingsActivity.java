@@ -227,6 +227,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
     private static final int ID_MUSIC_PLAYER = 182;
     private static final int ID_HIDE_HEADER_COUNTDOWN = 183;
     private static final int ID_CONVERSATION_STATS = 184;
+    private static final int ID_SNOW = 185;
     private static final int ID_INLINE_CARD = 500;
     private static final int ID_INLINE_EXAMPLES = 510;
     private static final int ID_MENU_ITEM = 300;
@@ -724,6 +725,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         items.add(UItem.asCheck(ID_MUSIC_PLAYER, getString(R.string.GlassgramMusicPlayerSetting)).setChecked(GlassgramConfig.musicPlayer));
         items.add(UItem.asShadow(getString(R.string.GlassgramMusicPlayerSettingInfo)));
         items.add(GlassgramSettingsCells.Header.main(getString(R.string.GlassgramAnimations)));
+        items.add(UItem.asCheck(ID_SNOW, getString(R.string.GlassgramSnow)).setChecked(GlassgramConfig.snowEnabled));
         items.add(UItem.asCheck(ID_IOS_TRANSITIONS, getString(R.string.GlassgramIosTransitions)).setChecked(GlassgramConfig.iosTransitions));
         items.add(UItem.asShadow(getString(R.string.GlassgramIosTransitionsInfo)));
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -1159,6 +1161,11 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             case ID_GLASS_PANELS:
                 value = GlassgramConfig.glassPanels = !GlassgramConfig.glassPanels;
                 GlassgramConfig.putBoolean("glassPanels", value);
+                break;
+            case ID_SNOW:
+                value = GlassgramConfig.snowEnabled = !GlassgramConfig.snowEnabled;
+                GlassgramConfig.putBoolean("snowEnabled", value);
+                org.telegram.messenger.GlassgramWinter.onChanged();
                 break;
             case ID_HIDE_HEADER_COUNTDOWN:
                 value = GlassgramConfig.hideHeaderCountdown = !GlassgramConfig.hideHeaderCountdown;

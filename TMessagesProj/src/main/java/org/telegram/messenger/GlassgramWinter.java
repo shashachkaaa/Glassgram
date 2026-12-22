@@ -181,6 +181,10 @@ public final class GlassgramWinter {
         return isActive() && LiteMode.isEnabled(LiteMode.FLAG_PARTICLES);
     }
 
+    public static boolean showSnow() {
+        return GlassgramConfig.snowEnabled && isAnimated();
+    }
+
     /** The choice or the rules changed: the look is looked at again at once. */
     public static void onChanged() {
         cachedAt = 0;

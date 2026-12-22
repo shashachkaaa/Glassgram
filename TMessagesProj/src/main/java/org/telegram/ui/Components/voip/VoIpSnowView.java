@@ -24,7 +24,7 @@ public class VoIpSnowView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (isPaused) {
+        if (isPaused || !org.telegram.messenger.GlassgramConfig.snowEnabled) {
             return;
         }
         if (snowflakesEffect != null) {

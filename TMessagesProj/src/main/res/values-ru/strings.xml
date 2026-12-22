@@ -357,6 +357,7 @@
     <string name="GlassgramFontRestart">Новый шрифт применится при следующем запуске glassGram. Перезапустить сейчас?</string>
     <string name="GlassgramFontRestartNow">Перезапустить</string>
     <string name="GlassgramFontRestartLater">Позже</string>
+    <string name="GlassgramSnow">Снег</string>
     <string name="GlassgramAnimations">Анимации</string>
     <string name="GlassgramIosTransitions">Анимации как в iOS</string>
     <string name="GlassgramIosTransitionsInfo">Экраны выезжают справа поверх предыдущего, меню и шторки появляются на пружине, вкладки переключаются плавным затуханием, отправленные сообщения вылетают из поля ввода, а новые плавно появляются в чате, как на iPhone.</string>

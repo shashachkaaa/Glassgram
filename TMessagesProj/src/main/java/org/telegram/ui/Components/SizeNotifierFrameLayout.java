@@ -664,6 +664,13 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private void checkSnowflake(Canvas canvas) {
+        if (!org.telegram.messenger.GlassgramConfig.snowEnabled) {
+            if (snowflakesEffect != null) {
+                snowflakesEffect = null;
+                post(staticChangedListener);
+            }
+            return;
+        }
         if (backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
             if (snowflakesEffect == null) {
                 snowflakesEffect = new SnowflakesEffect(1);

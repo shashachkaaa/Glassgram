@@ -390,7 +390,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final int[] winterHeaderTints = new int[6];
 
     private void checkWinterSnow() {
-        final boolean want = contentView != null && org.telegram.messenger.GlassgramWinter.isAnimated();
+        final boolean want = contentView != null && org.telegram.messenger.GlassgramWinter.showSnow();
         if (winterSnow != null && winterSnow.getParent() != contentView) {
             // the views were made again (the app's start, a theme): the snow goes into the new ones
             winterSnow.setRunning(false);
