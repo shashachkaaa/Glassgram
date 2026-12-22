@@ -20170,7 +20170,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public boolean glassgramSplit() {
-        // not where the attach button lives in the side controls (scheduled messages, comments)
+        // The split composer owns the attach button, including in channel comments.
         return org.telegram.messenger.GlassgramConfig.splitInput && isChat && !isStories && attachButton != null && parentFragment != null && sideButtons == null;
     }
 
@@ -21613,6 +21613,11 @@ public class ChatActivityEnterView extends FrameLayout implements
             this.sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
         }
         this.sideButtons = sideButtons;
+        // Switching attachment placement changes the field margins even with an empty draft.
+        requestLayout();
+        if (glassgramSegmentsListener != null) {
+            glassgramSegmentsListener.run();
+        }
         if (attachButton == null || attachLayout == null || attachLayout.getVisibility() == VISIBLE) {
             return;
         }

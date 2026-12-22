@@ -10496,13 +10496,16 @@ public class ChatActivity extends BaseFragment implements
 
     /** With the sidebar's button in the action bar, the attach button stays in the input (and over it) instead of the action bar's menu. */
     private boolean isAttachInSideButtons() {
-        // Channel comments use the same split composer as ordinary chats when enabled.
-        // Keep the legacy side attachment behavior when split input is disabled.
         if (chatMode == MODE_SCHEDULED) {
             return true;
         }
+        // A discussion opened from a post or a link may lack fwd_from on its last
+        // message. Use its source channel for composer layout only, not for reply routing.
         if (isComments) {
             return !GlassgramConfig.splitInput;
+        }
+        if (GlassgramConfig.splitInput && isThreadChat() && !isTopic && ChatObject.isChannelAndNotMegaGroup(replyOriginalChat)) {
+            return false;
         }
         // Saved Messages can keep its sidebar without moving attachment out of the composer.
         return isSidebarAttach() && !(isSavedMessagesSidebar() && GlassgramConfig.splitInput);
@@ -31902,6 +31905,9 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (isThreadChat() && !isTopic) {
+            updateSideButtonsForAttach();
+        }
         checkWinterSnow();
         glassgramUpdateBackCounter(false);
         // back after long away: locked again
@@ -37211,6 +37217,7 @@ public class ChatActivity extends BaseFragment implements
         if (isTopic) {
             replyingMessageObject.isTopicMainMessage = true;
         }
+        updateSideButtonsForAttach();
         updatePinnedTopicStarterMessage();
         updateTopPanel(false);
         updateBottomOverlay();

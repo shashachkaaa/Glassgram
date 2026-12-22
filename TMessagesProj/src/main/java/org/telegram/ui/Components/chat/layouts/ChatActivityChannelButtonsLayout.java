@@ -385,8 +385,15 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
             totalWidthRight = lerp(totalWidthRight, getMeasuredWidth() - right - dp(17.66f), wrapping);
         }
 
+        notifyButtonWidths();
+    }
+
+    private void notifyButtonWidths() {
         if (onButtonsTotalWidthChanged != null) {
-            onButtonsTotalWidthChanged.onButtonsTotalWidthChanged(totalWidthLeft, totalWidthRight);
+            // Hidden channel buttons can still be animating. Their offsets would force
+            // the comment composer back to a single background.
+            final boolean visible = getVisibility() == VISIBLE && totalVisibilityFactor > 0f;
+            onButtonsTotalWidthChanged.onButtonsTotalWidthChanged(visible ? totalWidthLeft : 0f, visible ? totalWidthRight : 0f);
         }
     }
 
@@ -405,8 +412,10 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
     @Override
     public void setVisibility(int visibility) {
+        final boolean changed = visibility != getVisibility();
         super.setVisibility(visibility);
         updateWrappingVisible(false);
+        if (changed) notifyButtonWidths();
     }
 
     @Override
