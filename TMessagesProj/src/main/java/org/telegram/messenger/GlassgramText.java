@@ -13,6 +13,10 @@ public final class GlassgramText {
     private static final int MAX_MARKS = 3;
 
     private static boolean isCombiningMark(int c) {
+        // No combining marks below U+0300 or among the basic Cyrillic letters.
+        if (c < 0x0300 || c >= 0x0400 && c < 0x0483) {
+            return false;
+        }
         final int type = Character.getType(c);
         return type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK;
     }
@@ -50,7 +54,12 @@ public final class GlassgramText {
             while (i < builder.length()) {
                 if (isCombiningMark(builder.charAt(i))) {
                     if (++run > MAX_MARKS) {
-                        builder.delete(i, i + 1);
+                        // One span adjustment per excess run, even for thousands of marks.
+                        int end = i + 1;
+                        while (end < builder.length() && isCombiningMark(builder.charAt(end))) {
+                            end++;
+                        }
+                        builder.delete(i, end);
                         continue;
                     }
                 } else {

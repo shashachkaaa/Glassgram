@@ -266,6 +266,7 @@ public class LiquidPressEffect {
         buttonWidth = right - left;
         buttonHeight = bottom - top;
         button.setSource(buttonGlass != null || buttonBackdrop != null ? buttonSource : null);
+        button.setThemeDark(org.telegram.ui.ActionBar.Theme.isCurrentThemeDark());
         button.setSurfaceColor(surfaceColor);
         button.setTint(tint);
         button.setCornerRadius(radius >= Math.min(buttonWidth, buttonHeight) / 2f - 0.5f ? Float.POSITIVE_INFINITY : radius);
@@ -291,9 +292,9 @@ public class LiquidPressEffect {
         if (Color.alpha(backgroundColor) == 0) {
             return 0;
         }
-        final boolean dark = androidx.core.graphics.ColorUtils.calculateLuminance(backgroundColor | 0xFF000000) < 0.5f;
-        final float alpha = Math.min(Color.alpha(backgroundColor) / 255f, org.telegram.liquidglass.BackdropGlass.tintAlpha(dark));
-        return androidx.core.graphics.ColorUtils.setAlphaComponent(backgroundColor, (int) (alpha * 255));
+        // Theme backgrounds describe legacy panel paint, not the glass face.
+        // Preserve opaque non-glass buttons and explicit action tints separately.
+        return Color.alpha(backgroundColor) == 255 ? backgroundColor : Color.TRANSPARENT;
     }
 
     private SpringAnimation spring(FloatValueHolder holder, float threshold) {
@@ -509,12 +510,13 @@ public class LiquidPressEffect {
         final float scaleBaseY = 1f + swell / height;
 
         final float maxOffset = Math.min(width, height);
-        final float initialDerivative = 0.05f;
+        // as Glasmio's press in glassGram (scripts/prepare_glasmio_glass.py): it follows the drag less
+        final float initialDerivative = 0.03f;
         curTx = maxOffset * (float) Math.tanh(initialDerivative * ox / maxOffset);
         curTy = maxOffset * (float) Math.tanh(initialDerivative * oy / maxOffset);
 
         // The drag stretch too is 4dp at most along each side, whatever the surface's size
-        final float maxStretch = AndroidUtilities.dpf2(4);
+        final float maxStretch = AndroidUtilities.dpf2(2.5f);
         final float maxDimension = Math.max(width, height);
         final double angle = Math.atan2(oy, ox);
         // The stretch grows with the drag up to one size of the surface, then holds

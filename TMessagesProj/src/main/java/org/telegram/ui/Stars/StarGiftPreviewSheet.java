@@ -77,7 +77,6 @@ import org.telegram.ui.Gifts.GiftSheet;
 import org.telegram.ui.bots.AffiliateProgramFragment;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -418,7 +417,7 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         drawable.setRadius(dp(28));
         drawable.setColorProvider(new BlurredBackgroundColorProviderThemed(resourcesProvider, Theme.key_windowBackgroundWhite));
         if (glassSourceRenderNode != null && LiquidTabBarView.isSupported() && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
-            // glassGram: the library's LiquidBottomTabs, over what the glass was made of
+            // glassGram: Glasmio's tab bar, over what the glass was made of
             tabsSelectorView.setLiquid(container, glassSourceRenderNode, resourcesProvider);
         } else {
             tabsSelectorView.setBackground(drawable);
@@ -437,7 +436,6 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         iBlur3Capture = new ViewGroupPartRenderer(recyclerListView, containerView, recyclerListView::drawChild);
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
     }
 
     @Override
@@ -977,7 +975,7 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         }
 
         /*
-         * glassGram: the tabs as the library's LiquidBottomTabs (LiquidTabBarView): the glass
+         * glassGram: the tabs as Glasmio's tab bar (LiquidTabBarView): the glass
          * capsule with the drop that rides between them. The tabs stay these GlassTabViews,
          * laid out but not drawn in their row, and painted into the bar's slots.
          */

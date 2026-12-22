@@ -8,6 +8,9 @@ apply plugin: 'idea'
 idea {
     module {
         excludeDirs += [
+            file('jni/twidget/twidget'),
+            file('jni/twidget/widget-sandbox'),
+            file('jni/twidget/nova-safe'),
             file('jni/td'),
             file('jni/third_party/absl'),
             file('jni/third_party/boringssl'),
@@ -181,8 +184,7 @@ android {
 
     defaultConfig {
         // Chaquopy requires API 24.
-        minSdk 24
-
+        minSdk 31
         ndk {
             abiFilters(*rootProject.glassgramAbis)
         }

@@ -26,6 +26,9 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
+            if (ring != null) {
+                updateRingColors();
+            }
             if (progress != null) {
                 final int color = Theme.getColor(Theme.key_featuredStickers_addButton, themeResourcesProvider);
                 if (color != themedProgressColor) {
@@ -44,6 +47,10 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     private float downX, downY, pull;
     private boolean eligible, dragging, refreshing;
     private int pointerId = -1;
+    /** Glasmio's refresh ring in place of the drop: no disc, the ring in the gap the pull opens. */
+    private final org.telegram.liquidglass.GlasmioRefreshRingView ring;
+    private android.view.VelocityTracker velocityTracker;
+    private android.animation.ValueAnimator settle;
 
     public FeedRefreshLayout(Context context, View scrollingChild, Theme.ResourcesProvider resourcesProvider, Runnable onRefresh) {
         super(context);
@@ -72,7 +79,62 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
             }
             return true;
         });
+        if (glasmioAllowed()) {
+            indicator.setVisibility(GONE);
+            ring = new org.telegram.liquidglass.GlasmioRefreshRingView(context);
+            ring.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(ring, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 112, Gravity.TOP));
+            updateRingColors();
+        } else {
+            ring = null;
+        }
         resetIndicator();
+    }
+
+    private static boolean glasmioAllowed() {
+        return org.telegram.liquidglass.GlasmioRefreshRingView.isSupported()
+            && org.telegram.messenger.GlassgramConfig.glassPanels
+            && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS);
+    }
+
+    private void updateRingColors() {
+        final int background = Theme.getColor(Theme.key_windowBackgroundWhite, themeResourcesProvider);
+        ring.setColors(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, themeResourcesProvider),
+            org.telegram.messenger.AndroidUtilities.computePerceivedBrightness(background) < 0.5f);
+    }
+
+    /** The content and the ring's reveal follow one pull, in px. */
+    private void setRingPull(float value) {
+        pull = value;
+        scrollingChild.setTranslationY(value);
+        ring.setPull(value);
+    }
+
+    private void settleRing(float to, Runnable end) {
+        if (settle != null) {
+            settle.cancel();
+        }
+        settle = android.animation.ValueAnimator.ofFloat(pull, to);
+        settle.setDuration(300);
+        settle.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        settle.addUpdateListener(a -> setRingPull((float) a.getAnimatedValue()));
+        settle.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override
+            public void onAnimationCancel(android.animation.Animator animation) {
+                cancelled = true;
+            }
+            @Override
+            public void onAnimationEnd(android.animation.Animator animation) {
+                if (settle == animation) {
+                    settle = null;
+                }
+                if (!cancelled && end != null) {
+                    end.run();
+                }
+            }
+        });
+        settle.start();
     }
 
     /**
@@ -81,6 +143,9 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
      */
     public void setIndicatorGlass(org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory,
                                   org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider colors) {
+        if (ring != null) {
+            return;
+        }
         indicator.setElevation(0);
         indicator.setBackground(factory.create(indicator).setColorProvider(colors).setRadius(dp(20)));
         // The glass's shadow and rim reach a few dp past the disc; let them draw instead of cutting them square.
@@ -126,6 +191,9 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     public boolean onTouchEvent(MotionEvent event) {
         if (!dragging) return super.onTouchEvent(event);
         int index = event.findPointerIndex(pointerId);
+        if (ring != null) {
+            return onRingTouchEvent(event, index);
+        }
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_MOVE:
                 if (index < 0) {
@@ -159,7 +227,44 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
         return true;
     }
 
+    private boolean onRingTouchEvent(MotionEvent event, int index) {
+        if (velocityTracker == null) {
+            velocityTracker = android.view.VelocityTracker.obtain();
+        }
+        velocityTracker.addMovement(event);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE:
+                if (index < 0) {
+                    finishPull(false);
+                    break;
+                }
+                if (settle != null) {
+                    settle.cancel();
+                }
+                scrollingChild.animate().cancel();
+                setRingPull(Math.min(dp(112), Math.max(0, (event.getY(index) - downY - touchSlop) * .5f)));
+                break;
+            case MotionEvent.ACTION_UP:
+                velocityTracker.computeCurrentVelocity(1000);
+                releaseVelocity = velocityTracker.getYVelocity(pointerId);
+                finishPull(pull >= ring.revealPx());
+                break;
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_POINTER_UP:
+                finishPull(false);
+                break;
+        }
+        return true;
+    }
+
+    private float releaseVelocity;
+
     private void finishPull(boolean trigger) {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
         dragging = eligible = false;
         pointerId = -1;
         getParent().requestDisallowInterceptTouchEvent(false);
@@ -173,6 +278,13 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
 
     /** The drop comes out under a header that the list scrolls beneath. */
     public void setIndicatorTop(int top) {
+        if (ring != null) {
+            LayoutParams ringParams = (LayoutParams) ring.getLayoutParams();
+            if (ringParams.topMargin != top) {
+                ringParams.topMargin = top;
+                ring.requestLayout();
+            }
+        }
         LayoutParams params = (LayoutParams) indicator.getLayoutParams();
         if (params.topMargin == top) return;
         params.topMargin = top;
@@ -182,6 +294,13 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     public void setRefreshing(boolean refreshing) {
         boolean wasRefreshing = this.refreshing;
         this.refreshing = refreshing;
+        if (ring != null) {
+            scrollingChild.animate().cancel();
+            ring.setRefreshing(refreshing, wasRefreshing ? 0 : releaseVelocity);
+            releaseVelocity = 0;
+            settleRing(refreshing ? ring.revealPx() : 0, refreshing ? null : this::resetIndicator);
+            return;
+        }
         indicator.animate().cancel();
         scrollingChild.animate().cancel();
         if (refreshing) {
@@ -197,6 +316,13 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     }
 
     private void resetIndicator() {
+        if (ring != null) {
+            if (settle != null) {
+                settle.cancel();
+            }
+            setRingPull(0);
+            return;
+        }
         indicator.setVisibility(INVISIBLE);
         indicator.setTranslationY(-dp(48));
         indicator.setAlpha(0);
@@ -208,11 +334,15 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (refreshing && !progress.isRunning()) progress.start();
+        if (ring == null && refreshing && !progress.isRunning()) progress.start();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        if (ring != null && settle != null) {
+            settle.cancel();
+            setRingPull(refreshing ? ring.revealPx() : 0);
+        }
         progress.stop();
         indicator.animate().cancel();
         scrollingChild.animate().cancel();

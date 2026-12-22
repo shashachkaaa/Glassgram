@@ -72,7 +72,6 @@ import org.telegram.ui.Components.ViewBehindBackdrop;
 import org.telegram.ui.Components.LiquidPressEffect;
 import org.telegram.liquidglass.GlassLayer;
 import org.telegram.ui.Components.SectionsScrollView;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.SnowflakesEffect;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -179,7 +178,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private View.OnTouchListener interceptTouchEventListener;
     private final Theme.ResourcesProvider resourcesProvider;
 
-    SizeNotifierFrameLayout contentView;
+    /** Draws the frosted background under the action bar and its action mode. */
+    public interface BlurredBackgroundDrawer {
+        void drawBlurRect(Canvas canvas, float y, Rect rect, Paint scrimPaint);
+    }
+
+    private BlurredBackgroundDrawer blurredBackgroundDrawer;
     boolean blurredBackground;
     public Paint blurScrimPaint = new Paint();
     Rect rectTmp = new Rect();
@@ -338,6 +342,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
         glassgramAppear = appear;
+        invalidate();
+        glassgramFollowerAppear(appear);
         if (appear >= 1f) {
             setRenderEffect(null);
             setTransitionAlpha(1f);
@@ -386,7 +392,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return false;
         }
         final float outset = glassTransitionOutset(surface);
-        out.inset(-outset, -outset);
+        expandGlassBounds(out, r, outset);
         if (effect != null && effect.isActive()) {
             effect.mapRect(out.left, out.top, out.right, out.bottom, out);
         }
@@ -504,7 +510,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private int collectGlassgramPieces(RectF[] out, int[] tints) {
         int count = 0;
-        for (int surface : new int[]{GLASS_BACK, GLASS_PILL, GLASS_MENU}) {
+        for (int surface : GLASS_PIECES) {
             if (count < out.length && glassShown[surface] && !glassRect[surface].isEmpty()) {
                 out[count].set(glassRect[surface]);
                 tints[count] = 0;
@@ -847,6 +853,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private int menuRise;
     private SimpleActionBarMenuOverlay openMenuOverlay;
     private ActionBarMenuItem openMenuItem;
+    private boolean nativeMenuPillHidden;
     private final RectF menuItemRect = new RectF();
 
     /**
@@ -944,7 +951,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     /** A menu growing out of the pill of the buttons takes over its glass and its buttons. */
+    @Override
+    public void setNativeMenuPillHidden(boolean hidden) {
+        if (nativeMenuPillHidden == hidden) return;
+        nativeMenuPillHidden = hidden;
+        invalidate();
+        if (menu != null) menu.invalidate();
+    }
+
     private boolean isMenuPillInOverlay() {
+        if (nativeMenuPillHidden) return true;
         return openMenuItem != null && openMenuItem.getParent() == menu && getMenuItemGlassRect(openMenuItem, menuItemRect);
     }
 
@@ -1072,7 +1088,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             Drawable drawable = Theme.getCurrentHolidayDrawable();
             if (drawable != null && drawable.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
                 manualStart = true;
-                if (snowflakesEffect == null) {
+                if (org.telegram.messenger.GlassgramConfig.snowEnabled && snowflakesEffect == null) {
                     fireworksEffect = null;
                     snowflakesEffect = new SnowflakesEffect(0);
                     titleTextView[0].invalidate();
@@ -1096,6 +1112,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     // Each piece swells, leans towards the finger and lights up under it like the
     // Kyant0/AndroidLiquidGlass catalog's LiquidButton, together with what it carries.
     private static final int GLASS_NONE = 0, GLASS_PILL = 1, GLASS_BACK = 2, GLASS_MENU = 3;
+    private static final int[] GLASS_PIECES = {GLASS_BACK, GLASS_PILL, GLASS_MENU};
+    private static final int[] GLASS_HIT_ORDER = {GLASS_BACK, GLASS_MENU, GLASS_PILL};
     private final LiquidPressEffect[] glassPress = new LiquidPressEffect[4];
     private final RectF[] glassRect = {new RectF(), new RectF(), new RectF(), new RectF()};
     private final boolean[] glassShown = new boolean[4];
@@ -1206,6 +1224,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return glassMode || glassButtons;
     }
 
+    /** The glass of the menu's buttons as last drawn, in this bar's coordinates; false while it isn't shown. */
+    public boolean getDrawnMenuGlassRect(RectF out) {
+        if (!glassShown[GLASS_MENU] || glassRect[GLASS_MENU].isEmpty()) return false;
+        out.set(glassRect[GLASS_MENU]);
+        return true;
+    }
+
     // While a glass piece swells and stretches it goes past the bar, so the parent must not clip the bar
     private ViewGroup glassUnclippedParent;
 
@@ -1220,7 +1245,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private void glassRestoreClip() {
-        if (glassUnclippedParent == null || glassPressed != GLASS_NONE) {
+        if (glassUnclippedParent == null || glassPressed != GLASS_NONE || hasNavigationPulse()) {
             return;
         }
         for (LiquidPressEffect effect : glassPress) {
@@ -1267,16 +1292,61 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return GLASS_NONE;
     }
 
+    private org.telegram.liquidglass.GlasmioHeaderMotion navigationPulse;
+
+    boolean hasNavigationPulse() {
+        return navigationPulse != null;
+    }
+
+    void pulseChatButtons() {
+        if (!glassMode || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        if (navigationPulse == null) {
+            navigationPulse = new org.telegram.liquidglass.GlasmioHeaderMotion();
+            navigationPulse.reset(false, false);
+            glassUnclip();
+            android.view.Choreographer.getInstance().postFrameCallback(this::advanceNavigationPulse);
+        } else {
+            navigationPulse.retrigger();
+        }
+    }
+
+    private void advanceNavigationPulse(long frameTimeNanos) {
+        if (navigationPulse == null) return;
+        navigationPulse.frame(frameTimeNanos, 1f, false);
+        if (!isAttachedToWindow() || navigationPulse.settled()) {
+            navigationPulse = null;
+        } else {
+            android.view.Choreographer.getInstance().postFrameCallback(this::advanceNavigationPulse);
+        }
+        invalidate();
+    }
+
+    private float navigationScale(float size, boolean horizontal) {
+        return navigationPulse == null || glassgramContentOnly ? 1f
+                : navigationPulse.scale(size, dp(16), horizontal);
+    }
+
+    private void expandGlassBounds(RectF bounds, RectF resting, float outset) {
+        bounds.inset(-outset, -outset);
+        if (hasNavigationPulse()) {
+            bounds.inset(bounds.width() * (1f - navigationScale(resting.width(), true)) * .5f,
+                    bounds.height() * (1f - navigationScale(resting.height(), false)) * .5f);
+        }
+    }
+
     private void glassTransform(Canvas canvas, int surface) {
         final LiquidPressEffect effect = glassPress[surface];
         final boolean pressed = effect != null && effect.isActive();
         final float outset = glassShown[surface] ? glassTransitionOutset(surface) : 0f;
-        if (!pressed && outset == 0f) {
+        if (!pressed && outset == 0f && !hasNavigationPulse()) {
             return;
         }
         final RectF r = glassRect[surface];
         if (r.isEmpty()) {
             return;
+        }
+        if (hasNavigationPulse() && glassShown[surface]) {
+            canvas.scale(navigationScale(r.width(), true), navigationScale(r.height(), false), r.centerX(), r.centerY());
         }
         if (pressed) {
             canvas.translate(r.left - outset, r.top - outset);
@@ -1299,10 +1369,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         final float cx = menuView.getX() + child.getX() + child.getWidth() / 2f;
         final float cy = menuView.getY() + child.getY() + child.getHeight() / 2f;
-        for (int surface : new int[]{GLASS_BACK, GLASS_MENU, GLASS_PILL}) {
+        for (int surface : GLASS_HIT_ORDER) {
             final LiquidPressEffect effect = glassPress[surface];
             if (glassShown[surface] && glassRect[surface].contains(cx, cy)
-                    && (effect != null && effect.isActive() || glassTransitionOutset(surface) > 0f)) {
+                    && (effect != null && effect.isActive() || glassTransitionOutset(surface) > 0f || hasNavigationPulse())) {
                 canvas.translate(-menuView.getX(), -menuView.getY());
                 glassTransform(canvas, surface);
                 canvas.translate(menuView.getX(), menuView.getY());
@@ -1341,14 +1411,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final RectF drawRect = glassDrawRect;
         drawRect.set(r);
         if (!r.isEmpty()) {
-            drawRect.inset(-outset, -outset);
+            expandGlassBounds(drawRect, r, outset);
         }
         final BlurredBackgroundDrawable glass = drawable instanceof BlurredBackgroundDrawable ? (BlurredBackgroundDrawable) drawable : null;
         // Sample the backdrop at the expanded bounds. Layout and touch use the resting shape.
         if (glass != null) {
             glass.setRadiusScale(LiquidPressEffect.radiusScale(r.width(), r.height(), drawRect));
         }
-        if (outset > 0f) {
+        if (outset > 0f || hasNavigationPulse()) {
             drawable.setBounds(
                 Math.round(drawRect.left) - padding, Math.round(drawRect.top) - padding,
                 Math.round(drawRect.right) + padding, Math.round(drawRect.bottom) + padding);
@@ -1475,7 +1545,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             if (!handled) {
                 return;
             }
-            for (int surface : new int[]{GLASS_BACK, GLASS_MENU, GLASS_PILL}) {
+            for (int surface : GLASS_HIT_ORDER) {
                 if (glassShown[surface] && glassRect[surface].contains(ev.getX(), ev.getY())) {
                     glassPressed = surface;
                     break;
@@ -1531,6 +1601,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private boolean drawChildGlass(Canvas canvas, View child, long drawingTime) {
+        // In glass-buttons-only bars the surface is drawn here, rather than in dispatchDraw.
+        if (child == menu && nativeMenuPillHidden) {
+            glassShown[GLASS_MENU] = false;
+            return false;
+        }
         final int surface = glassSurfaceOf(child);
         if (surface == GLASS_NONE) {
             return drawChildContent(canvas, child, drawingTime);
@@ -1555,6 +1630,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
                 glass.setColors(itemsColor, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
                 glass.setAlpha((int) (255 * glassButtonAlpha(child)));
+                if (glassgramContentOnly) {
+                    final boolean result = drawChildContent(canvas, child, drawingTime);
+                    canvas.restore();
+                    return result;
+                }
                 // glassGram: the capsule is the library's LiquidButton over what is under the bar
                 glassButtonBackdrop.setArea(r);
                 final GlassLayer.Backdrop liquidBackdrop = !glassButtonBackdrop.isDrawing() && glassButtonBackdrop.isAvailable() ? glassButtonBackdrop : null;
@@ -1587,20 +1667,20 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private boolean drawChildContent(Canvas canvas, View child, long drawingTime) {
-        if (parentFragment != null && parentFragment.getParentLayout() != null && parentFragment.getParentLayout().isActionBarInCrossfade()) {
+        if (!glassgramContentOnly && parentFragment != null && parentFragment.getParentLayout() != null && parentFragment.getParentLayout().isActionBarInCrossfade()) {
             return false;
         }
         if (drawBackButton && child == backButtonImageView) {
             return true;
         }
-        if (child == menu && openMenuItem != null && isMenuPillInOverlay()) {
+        if (child == menu && isMenuPillInOverlay()) {
             return true;
         }
 
         boolean clip = shouldClipChild(child);
         if (clip) {
             canvas.save();
-            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0), getMeasuredWidth(), getMeasuredHeight());
+            canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
         if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
@@ -1622,7 +1702,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
 
-                if (Theme.canStartHolidayAnimation()) {
+                if (!org.telegram.messenger.GlassgramConfig.snowEnabled) {
+                    snowflakesEffect = null;
+                } else if (Theme.canStartHolidayAnimation()) {
                     if (snowflakesEffect == null) {
                         snowflakesEffect = new SnowflakesEffect(0);
                     }
@@ -1978,7 +2060,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 if (blurredBackground && drawBlur && actionModeColor != 0 && !glassMode) {
                     rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
                     blurScrimPaint.setColor(actionModeColor);
-                    contentView.drawBlurRect(canvas, 0, rectTmp, blurScrimPaint, true);
+                    blurredBackgroundDrawer.drawBlurRect(canvas, 0, rectTmp, blurScrimPaint);
                 }
                 super.dispatchDraw(canvas);
             }
@@ -1992,22 +2074,6 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ActionBar.this.invalidate();
                 if (doOnActionModeFactorChanged != null) {
                     doOnActionModeFactorChanged.run();
-                }
-            }
-
-            @Override
-            protected void onAttachedToWindow() {
-                super.onAttachedToWindow();
-                if (contentView != null) {
-                    contentView.blurBehindViews.add(this);
-                }
-            }
-
-            @Override
-            protected void onDetachedFromWindow() {
-                super.onDetachedFromWindow();
-                if (contentView != null) {
-                    contentView.blurBehindViews.remove(this);
                 }
             }
         };
@@ -2024,7 +2090,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.backgroundColor(actionMode, Theme.key_actionBarActionModeDefault, resourcesProvider);
         }
         addView(actionMode, indexOfChild(backButtonImageView));
-        actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+        actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionMode.getLayoutParams();
         layoutParams.height = LayoutHelper.MATCH_PARENT;
         layoutParams.width = LayoutHelper.MATCH_PARENT;
@@ -2359,7 +2425,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             ThemeBind.backgroundColor(actionModeTop, Theme.key_actionBarActionModeDefaultTop, resourcesProvider);
             addView(actionModeTop);
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
-            layoutParams.height = AndroidUtilities.statusBarHeight;
+            layoutParams.height = getStatusBarInset();
             layoutParams.width = LayoutHelper.MATCH_PARENT;
             layoutParams.gravity = Gravity.TOP | Gravity.LEFT;
             actionModeTop.setLayoutParams(layoutParams);
@@ -2660,14 +2726,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         ignoreLayoutRequest = true;
         if (actionModeTop != null) {
             FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) actionModeTop.getLayoutParams();
-            layoutParams.height = AndroidUtilities.statusBarHeight;
+            layoutParams.height = getStatusBarInset();
         }
         if (actionMode != null) {
-            actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+            actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         }
         ignoreLayoutRequest = false;
 
-        setMeasuredDimension(width, actionBarHeight + (occupyStatusBar ? AndroidUtilities.statusBarHeight : 0) + extraHeight);
+        setMeasuredDimension(width, actionBarHeight + (occupyStatusBar ? getStatusBarInset() : 0) + extraHeight);
 
         int textLeft;
         if (backButtonImageView != null && backButtonImageView.getVisibility() != GONE) {
@@ -2797,7 +2863,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        int additionalTop = occupyStatusBar ? AndroidUtilities.statusBarHeight : 0;
+        int additionalTop = occupyStatusBar ? getStatusBarInset() : 0;
         if (prevWidth != getMeasuredWidth()) {
             prevWidth = getMeasuredWidth();
             checkAvatarContainerWidth(animatorAvatarContainerWidth.isAnimating());
@@ -3059,10 +3125,27 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return isSearchFieldVisible;
     }
 
+    /** The status bar's height of the bar's own window (a sheet's) when it has insets of its own; -1: the app's. */
+    private int statusBarInsetOverride = -1;
+
+    public void setStatusBarInsetOverride(int inset) {
+        if (statusBarInsetOverride != inset) {
+            statusBarInsetOverride = inset;
+            if (actionMode != null) {
+                actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
+            }
+            requestLayout();
+        }
+    }
+
+    protected int getStatusBarInset() {
+        return statusBarInsetOverride >= 0 ? statusBarInsetOverride : AndroidUtilities.statusBarHeight;
+    }
+
     public void setOccupyStatusBar(boolean value) {
         occupyStatusBar = value;
         if (actionMode != null) {
-            actionMode.setPadding(0, occupyStatusBar ? AndroidUtilities.statusBarHeight : 0, 0, 0);
+            actionMode.setPadding(0, occupyStatusBar ? getStatusBarInset() : 0, 0, 0);
         }
     }
 
@@ -3485,10 +3568,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         return Theme.getColor(key, resourcesProvider);
     }
 
-    public void setDrawBlurBackground(SizeNotifierFrameLayout contentView) {
+    public void setDrawBlurBackground(BlurredBackgroundDrawer drawer) {
         blurredBackground = true;
-        this.contentView = contentView;
-        contentView.blurBehindViews.add(this);
+        blurredBackgroundDrawer = drawer;
         setBackground(null);
     }
 
@@ -3692,9 +3774,65 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         super.draw(canvas);
     }
 
+    /** Foreground artwork only for Glasmio's own navigation header component. */
+    public void drawGlasmioHeaderArtwork(Canvas canvas) {
+        final boolean previous = glassgramContentOnly;
+        glassgramContentOnly = true;
+        try {
+            dispatchDraw(canvas);
+        } finally {
+            glassgramContentOnly = previous;
+        }
+        // What lies on the pill from outside the bar (the stories collapsed into the chats list's
+        // header, their avatars and title) is the header's too: left out, the moving header had
+        // an empty pill, and the row stayed on the sliding page under it, a second header
+        final View follower = glassPillFollower;
+        if (glassgramFollowerOnPill() && follower.getAlpha() > 0.5f) {
+            canvas.save();
+            canvas.clipRect(0, 0, getWidth(), getHeight());
+            canvas.translate(follower.getX() - getX(), follower.getY() - getY());
+            try {
+                follower.draw(canvas);
+            } catch (RuntimeException e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+            canvas.restore();
+        }
+    }
+
+    private boolean glassgramFollowerHidden;
+
+    private boolean glassgramFollowerOnPill() {
+        final View follower = glassPillFollower;
+        return follower != null && glassMode && glassShown[GLASS_PILL] && follower.getVisibility() == VISIBLE
+                && follower.getParent() == getParent();
+    }
+
+    /** The pill's follower goes and comes back with the bar while ActionBarLayout draws the header in place. */
+    private void glassgramFollowerAppear(float appear) {
+        final View follower = glassPillFollower;
+        if (follower == null) {
+            return;
+        }
+        if (appear >= 1f) {
+            if (glassgramFollowerHidden) {
+                glassgramFollowerHidden = false;
+                follower.setTransitionAlpha(1f);
+            }
+            return;
+        }
+        if (!glassgramFollowerHidden && !glassgramFollowerOnPill()) {
+            return;
+        }
+        glassgramFollowerHidden = true;
+        follower.setTransitionAlpha(appear);
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        if (drawSectionsBackground) {
+        // A hidden live header must not leave artwork in a newly recorded page layer.
+        if (!glassgramContentOnly && glassgramAppear <= 0f) return;
+        if (drawSectionsBackground && !glassgramContentOnly) {
             final int color = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundGray), customHeaderAlpha / 255f);
 
             final int t = getHeight() - extraHeight;
@@ -3900,18 +4038,14 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             drawGlassNecks(canvas);
         }
 
-        if (blurredBackground && actionBarColor != Color.TRANSPARENT) {
+        if (!glassgramContentOnly && blurredBackground && actionBarColor != Color.TRANSPARENT) {
             rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
             blurScrimPaint.setColor(actionBarColor);
-            if (adaptiveBackground) {
-                contentView.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint, true, 1.0f - adaptive_backgroundFactor());
-            } else {
-                contentView.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint, true);
-            }
+            blurredBackgroundDrawer.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint);
         }
 
         isAnimationsAllowed = true;
-        if (doNotDrawChild) {
+        if (doNotDrawChild && !glassgramContentOnly) {
             if (skipDrawChildBackAlpha > 0f && backButtonImageView != null && backButtonImageView.getVisibility() == VISIBLE) {
                 canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * skipDrawChildBackAlpha));
                 drawChild(canvas, backButtonImageView, getDrawingTime());

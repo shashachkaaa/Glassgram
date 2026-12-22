@@ -197,6 +197,7 @@ public class SlideChooseView extends FrameLayout {
         }
         final int background = getThemedColor(Theme.key_windowBackgroundWhite);
         final boolean dark = ColorUtils.calculateLuminance(background | 0xFF000000) < 0.5f;
+        liquidView.setBackdropColor(background);
         liquidView.setColors(getThemedColor(Theme.key_switchTrackChecked), LiquidSliderView.trackColor(dark), 0);
     }
 

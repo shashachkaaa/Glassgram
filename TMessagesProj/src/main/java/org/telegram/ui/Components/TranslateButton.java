@@ -167,8 +167,142 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
 
     }
 
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session nativeMenu;
+
+    /**
+     * glassGram: the menu as Glasmio's (the native glass menu that grows out of the button), with
+     * the same items: the language to translate to (a submenu of them), don't translate, hide,
+     * and the Cocoon note. Telegram's popup stays for devices without the glass host.
+     */
+    private boolean openNativeMenu(TranslateController translateController) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S || !GlassgramConfig.glassPanels
+                || !GlassgramConfig.iosTransitions || nativeMenu != null) {
+            return false;
+        }
+        final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null) {
+            return false;
+        }
+        final int iconColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider);
+        final String detectedLanguage = translateController.getDialogDetectedLanguage(dialogId);
+        final String detectedLanguageNameAccusative = TranslateAlert2.languageName(detectedLanguage, accusative);
+        final String currentTranslateTo = translateController.getDialogTranslateTo(dialogId);
+
+        // the languages, as in the popup's second page: the current one, the suggested ones, all
+        final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> languages = new ArrayList<>();
+        final HashSet<String> listed = new HashSet<>();
+        if (currentTranslateTo != null) {
+            final String displayName = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(currentTranslateTo));
+            if (displayName != null) {
+                languages.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(displayName, null, true, false,
+                    true, null, false, null, null));
+                listed.add(currentTranslateTo);
+            }
+        }
+        boolean separator = false;
+        for (int pass = 0; pass < 2; pass++) {
+            final ArrayList<TranslateController.Language> list = pass == 0
+                ? TranslateController.getSuggestedLanguages(currentTranslateTo) : TranslateController.getLanguages();
+            for (TranslateController.Language lng : list) {
+                final String code = lng.code;
+                if (TextUtils.equals(code, detectedLanguage) || (pass == 0 && listed.contains(code))) {
+                    continue;
+                }
+                if (pass == 0) listed.add(code);
+                final boolean checked = currentTranslateTo != null && currentTranslateTo.equals(code);
+                languages.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(lng.displayName, null, true, false,
+                    checked, null, separator, null, checked ? null : () -> {
+                        translateController.setDialogTranslateTo(dialogId, code);
+                        updateText();
+                    }));
+                separator = false;
+            }
+            separator = !languages.isEmpty();
+        }
+
+        final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+        entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(getString(R.string.TranslateTo),
+            menuIcon(R.drawable.msg_translate, iconColor), true, false, null,
+            TranslateAlert2.capitalFirst(TranslateAlert2.languageName(currentTranslateTo)),
+            false, languages.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]), null));
+        if (GlassgramConfig.hasPremiumFeatures(currentAccount) && detectedLanguageNameAccusative != null) {
+            final String text = LocaleController.formatString(accusative[0] ? R.string.DoNotTranslateLanguage : R.string.DoNotTranslateLanguageOther, detectedLanguageNameAccusative);
+            entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(text, menuIcon(R.drawable.msg_block2, iconColor),
+                true, false, null, null, false, null, () -> dontTranslate(translateController, detectedLanguage, detectedLanguageNameAccusative)));
+        }
+        entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(getString(R.string.Hide), menuIcon(R.drawable.msg_cancel, iconColor),
+            true, false, null, null, false, null, () -> hideBar(translateController)));
+        // the popup's note at its bottom: who translates, and a way to read about it
+        final String cocoon = AndroidUtilities.replaceTags(getString(R.string.CocoonPoweredBy)).toString()
+            .replace("🥚", "").replace("\n", " ").replaceAll(" +", " ").trim();
+        final String cocoonLink = AndroidUtilities.replaceTags(getString(R.string.CocoonPoweredByLink)).toString();
+        entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(cocoon, null, true, false, null, cocoonLink,
+            true, null, () -> showCocoonAlert(getContext(), resourcesProvider)));
+
+        nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, menuView,
+            entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]),
+            Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, resourcesProvider),
+            () -> nativeMenu = null, getString(R.string.GlasmioMenuOptions),
+            getString(R.string.GlasmioMenuExpanded), getString(R.string.GlasmioMenuCollapsed));
+        return nativeMenu != null;
+    }
+
+    private Drawable menuIcon(int resId, int color) {
+        final Drawable drawable = getContext().getResources().getDrawable(resId).mutate();
+        drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        return drawable;
+    }
+
+    private void dontTranslate(TranslateController translateController, String detectedLanguage, String detectedLanguageNameAccusative) {
+        RestrictedLanguagesSelectActivity.toggleLanguage(detectedLanguage, true);
+        translateController.checkRestrictedLanguagesUpdate();
+        translateController.setHideTranslateDialog(dialogId, true);
+        String bulletinTextString;
+        if (accusative[0]) {
+            bulletinTextString = LocaleController.formatString(R.string.AddedToDoNotTranslate, detectedLanguageNameAccusative);
+        } else {
+            bulletinTextString = LocaleController.formatString(R.string.AddedToDoNotTranslateOther, detectedLanguageNameAccusative);
+        }
+        CharSequence bulletinText = AndroidUtilities.replaceTags(bulletinTextString);
+        bulletinText = TranslateAlert2.capitalFirst(bulletinText);
+        BulletinFactory.of(fragment).createSimpleBulletin(
+            R.raw.msg_translate,
+            bulletinText,
+            getString(R.string.Settings),
+            () -> fragment.presentFragment(new RestrictedLanguagesSelectActivity())
+        ).show();
+    }
+
+    private void hideBar(TranslateController translateController) {
+        translateController.setHideTranslateDialog(dialogId, true);
+        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final boolean isChannel = chat != null && ChatObject.isChannelAndNotMegaGroup(chat);
+        final CharSequence message = AndroidUtilities.replaceTags(
+            isChannel ?
+                getString(R.string.TranslationBarHiddenForChannel) :
+                chat != null ?
+                    getString(R.string.TranslationBarHiddenForGroup) :
+                    getString(R.string.TranslationBarHiddenForChat)
+        );
+        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.msg_translate, message, getString(R.string.UndoNoCaps), () -> {
+            translateController.setHideTranslateDialog(dialogId, false);
+        }).show();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (nativeMenu != null) {
+            nativeMenu.dispose();
+            nativeMenu = null;
+        }
+        super.onDetachedFromWindow();
+    }
+
     protected void onMenuClick() {
         TranslateController translateController = MessagesController.getInstance(currentAccount).getTranslateController();
+        if (openNativeMenu(translateController)) {
+            return;
+        }
 
         final ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
         final ActionBarPopupWindow popupWindow = new ActionBarPopupWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
@@ -329,23 +463,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
             dontTranslateButton.setMultiline(false);
             dontTranslateButton.setTextAndIcon(HintView2.cutInFancyHalfText(text, dontTranslateButton.getTextView().getPaint()), R.drawable.msg_block2);
             dontTranslateButton.setOnClickListener(e -> {
-                RestrictedLanguagesSelectActivity.toggleLanguage(detectedLanguage, true);
-                translateController.checkRestrictedLanguagesUpdate();
-                translateController.setHideTranslateDialog(dialogId, true);
-                String bulletinTextString;
-                if (accusative[0]) {
-                    bulletinTextString = LocaleController.formatString(R.string.AddedToDoNotTranslate, detectedLanguageNameAccusative);
-                } else {
-                    bulletinTextString = LocaleController.formatString(R.string.AddedToDoNotTranslateOther, detectedLanguageNameAccusative);
-                }
-                CharSequence bulletinText = AndroidUtilities.replaceTags(bulletinTextString);
-                bulletinText = TranslateAlert2.capitalFirst(bulletinText);
-                BulletinFactory.of(fragment).createSimpleBulletin(
-                    R.raw.msg_translate,
-                    bulletinText,
-                    getString(R.string.Settings),
-                    () -> fragment.presentFragment(new RestrictedLanguagesSelectActivity())
-                ).show();
+                dontTranslate(translateController, detectedLanguage, detectedLanguageNameAccusative);
                 popupWindow.dismiss();
             });
             popupLayout.addView(dontTranslateButton);
@@ -354,19 +472,7 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         final ActionBarMenuSubItem hideButton = new ActionBarMenuSubItem(getContext(), false, false, resourcesProvider);
         hideButton.setTextAndIcon(getString(R.string.Hide), R.drawable.msg_cancel);
         hideButton.setOnClickListener(e -> {
-            translateController.setHideTranslateDialog(dialogId, true);
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-            final boolean isChannel = chat != null && ChatObject.isChannelAndNotMegaGroup(chat);
-            final CharSequence message = AndroidUtilities.replaceTags(
-                isChannel ?
-                    getString(R.string.TranslationBarHiddenForChannel) :
-                    chat != null ?
-                        getString(R.string.TranslationBarHiddenForGroup) :
-                        getString(R.string.TranslationBarHiddenForChat)
-            );
-            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.msg_translate, message, getString(R.string.UndoNoCaps), () -> {
-                translateController.setHideTranslateDialog(dialogId, false);
-            }).show();
+            hideBar(translateController);
             popupWindow.dismiss();
         });
         popupLayout.addView(hideButton);

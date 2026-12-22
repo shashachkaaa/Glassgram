@@ -837,12 +837,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return true;
         }
 
-        @Override
-        public void invalidateBlur() {
-            super.invalidateBlur();
-            glassEngine.invalidate();
-        }
-
         public boolean checkTabsAnimationInProgress() {
             if (tabsAnimationInProgress) {
                 boolean cancel = false;
@@ -881,7 +875,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 h += storiesHeight * (1f - searchAnimationProgress) * (1f - rightSlidingProgress) * (1f - progressToActionMode);
             }
             h += storiesOverscroll;
-            h += dp(SEARCH_FIELD_HEIGHT) * (1f - progressToActionMode) * (1f - searchAnimationProgress) * (1f - rightSlidingProgress);
+            h += dp(searchRowDp()) * (1f - progressToActionMode) * (1f - searchAnimationProgress) * (1f - rightSlidingProgress);
 
             return (int) h;
         }
@@ -940,9 +934,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (child == blurredView) {
                 return true;
             }
-            if (SizeNotifierFrameLayout.drawingBlur) {
-                return super.drawChild(canvas, child, drawingTime);
-            }
             boolean result;
             if (child == viewPages[0] || (viewPages.length > 1 && child == viewPages[1]) || child == topPanelLayout || child == filterTabsView) {
                 canvas.save();
@@ -997,8 +988,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return viewPages[0];
         }
 
-        @Override
-        public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
+        public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null || !BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourceProvider)) {
                 canvas.drawRect(rectTmp, blurScrimPaint);
                 return;
@@ -1087,14 +1077,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
                 blurBounds.set(0, top, getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
                 if (searchAnimationProgress < 0) {
-                    drawBlurRect(canvas, 0, blurBounds, searchAnimationProgress == 1f ? actionBarSearchPaint : actionBarDefaultPaint, true);
+                    drawBlurRect(canvas, 0, blurBounds, searchAnimationProgress == 1f ? actionBarSearchPaint : actionBarDefaultPaint);
                 }
                 if (searchAnimationProgress > 0 && searchAnimationProgress < 1f) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     if (searchIsShowed || !searchWasFullyShowed) {
                     } else {
                         blurBounds.set(0, top, getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
-                        drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint, true);
+                        drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint);
                     }
                     if (fragmentSearchField != null) {
                         fragmentSearchField.setTranslationY(top + actionBarHeight - (actionBar.getHeight() + (filterTabsView != null ? filterTabsView.getMeasuredHeight() : 0)) + getSearchFieldAdditionOffset());
@@ -1104,17 +1094,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (progressToActionMode > 0 && !glassHeaderOverList()) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     blurBounds.set(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
-                    drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint, true);
+                    drawBlurRect(canvas, 0, blurBounds, actionBarSearchPaint);
                 } else if (!glassHeaderOverList()) {
                     blurBounds.set(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
-                    drawBlurRect(canvas, 0, blurBounds, actionBarDefaultPaint, true);
+                    drawBlurRect(canvas, 0, blurBounds, actionBarDefaultPaint);
                 }
             }
             tabsYOffset = 0;
             storiesYOffset = 0;
             tabsYOffset -= Math.min(
-                dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + dp(SEARCH_FIELD_HEIGHT) + scrollYOffset,
-                progressToActionMode * (dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + dp(SEARCH_FIELD_HEIGHT))
+                dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + dp(searchRowDp()) + scrollYOffset,
+                progressToActionMode * (dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + dp(searchRowDp()))
             );
             storiesYOffset = tabsYOffset;
             if ((rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment())) {
@@ -1140,7 +1130,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (hasStories) {
                     addH += dp(DialogStoriesCell.HEIGHT_IN_DP);
                 }
-                addH += dp(SEARCH_FIELD_HEIGHT);
+                addH += dp(searchRowDp());
                 addH *= rightSlidingDialogContainer.openedProgress;
 
                 viewPages[0].setTranslationY(rightFragmentOffset - addH);
@@ -1193,11 +1183,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             wasDrawn = true;
         }
 
-        @Override
-        protected boolean invalidateOptimized() {
-            return true;
-        }
-
         private boolean wasPortrait;
 
         @Override
@@ -1239,7 +1224,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         if (hasStories) {
                             h += dp(DialogStoriesCell.HEIGHT_IN_DP);
                         }
-                        h += dp(SEARCH_FIELD_HEIGHT);
+                        h += dp(searchRowDp());
                     }
                     h += actionModeAdditionalHeight;
                     if (actionBarColorAnimator == null) {
@@ -1353,7 +1338,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (child == fragmentSearchField || child == searchTabsAndFiltersLayout || child == dialogStoriesCell) {
                     childTop = actionBar.getMeasuredHeight();
                     if (child != fragmentSearchField && child != dialogStoriesCell && child != searchTabsAndFiltersLayout) {
-                        childTop += dp(SEARCH_FIELD_HEIGHT);
+                        childTop += dp(searchRowDp());
                     }
                     //if (rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment() && (child == searchTabsView || child == filtersView)) {
                     //    childTop -= dp(SEARCH_FIELD_HEIGHT);
@@ -1378,7 +1363,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     childTop = 0;
                 } else if (child == topPanelLayout || child == topBubblesFadeView || child == filterTabsView) {
                     childTop += actionBar.getMeasuredHeight();
-                    childTop += dp(SEARCH_FIELD_HEIGHT);
+                    childTop += dp(searchRowDp());
                 } else if (dialogStoriesCell != null && dialogStoriesCell.getPremiumHint() == child) {
                     continue;
                 }
@@ -1655,23 +1640,54 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         });
 
+        /** The gesture went to the search's tabs, see {@link #dispatchToSearchTabs}. */
+        private boolean searchTabsTouch;
+
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
-            return clickHelper.onTouchEvent(this, ev) || super.dispatchTouchEvent(ev);
+            if (clickHelper.onTouchEvent(this, ev)) {
+                return true;
+            }
+            if (dispatchToSearchTabs(ev)) {
+                return true;
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+
+        /**
+         * With search in the bottom bar the search's tabs are lifted into the header's place, and
+         * the action bar, added later and over them, took every touch there (it keeps all of them):
+         * not one tab could be tapped. A gesture that starts on the tabs goes to them first.
+         */
+        private boolean dispatchToSearchTabs(MotionEvent ev) {
+            final View tabs = searchTabsAndFiltersLayout;
+            final int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                searchTabsTouch = tabs != null && glassgramSearchLift() > 0 && searching
+                        && tabs.getVisibility() == VISIBLE && tabs.getAlpha() > .5f
+                        && ev.getX() >= tabs.getX() && ev.getX() < tabs.getX() + tabs.getWidth()
+                        && ev.getY() >= tabs.getY() && ev.getY() < tabs.getY() + tabs.getHeight();
+            }
+            if (!searchTabsTouch || tabs == null) {
+                return false;
+            }
+            final MotionEvent event = MotionEvent.obtain(ev);
+            event.offsetLocation(getScrollX() - tabs.getX(), getScrollY() - tabs.getY());
+            final boolean handled = tabs.dispatchTouchEvent(event);
+            event.recycle();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                searchTabsTouch = false;
+            } else if (action == MotionEvent.ACTION_DOWN && !handled) {
+                // nothing there took it (a gap at the capsule's side): as before
+                searchTabsTouch = false;
+                return false;
+            }
+            return true;
         }
 
         @Override
         public boolean hasOverlappingRendering() {
             return false;
-        }
-
-        @Override
-        protected void drawList(Canvas blurCanvas, boolean top, ArrayList<IViewWithInvalidateCallback> views) {
-            if (searchIsShowed) {
-                if (searchViewPager != null && searchViewPager.getVisibility() == View.VISIBLE) {
-                    searchViewPager.drawForBlur(blurCanvas);
-                }
-            }
         }
 
         @Override
@@ -1688,6 +1704,88 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (statusDrawable != null) {
                 statusDrawable.detach();
             }
+        }
+    }
+
+    // glassGram: search lives in the bottom bar's own circle (GlassgramConfig.tabBarSearch);
+    // the chats list then has no search row under its header, and the field shows only while
+    // searching, at the place it rises to
+    private boolean glassgramTabSearch;
+
+    private boolean glassgramWantsTabSearch() {
+        return mainTabsActivityController != null && mainTabsActivityController.hasTabBarSearch()
+            && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0;
+    }
+
+    /** With search in the bottom bar the header has no field while searching: the results rise into it. */
+    private int glassgramSearchLift() {
+        return glassgramTabSearch ? Math.max(0, ActionBar.getCurrentActionBarHeight() - dp(8)) : 0;
+    }
+
+    /** The search row's height under the header, dp: none when search is in the bottom bar. */
+    private int searchRowDp() {
+        return glassgramTabSearch ? 0 : SEARCH_FIELD_HEIGHT;
+    }
+
+    /**
+     * The bottom bar's search circle. With search in the bar, its own field takes the typing
+     * (glassgramSetSearchQuery) and this list shows the results; false: nothing was opened.
+     */
+    public boolean glassgramOpenSearch() {
+        if (searchItem == null || fragmentSearchField == null || searching || actionBar == null || actionBar.isActionModeShowed()) {
+            return false;
+        }
+        if (!glassgramTabSearch) {
+            searchItem.callOnClick();
+            return false;
+        }
+        showSearch(true, false, true);
+        fragmentSearchFieldWatcher.toggleSearch(true);
+        return true;
+    }
+
+    /** The text of the bottom bar's search field, searched as if typed in the header's. */
+    public void glassgramSetSearchQuery(String query) {
+        if (fragmentSearchField == null || !searching) {
+            return;
+        }
+        final String text = query == null ? "" : query;
+        if (!TextUtils.equals(fragmentSearchField.editText.getText(), text)) {
+            fragmentSearchField.editText.setText(text);
+            fragmentSearchField.editText.setSelection(text.length());
+        }
+    }
+
+    /** The bottom bar's cross: the search ends as with the header's close button. */
+    public void glassgramCloseSearch() {
+        if (fragmentSearchField == null) {
+            return;
+        }
+        if (searchViewPager != null && searchViewPager.actionModeShowing()) {
+            searchViewPager.hideActionMode();
+        }
+        fragmentSearchField.editText.getText().clear();
+        fragmentSearchField.editText.clearFocus();
+        fragmentSearchFieldWatcher.toggleSearch(false);
+    }
+
+    private void glassgramReportListScroll(RecyclerView recyclerView, int state, int dy, boolean stateChange) {
+        if (mainTabsActivityController == null || viewPages == null || recyclerView != viewPages[0].listView) {
+            return;
+        }
+        if (stateChange) {
+            mainTabsActivityController.onChatsListScrollState(state);
+        } else {
+            final int range = recyclerView.computeVerticalScrollRange() - recyclerView.computeVerticalScrollExtent();
+            // a hidden archive sits above the list's start, scrolled away
+            boolean atStart = !recyclerView.canScrollVertically(-1);
+            if (!atStart) {
+                // the first chat at the list's top: the stories over it may stay folded
+                final RecyclerView.ViewHolder top = recyclerView.findViewHolderForAdapterPosition(hasHiddenArchive() ? 1 : 0);
+                atStart = top != null && top.itemView.getTop() >= recyclerView.getPaddingTop() - getMaxScrollYOffset() - dp(1);
+            }
+            mainTabsActivityController.onChatsListScrolled(dy, atStart,
+                !recyclerView.canScrollVertically(1), Math.max(0, range));
         }
     }
 
@@ -2153,7 +2251,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 t += dp(DialogStoriesCell.HEIGHT_IN_DP);
             }
             if (!actionModeFullyShowed) {
-                t += dp(SEARCH_FIELD_HEIGHT);
+                t += dp(searchRowDp());
             }
             additionalPadding = 0;
 
@@ -2829,6 +2927,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private NotificationCenter.ObserversGroup observersGroup;
 
+    public void invalidateGlass() {
+        glassEngine.invalidate();
+    }
+
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
@@ -3143,12 +3245,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }, true, iBlur3FactoryLiquidGlass, colors);
 
         // Edit and the new message button are the header's glass too when it flows into a chat's
+        final GlassgramHeaderButton[] buttons = {glassgramEditButton, glassgramComposeButton};
         actionBar.setGlassgramExtraPieces((out, tints, start) -> {
+            if (glassgramHeaderButtons.getVisibility() != View.VISIBLE || glassgramHeaderButtons.getAlpha() < 0.5f) {
+                return start;
+            }
             int count = start;
-            final GlassgramHeaderButton[] buttons = {glassgramEditButton, glassgramComposeButton};
             for (GlassgramHeaderButton button : buttons) {
-                if (count >= out.length || button == null || button.getVisibility() != View.VISIBLE || button.getAlpha() < 0.5f
-                        || glassgramHeaderButtons.getVisibility() != View.VISIBLE || glassgramHeaderButtons.getAlpha() < 0.5f) {
+                if (count >= out.length || button == null || button.getVisibility() != View.VISIBLE || button.getAlpha() < 0.5f) {
                     continue;
                 }
                 final float x = glassgramHeaderButtons.getX() + button.getX(), y = glassgramHeaderButtons.getY() + button.getY();
@@ -3556,6 +3660,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             @Override
+            public void openSearchField(String text, boolean animated) {
+                fragmentSearchFieldWatcher.toggleSearch(true);
+                setSearchFieldText(text);
+            }
+
+            @Override
+            public void setSearchFieldText(String text) {
+                fragmentSearchField.editText.setText(text);
+                fragmentSearchField.editText.setSelection(fragmentSearchField.editText.length());
+            }
+
+            @Override
             protected boolean onSearchChangedIgnoreTitles() {
                 return rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment();
             }
@@ -3692,6 +3808,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             downloadsItem.setVisibility(View.GONE);
 
             glassgramIosHeader = org.telegram.messenger.GlassgramConfig.glassHeader && org.telegram.messenger.GlassgramConfig.iosChatsHeader && initialDialogsType == DIALOGS_TYPE_DEFAULT;
+            glassgramTabSearch = glassgramWantsTabSearch();
             if (glassgramIosHeader) {
                 // The proxy's shield and the stories' camera in the menu's capsule, as on iOS
                 // Its own shield: one drawable animates only in the last view it was given to
@@ -3813,6 +3930,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void onSearchCollapse() {
                 if (fragmentSearchField != null) {
                     fragmentSearchField.clearSearchFiltersWithCallback();
+                }
+                if (mainTabsActivityController != null) {
+                    mainTabsActivityController.onChatsSearchClosed();
                 }
 
                 searching = false;
@@ -4689,13 +4809,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 }
                                 int canScrollDy = -(view.getTop() - pTop) + viewsH;
                                 if (!rightSlidingDialogContainer.hasFragment() && !(actionBar != null && actionBar.isActionModeShowed())) {
-                                    canScrollDy -= dp(SEARCH_FIELD_HEIGHT);
+                                    canScrollDy -= dp(searchRowDp());
                                 }
                                 if (hasStories && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
                                     canScrollDy += dp(DialogStoriesCell.HEIGHT_IN_DP);
                                 }
                                 if ((viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened && !(actionBar != null && actionBar.isActionModeShowed())) {
-                                    canScrollDy += dp(SEARCH_FIELD_HEIGHT);
+                                    canScrollDy += dp(searchRowDp());
                                 }
                                 int positiveDy = Math.abs(dy);
                                 if (canScrollDy < positiveDy) {
@@ -4846,13 +4966,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setVerticalScrollbarPosition(LocaleController.isRTL ? RecyclerListView.SCROLLBAR_POSITION_LEFT : RecyclerListView.SCROLLBAR_POSITION_RIGHT);
             viewPage.addView(viewPage.listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
-                if (viewPage.dialogsAdapter.getItem(position) instanceof org.telegram.messenger.GlassgramLocalDialogs.Entry) {
-                    if (!clickSelectsDialog() && !glassgramEditing && !actionBar.isActionModeShowed()) {
-                        presentFragment(new GlassgramLocalDialogActivity(currentAccount,
-                                (org.telegram.messenger.GlassgramLocalDialogs.Entry) viewPage.dialogsAdapter.getItem(position)));
-                    }
-                    return;
-                }
                 if (view instanceof GraySectionCell)
                     return;
                 if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
@@ -4921,7 +5034,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setOnItemLongClickListener(new RecyclerListView.OnItemLongClickListenerExtended() {
                 @Override
                 public boolean onItemClick(View view, int position, float x, float y) {
-                    if (viewPage.dialogsAdapter.getItem(position) instanceof org.telegram.messenger.GlassgramLocalDialogs.Entry) return false;
                     if (view instanceof DialogCell && ((DialogCell) view).isBlocked()) {
                         showPremiumBlockedToast(view, ((DialogCell) view).getDialogId());
                         return true;
@@ -4987,15 +5099,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         checkAutoscrollToStories(viewPage);
                     }
                     if (!isPaused) listViewTick(); // a standstill ends at the scroll's start and begins at its stop
+                    glassgramReportListScroll(recyclerView, newState, 0, true);
                 }
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                    if (contentView != null) {
-                        contentView.updateBlurContent();
-                    }
                     // the iOS-like header's own glass buttons show the list moved under them
                     glassgramInvalidateHeaderGlass();
+                    glassgramReportListScroll(recyclerView, 0, dy, false);
                     viewPage.dialogsItemAnimator.onListScroll(-dy);
                     final int firstVisiblePosition = viewPage.layoutManager.findFirstVisibleItemPosition();
                     final int lastVisiblePosition = viewPage.layoutManager.findLastVisibleItemPosition();
@@ -5386,7 +5497,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             commentView.shouldDrawBackground = false;
             contentView.setClipChildren(false);
             contentView.setClipToPadding(false);
-            commentView.allowBlur = false;
             commentView.forceSmoothKeyboard(true);
             commentView.setAllowStickersAndGifs(true, false, false);
             commentView.setForceShowSendButton(true, false);
@@ -5903,7 +6013,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             FilesMigrationService.checkBottomSheet(this);
         }
-        actionBar.setDrawBlurBackground(contentView);
+        actionBar.setDrawBlurBackground(((ContentView) fragmentView)::drawBlurRect);
 
         rightSlidingDialogContainer = new RightSlidingDialogContainer(context) {
 
@@ -6131,7 +6241,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         checkUi_searchFieldStyle();
 
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
         checkWinterHeader();
@@ -6298,7 +6407,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
 
                 if (actionBarHeightNoSearch < scrollY && scrollY < actionBarHeight) {
-                    int h = dp(SEARCH_FIELD_HEIGHT);
+                    int h = dp(searchRowDp());
                     int s = scrollY - actionBarHeightNoSearch;
                     if (s < h / 2) {
                         viewPage.scroller.smoothScrollBy(-s);
@@ -6336,9 +6445,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private int getMaxScrollYOffset() {
         if (hasStories) {
-            return dp(DialogStoriesCell.HEIGHT_IN_DP) + dp(SEARCH_FIELD_HEIGHT);
+            return dp(DialogStoriesCell.HEIGHT_IN_DP) + dp(searchRowDp());
         } else {
-            return dp(SEARCH_FIELD_HEIGHT);
+            return dp(searchRowDp());
         }
     }
 
@@ -7655,6 +7764,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public void onResume() {
         super.onResume();
         listViewTick();
+        if (fragmentView != null && glassgramTabSearch != glassgramWantsTabSearch()) {
+            // the option changed in settings: the search row comes or goes at once
+            glassgramTabSearch = !glassgramTabSearch;
+            setScrollY(0);
+            fragmentView.requestLayout();
+            if (viewPages != null) {
+                for (ViewPage page : viewPages) {
+                    if (page != null) page.listView.requestLayout();
+                }
+            }
+            checkUi_searchFieldVisibility();
+            checkUi_itemSearchVisibility();
+        }
         checkWinterHeader();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -7832,7 +7954,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0) +
                     (topPanelLayout != null ? topPanelLayout.getHeight() : 0) +
                     (dialogStoriesCell != null && dialogStoriesCellVisible ? (int) ((1f - dialogStoriesCell.getCollapsedProgress()) * dp(DialogStoriesCell.HEIGHT_IN_DP)) : 0) +
-                    (dp(SEARCH_FIELD_HEIGHT))
+                    (dp(searchRowDp()))
                 );
             }
 
@@ -8014,6 +8136,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onBecomeFullyVisible() {
         super.onBecomeFullyVisible();
+        // Account switches rebuild the screen; request a fresh capture even if
+        // its folder capsule and chat list have the same geometry as before.
+        glassEngine.invalidate();
+        if (fragmentView != null) {
+            fragmentView.postInvalidateOnAnimation();
+        }
         if (isArchive()) {
             SharedPreferences preferences = MessagesController.getGlobalMainSettings();
             boolean showArchiveHint = preferences.getBoolean("archivehint", true);
@@ -8228,7 +8356,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (searchViewPager != null) {
                 animators.add(ObjectAnimator.ofFloat(searchViewPager, View.ALPHA, show ? 1.0f : 0.0f));
                 if (hasStories) {
-                    float translationY = dp(DialogStoriesCell.HEIGHT_IN_DP) + scrollYOffset + dp(SEARCH_FIELD_HEIGHT);
+                    float translationY = dp(DialogStoriesCell.HEIGHT_IN_DP) + scrollYOffset + dp(searchRowDp());
                     animators.add(ObjectAnimator.ofFloat(searchViewPager, SEARCH_TRANSLATION_Y, show ? translationY : 0, show ? 0 : translationY));
                 }
                 if (!budget) {
@@ -8525,9 +8653,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             boolean loadFromCacheFinal = loadFromCache;
             boolean loadArchivedFinal = loadArchived;
             boolean loadArchivedFromCacheFinal = loadArchivedFromCache;
+            boolean isFolderTab = viewPage.dialogsType == DIALOGS_TYPE_FOLDER1 || viewPage.dialogsType == DIALOGS_TYPE_FOLDER2;
             AndroidUtilities.runOnUIThread(() -> {
                 if (loadFinal) {
-                    getMessagesController().loadDialogs(folderId, -1, 100, loadFromCacheFinal);
+                    getMessagesController().loadDialogs(folderId, -1, loadFromCacheFinal && isFolderTab ? 500 : 100, loadFromCacheFinal);
                 }
                 if (loadArchivedFinal) {
                     getMessagesController().loadDialogs(1, -1, 100, loadArchivedFromCacheFinal);
@@ -9727,7 +9856,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 viewPages[i].listView.cancelClickRunnables(true);
             }
         }
-        translateListHeight = Math.max(0, dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + SEARCH_FIELD_HEIGHT) + scrollYOffset);
+        translateListHeight = Math.max(0, dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + searchRowDp()) + scrollYOffset);
         float finalTranslateListHeight = translateListHeight;
         actionBarColorAnimator = ValueAnimator.ofFloat(progressToActionMode, 0);
         actionBarColorAnimator.addUpdateListener(valueAnimator -> {
@@ -9753,7 +9882,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 invalidateScrollY = true;
                 fixScrollYAfterArchiveOpened = true;
                 fragmentView.invalidate();
-                scrollAdditionalOffset = -(dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + SEARCH_FIELD_HEIGHT) - finalTranslateListHeight);
+                scrollAdditionalOffset = -(dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + searchRowDp()) - finalTranslateListHeight);
                 viewPages[0].setTranslationY(0);
                 for (int i = 0; i < viewPages.length; i++) {
                     if (viewPages[i] != null) {
@@ -10893,7 +11022,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     viewPages[i].listView.cancelClickRunnables(true);
                 }
             }
-            translateListHeight = Math.max(0, dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + SEARCH_FIELD_HEIGHT) + scrollYOffset);
+            translateListHeight = Math.max(0, dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + searchRowDp()) + scrollYOffset);
             if (translateListHeight != 0) {
                 actionModeAdditionalHeight = (int) translateListHeight;
                 fragmentView.requestLayout();
@@ -10920,7 +11049,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     actionBarColorAnimator = null;
                     actionModeAdditionalHeight = 0;
                     actionModeFullyShowed = true;
-                    scrollAdditionalOffset = dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + SEARCH_FIELD_HEIGHT) - finalTranslateListHeight;
+                    scrollAdditionalOffset = dp((hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0) + searchRowDp()) - finalTranslateListHeight;
                     viewPages[0].setTranslationY(0);
                     for (int i = 0; i < viewPages.length; i++) {
                         if (viewPages[i] != null) {
@@ -13618,7 +13747,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void setTranslationY(float translationY) {
                 super.setTranslationY(translationY);
                 if (searchTabsAndFiltersLayout != null) {
-                    searchTabsAndFiltersLayout.setTranslationY(translationY);
+                    searchTabsAndFiltersLayout.setTranslationY(translationY - glassgramSearchLift());
                 }
             }
 
@@ -14644,11 +14773,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private int searchPagesHeaderHeight = -1;
+
+    /** The height of the header covering the search pages, when it is not this fragment's own action bar (embedded fragment). */
+    public void setSearchPagesHeaderHeight(int height) {
+        searchPagesHeaderHeight = height;
+        checkUi_searchPagesPaddings(true);
+    }
+
     private void checkUi_searchPagesPaddings(boolean doNotRequestLayout) {
         if (searchViewPager != null && actionBar != null) {
             final int bottom = AndroidUtilities.navigationBarHeight;
             final int top = dp(ADDITIONAL_LIST_HEIGHT_DP)
-                + actionBar.getMeasuredHeight()
+                + (searchPagesHeaderHeight >= 0 ? searchPagesHeaderHeight : actionBar.getMeasuredHeight()) - glassgramSearchLift()
                 + (searchTabsView != null ? dp(50) : 0)
                 + (topPanelLayout != null ? (int) topPanelLayout.getAnimatedHeightWithPadding(dp(7)) : 0);
 
@@ -14682,7 +14819,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_mainTabsVisible() {
-        final boolean mainTabsVisible = !searching && !glassgramEditing && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
+        // with search in the bottom bar, the bar is the search field: it stays
+        final boolean mainTabsVisible = (!searching || glassgramTabSearch) && !glassgramEditing && (blurredView == null || blurredView.getBackground() == null || blurredView.getAlpha() < 0.01f || blurredView.getVisibility() == View.GONE);
         if (mainTabsActivityController != null) {
             mainTabsActivityController.setTabsVisible(mainTabsVisible);
         }
@@ -14694,12 +14832,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         final int maxScrollWithoutSearch = getMaxScrollYOffsetWithoutSearch();
-        final float alphaByScrollOffset = 1f - MathUtils.clamp((-scrollYOffset - maxScrollWithoutSearch) / dp(SEARCH_FIELD_HEIGHT), 0, 1);
+        final float alphaByScrollOffset = glassgramTabSearch ? 0f : 1f - MathUtils.clamp((-scrollYOffset - maxScrollWithoutSearch) / dp(searchRowDp()), 0, 1);
 
         final float actionModeVisible = Math.max(progressToActionMode, animatorActionModeVisible.getFloatValue());
         final float searchFieldVisible = animatorSearchVisible.getFloatValue();
 
-        final float factor0 = isSupportSearch() ? 1 : 0;
+        // with search in the bottom bar, the header's field is never shown: the bar's is typed in
+        final float factor0 = isSupportSearch() && !glassgramTabSearch ? 1 : 0;
         final float factor1 = (1f - actionModeVisible) * (1f - animatorDoneButtonVisible.getFloatValue());
         final float factor2 = Math.max(searchFieldVisible, alphaByScrollOffset * (1f - getRightSlidingProgress()));
 
@@ -14815,7 +14954,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void checkUi_itemSearchVisibility() {
         // On the iOS-like header search is the field over the list, as on iOS: no button in the bar
-        final float factor0 = isSupportSearch() && !glassgramIosHeader ? 1 : 0;
+        final float factor0 = isSupportSearch() && !glassgramIosHeader && !glassgramTabSearch ? 1 : 0;
         final float factor1 = animatorSearchButtonVisible.getFloatValue();
         final float factor2 = 1f - getRightSlidingProgress();
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
@@ -14849,6 +14988,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
 
     private IBlur3Capture iBlur3Capture;
+    @Nullable private Runnable onDialogsGlassCaptured;
+
+    @Override
+    public void setParentGlass(@Nullable RectF position, @Nullable Runnable onCaptured) {
+        super.setParentGlass(position, onCaptured);
+        // Dialogs owns a dedicated capture, rather than BaseFragment's simple glass.
+        // The bottom region is already captured by invalidateBlurCaptures.
+        onDialogsGlassCaptured = position == null ? null : onCaptured;
+    }
 
     private final ArrayList<RectF> iBlur3Positions = new ArrayList<>();
     private final RectF iBlur3PositionActionBar = new RectF();
@@ -14868,13 +15016,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
 
             final int actionBarHeight = actionBar.getMeasuredHeight()
-                + dp(DialogsActivity.SEARCH_FIELD_HEIGHT)
+                + dp(searchRowDp())
                 + dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0)
                 + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0)
                 + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : 0)
                 + ((int) scrollYOffset);
 
-            final int actionBarHeightSearch = actionBar.getMeasuredHeight()
+            final int actionBarHeightSearch = actionBar.getMeasuredHeight() - glassgramSearchLift()
                 + (searchTabsAndFiltersLayout != null ? searchTabsAndFiltersLayout.getMeasuredHeight() : 0)
                 + dp(30);
 
@@ -14899,6 +15047,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, hasBottomBlur ? 2 : 1);
         }
         scrollableViewNoiseSuppressor.invalidateResultRenderNodes(iBlur3Capture, fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight());
+        if (filterTabsView != null) {
+            filterTabsView.invalidateLiquidBackdrop();
+        }
+        if (onDialogsGlassCaptured != null) {
+            onDialogsGlassCaptured.run();
+        }
     }
 
     private int calculateListViewPaddingBottom() {

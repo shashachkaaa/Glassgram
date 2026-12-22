@@ -357,6 +357,7 @@
     <string name="GlassgramFontRestart">Новый шрифт применится при следующем запуске glassGram. Перезапустить сейчас?</string>
     <string name="GlassgramFontRestartNow">Перезапустить</string>
     <string name="GlassgramFontRestartLater">Позже</string>
+    <string name="GlassgramSnow">Снег</string>
     <string name="GlassgramAnimations">Анимации</string>
     <string name="GlassgramIosTransitions">Анимации как в iOS</string>
     <string name="GlassgramIosTransitionsInfo">Экраны выезжают справа поверх предыдущего, меню и шторки появляются на пружине, вкладки переключаются плавным затуханием, отправленные сообщения вылетают из поля ввода, а новые плавно появляются в чате, как на iPhone.</string>
@@ -411,6 +412,9 @@
     <string name="GlassgramTabs">Вкладки внизу</string>
     <string name="GlassgramTabsHeader">Вкладки</string>
     <string name="GlassgramTabsInfo">Отметь вкладки, которые нужны, и удерживай вкладку, чтобы перетащить её на своё место. Чаты остаются всегда. Панель изменится, как только вернёшься назад.</string>
+    <string name="GlassgramCompactTabBar">Компактная панель вкладок</string>
+    <string name="GlassgramTabBarSearch">Поиск в панели вкладок</string>
+    <string name="GlassgramCompactTabBarInfo">Компактная панель: при прокрутке списка вниз в любой вкладке панель сжимается в круг с текущей вкладкой; долистай список до самого верха или нажми на круг, чтобы вкладки вернулись. Поиск в панели вкладок: кнопка поиска в круге в конце панели вместо строки под заголовком.</string>
     <string name="GlassgramTabsApply">Перезапустить и применить</string>
     <string name="GlassgramTabsReset">Вернуть стандартные вкладки</string>
     <string name="GlassgramTabsDefault">Стандартные</string>

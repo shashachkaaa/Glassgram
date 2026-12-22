@@ -58,7 +58,7 @@ public abstract class GlassgramPreferencesFragment extends UniversalFragment {
                 // while keeping the section capture enabled for the glass.
                 listView.setLegacySections(true);
             }
-            simpleActionBar.setBackground(getBaseSimpleGlass().createActionBarBlurDrawable(simpleActionBar));
+            simpleActionBar.setBackground(getBaseSimpleGlass().createActionBarFadeDrawable(simpleActionBar));
         }
     }
 }

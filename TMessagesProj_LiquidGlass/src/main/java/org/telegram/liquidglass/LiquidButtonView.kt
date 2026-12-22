@@ -29,20 +29,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import com.kyant.backdrop.Backdrop
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import org.telegram.liquidglass.catalog.InteractiveHighlight
-import org.telegram.liquidglass.catalog.LiquidButton
-import org.telegram.liquidglass.catalog.LiquidButtonMotion
 
 /**
- * The catalog's [LiquidButton] for a Telegram button: its glass, its highlight and its press,
- * drawn by the button's owner in its own canvas ([drawInto]), under the content the owner
- * draws itself, which follows the press with [getContentScaleX] and the rest.
+ * A Telegram button's glass as Glasmio draws it ([GlasmioViewButton]): its material, its press
+ * highlight and its press deformation, drawn by the button's owner in its own canvas
+ * ([drawInto]), under the content the owner draws itself, which follows the press with
+ * [getContentScaleX] and the rest.
  *
  * The view needs a window for its composition but must not be drawn by a parent, as the owner
  * draws it in its place among its own drawing; so it lives out of sight (gone) in the root of
@@ -62,17 +61,20 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     private val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
     private val highlight = InteractiveHighlight(scope)
-    private val motion = LiquidButtonMotion()
+    private val motion = GlasmioPressMotion()
     private val slot = WindowRootSlot(this)
     private var watchJob: Job? = null
 
     private var sourceState by mutableStateOf<Source?>(null)
     private var invalidateListener: InvalidateListener? = null
+    private val redrawOwner = Runnable { invalidateListener?.onInvalidate() }
 
+    private var themeDarkState by mutableStateOf(false)
     private var tintState by mutableIntStateOf(0)
     private var surfaceColorState by mutableIntStateOf(0)
     private var cornerRadiusState by mutableFloatStateOf(Float.POSITIVE_INFINITY)
     private var backdropTick by mutableIntStateOf(0)
+    private val sourceChanges = BackdropSourceChanges()
 
     private var buttonWidth = 0
     private var buttonHeight = 0
@@ -84,19 +86,23 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     fun setSource(source: Source?) {
+        if (sourceState === source) return
         sourceState = source
+        sourceChanges.notifyChanged()
     }
 
     fun setInvalidateListener(listener: InvalidateListener?) {
         invalidateListener = listener
     }
 
-    /** The catalog's tint (the filled buttons), 0 for none. */
+    fun setThemeDark(dark: Boolean) { themeDarkState = dark }
+
+    /** The filled buttons' color: Glasmio's Prominent glass in it; 0 for the Regular glass. */
     fun setTint(color: Int) {
         tintState = color
     }
 
-    /** The catalog's surface color over the glass, 0 for none. */
+    /** A solid surface instead of glass (opaque) or over it; 0 for none. */
     fun setSurfaceColor(color: Int) {
         surfaceColorState = color
     }
@@ -120,7 +126,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     /** The press transform of a button of this size, scaled about its middle; read the getters after. */
     fun computeMotion(width: Float, height: Float) {
-        motion.update(width, height, FOUR_DP * resources.displayMetrics.density, highlight.pressProgress, highlight.offset)
+        motion.update(width, height, resources.displayMetrics.density, highlight.pressProgress, highlight.offset)
     }
 
     fun getContentScaleX(): Float = motion.scaleX
@@ -163,7 +169,12 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
             layout(0, 0, width + 2 * overflow, height + 2 * overflow)
         }
         // A live backdrop follows its owner. A plain filled button has no pixels to refresh.
-        if (sourceState != null) backdropTick++
+        if (sourceState != null) {
+            Snapshot.withoutReadObservation { backdropTick++ }
+            // Android's owner has a fresh capture or geometry; invalidate Glasmio's
+            // retained optical layers as well as Compose's draw-state observation.
+            sourceChanges.notifyChanged()
+        }
         Snapshot.sendApplyNotifications()
         canvas.save()
         canvas.translate(left - overflow, top - overflow)
@@ -183,6 +194,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(redrawOwner)
         super.onDetachedFromWindow()
         scope.coroutineContext.cancelChildren()
         watchJob = null
@@ -200,6 +212,8 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     private val backdrop = object : Backdrop {
         override val isCoordinatesDependent: Boolean = true
+        override fun observeSourceChanges(observer: () -> Unit): () -> Unit =
+            sourceChanges.observe(observer)
 
         override fun DrawScope.drawBackdrop(
             density: Density,
@@ -217,7 +231,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
             if (layerBlock != null && buttonWidth > 0 && buttonHeight > 0) {
                 val w = buttonWidth.toFloat()
                 val h = buttonHeight.toFloat()
-                motion.update(w, h, FOUR_DP * density.density, highlight.pressProgress, highlight.offset)
+                motion.update(w, h, density.density, highlight.pressProgress, highlight.offset)
                 sx = motion.scaleX
                 sy = motion.scaleY
                 // Where its top-left corner went: scaled about its middle, then moved
@@ -234,12 +248,21 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     @Composable
     override fun Content() {
+        // This GONE host is drawn manually into another View's display list. A
+        // successful (re)composition can change its glass after that owner's
+        // last draw, without invalidating the owner itself. Request a new
+        // frame after Compose applies the material, including for pooled buttons.
+        androidx.compose.runtime.LaunchedEffect(sourceState, themeDarkState, tintState, surfaceColorState, cornerRadiusState) {
+            removeCallbacks(redrawOwner)
+            postOnAnimation(redrawOwner)
+        }
         val density = LocalDensity.current
         // Read as the button is drawn: the owner draws it right after setting them
-        LiquidButton(
+        GlasmioViewButton(
             backdrop = backdrop,
+            isDark = themeDarkState,
             hasBackdrop = { sourceState != null },
-            interactiveHighlight = highlight,
+            press = highlight,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(with(density) { overflow.toDp() }),
@@ -254,6 +277,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
 
     /** Back at rest, without an owner: no source, no colors, no press. */
     private fun resetForPool() {
+        removeCallbacks(redrawOwner)
         setSource(null)
         invalidateListener = null
         tintState = 0
@@ -263,9 +287,8 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
     }
 
     companion object {
-        /** Room around the button for its swell, the lean towards the finger and the library's shadow (24dp, 4dp down). */
+        /** Room around the button for its swell, the lean towards the finger and Glasmio's shadow. */
         const val OVERFLOW_DP = 32
-        private const val FOUR_DP = 4f
 
         /*
          * Buttons kept, out of sight, in the root of their window for the next owner there. A new button

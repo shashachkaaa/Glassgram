@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
+import android.util.LongSparseArray;
 
 import androidx.core.content.ContextCompat;
 
@@ -155,7 +156,8 @@ public final class GlassgramBadges {
     // glassGram: the winter decorations bought in the bot or given by the team (GlassgramWinter): a
     // user's id to their decorations (PERK_*, as bits)
     public static final int PERK_GARLAND = 1, PERK_WINTER_PROFILE = 2, PERK_TESTER_DUCK = 4;
-    private static volatile HashMap<Long, Integer> perks = new HashMap<>();
+    // Queried on every avatar draw. Publish an immutable snapshot with primitive dialog IDs.
+    private static volatile LongSparseArray<Integer> perks = new LongSparseArray<>();
     private static volatile HashMap<Long, List<GlassgramProfileGift>> profileGifts = new HashMap<>();
     private static volatile HashMap<Long, GlassgramUsernameBubbles> usernameBubbles = new HashMap<>();
 
@@ -426,7 +428,7 @@ public final class GlassgramBadges {
                 }
             }
             // "perks": {"<user id>": ["garland", "winter_profile"]}, the winter decorations
-            HashMap<Long, Integer> perksByUser = new HashMap<>();
+            LongSparseArray<Integer> perksByUser = new LongSparseArray<>();
             JSONObject perksJson = root.optJSONObject("perks");
             if (perksJson != null) {
                 for (Iterator<String> it = perksJson.keys(); it.hasNext(); ) {
@@ -456,9 +458,9 @@ public final class GlassgramBadges {
                     if (userId != null && userId > 0 && !gifts.isEmpty()) giftsByUser.put(userId, gifts);
                 }
             }
-            for (Map.Entry<Long, Integer> entry : perksByUser.entrySet()) {
-                if ((entry.getValue() & PERK_TESTER_DUCK) == 0) continue;
-                long userId = entry.getKey();
+            for (int i = 0; i < perksByUser.size(); i++) {
+                if ((perksByUser.valueAt(i) & PERK_TESTER_DUCK) == 0) continue;
+                long userId = perksByUser.keyAt(i);
                 List<GlassgramProfileGift> gifts = giftsByUser.get(userId);
                 if (gifts == null) {
                     giftsByUser.put(userId, Collections.singletonList(GlassgramProfileGift.LEGACY_DUCK));

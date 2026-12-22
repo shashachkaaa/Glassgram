@@ -2419,15 +2419,26 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         if (loweredQuery == null || loweredTitle == null) {
             return false;
         }
-        String[] words = loweredTitle.toLowerCase().split(" ");
-        boolean found = false;
-        for (int j = 0; j < words.length; ++j) {
-            if (words[j] != null && (words[j].startsWith(loweredQuery) || loweredQuery.startsWith(words[j]))) {
-                found = true;
-                break;
-            }
+        // Match either prefix without allocating a split array or a substring for each word.
+        // split(" ") keeps an empty input but drops empty words at the end.
+        if (loweredTitle.isEmpty()) {
+            return true;
         }
-        return found;
+        int length = loweredTitle.length();
+        while (length > 0 && loweredTitle.charAt(length - 1) == ' ') {
+            length--;
+        }
+        for (int start = 0; start < length; ) {
+            int end = loweredTitle.indexOf(' ', start);
+            if (end < 0) {
+                end = length;
+            }
+            if (loweredTitle.regionMatches(start, loweredQuery, 0, Math.min(end - start, loweredQuery.length()))) {
+                return true;
+            }
+            start = end + 1;
+        }
+        return false;
     }
 
     public interface OnRecentSearchLoaded {

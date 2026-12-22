@@ -1914,6 +1914,20 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
      * is already handled.
      */
     void scrollStep(int dx, int dy, @Nullable int[] consumed) {
+        // glassGram: an exception out of here, caught higher up, left the list "computing a
+        // layout" for good, and every later change of its adapter crashed
+        final int layoutOrScroll = mLayoutOrScrollCounter;
+        final int interceptDepth = mInterceptRequestLayoutDepth;
+        try {
+            scrollStepUnguarded(dx, dy, consumed);
+        } catch (RuntimeException | Error e) {
+            mLayoutOrScrollCounter = layoutOrScroll;
+            mInterceptRequestLayoutDepth = interceptDepth;
+            throw e;
+        }
+    }
+
+    private void scrollStepUnguarded(int dx, int dy, @Nullable int[] consumed) {
         startInterceptRequestLayout();
         onEnterLayoutOrScroll();
 
@@ -1950,6 +1964,20 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
      * This method consumes all deferred changes to avoid that case.
      */
     void consumePendingUpdateOperations() {
+        // glassGram: an exception out of here, caught higher up, left the list "computing a
+        // layout" for good, and every later change of its adapter crashed
+        final int layoutOrScroll = mLayoutOrScrollCounter;
+        final int interceptDepth = mInterceptRequestLayoutDepth;
+        try {
+            consumePendingUpdateOperationsUnguarded();
+        } catch (RuntimeException | Error e) {
+            mLayoutOrScrollCounter = layoutOrScroll;
+            mInterceptRequestLayoutDepth = interceptDepth;
+            throw e;
+        }
+    }
+
+    private void consumePendingUpdateOperationsUnguarded() {
         if (!mFirstLayoutComplete || mDataSetHasChangedAfterLayout) {
             TraceCompat.beginSection(TRACE_ON_DATA_SET_CHANGE_LAYOUT_TAG);
             dispatchLayout();
@@ -3550,6 +3578,20 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
+        // glassGram: an exception out of here, caught higher up, left the list "computing a
+        // layout" for good, and every later change of its adapter crashed
+        final int layoutOrScroll = mLayoutOrScrollCounter;
+        final int interceptDepth = mInterceptRequestLayoutDepth;
+        try {
+            onMeasureUnguarded(widthSpec, heightSpec);
+        } catch (RuntimeException | Error e) {
+            mLayoutOrScrollCounter = layoutOrScroll;
+            mInterceptRequestLayoutDepth = interceptDepth;
+            throw e;
+        }
+    }
+
+    private void onMeasureUnguarded(int widthSpec, int heightSpec) {
         if (mLayout == null) {
             defaultOnMeasure(widthSpec, heightSpec);
             return;
@@ -4073,6 +4115,20 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
      * - If necessary, run predictive layout and save its information
      */
     private void dispatchLayoutStep1() {
+        // glassGram: an exception out of here, caught higher up, left the list "computing a
+        // layout" for good, and every later change of its adapter crashed
+        final int layoutOrScroll = mLayoutOrScrollCounter;
+        final int interceptDepth = mInterceptRequestLayoutDepth;
+        try {
+            dispatchLayoutStep1Unguarded();
+        } catch (RuntimeException | Error e) {
+            mLayoutOrScrollCounter = layoutOrScroll;
+            mInterceptRequestLayoutDepth = interceptDepth;
+            throw e;
+        }
+    }
+
+    private void dispatchLayoutStep1Unguarded() {
         mState.assertLayoutStep(State.STEP_START);
         fillRemainingScrollValues(mState);
         mState.mIsMeasuring = false;
@@ -4165,6 +4221,20 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
      * This step might be run multiple times if necessary (e.g. measure).
      */
     private void dispatchLayoutStep2() {
+        // glassGram: an exception out of here, caught higher up, left the list "computing a
+        // layout" for good, and every later change of its adapter crashed
+        final int layoutOrScroll = mLayoutOrScrollCounter;
+        final int interceptDepth = mInterceptRequestLayoutDepth;
+        try {
+            dispatchLayoutStep2Unguarded();
+        } catch (RuntimeException | Error e) {
+            mLayoutOrScrollCounter = layoutOrScroll;
+            mInterceptRequestLayoutDepth = interceptDepth;
+            throw e;
+        }
+    }
+
+    private void dispatchLayoutStep2Unguarded() {
         startInterceptRequestLayout();
         onEnterLayoutOrScroll();
         mState.assertLayoutStep(State.STEP_LAYOUT | State.STEP_ANIMATIONS);
@@ -4191,6 +4261,20 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
      * trigger animations and do any necessary cleanup.
      */
     private void dispatchLayoutStep3() {
+        // glassGram: an exception out of here, caught higher up, left the list "computing a
+        // layout" for good, and every later change of its adapter crashed
+        final int layoutOrScroll = mLayoutOrScrollCounter;
+        final int interceptDepth = mInterceptRequestLayoutDepth;
+        try {
+            dispatchLayoutStep3Unguarded();
+        } catch (RuntimeException | Error e) {
+            mLayoutOrScrollCounter = layoutOrScroll;
+            mInterceptRequestLayoutDepth = interceptDepth;
+            throw e;
+        }
+    }
+
+    private void dispatchLayoutStep3Unguarded() {
         mState.assertLayoutStep(State.STEP_ANIMATIONS);
         startInterceptRequestLayout();
         onEnterLayoutOrScroll();

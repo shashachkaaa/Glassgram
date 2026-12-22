@@ -91,7 +91,7 @@ public class LiquidButtonBackground extends Drawable {
                 BackdropGlass.COLOR_NONE, 0f, 0f, 0f, false, false, dark);
             canvas.save();
             canvas.translate(b.left, b.top);
-            g.drawHighlight(canvas, alpha / 255f, 1f, false);
+            g.drawRim(canvas, alpha / 255f, 1f);
             canvas.restore();
         }
     }

@@ -15,10 +15,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import org.telegram.liquidglass.catalog.LiquidToggle
+import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Density
+import io.github.neoruaa.glasmio.glass.render.Backdrop
 
 /**
- * The catalog's [LiquidToggle] as a View. The toggle is 64x28dp; the view is larger by
+ * Glasmio's native switch hosted in an Android view. The toggle is 63x28dp; the view is larger by
  * [OVERFLOW_DP] on every side so the swelling thumb is not cut off.
  */
 class LiquidToggleView(context: Context) : AbstractComposeView(context) {
@@ -32,6 +41,7 @@ class LiquidToggleView(context: Context) : AbstractComposeView(context) {
     private var checkedState by mutableStateOf(false)
     private var accentColorState by mutableIntStateOf(0xFF34C759.toInt())
     private var trackColorState by mutableIntStateOf(0x33787878)
+    private var materialColorState by mutableIntStateOf(0xFFFFFFFF.toInt())
     private var syncTickState by mutableIntStateOf(0)
     private var animateState = true
 
@@ -45,13 +55,11 @@ class LiquidToggleView(context: Context) : AbstractComposeView(context) {
         this.listener = listener
     }
 
-    // What is behind the view, for the glass to bend at its edges; nothing until the owner gives it
-    private val sourceBackdrop = SourceBackdrop()
-
-    /** What is behind the view, drawn from its top-left corner; null for nothing. */
-    fun setSource(source: SourceBackdrop.Source?) {
-        sourceBackdrop.source = source
-        invalidate()
+    /** Only the cell's material is sampled, like the Glasmio grouped-list demo.
+     * The native switch combines it with its own clipped track backdrop.
+     * Never record sibling views into the small thumb lens. */
+    fun setBackdropColor(color: Int) {
+        materialColorState = color
     }
 
     fun setChecked(checked: Boolean, animated: Boolean) {
@@ -89,20 +97,34 @@ class LiquidToggleView(context: Context) : AbstractComposeView(context) {
     @Composable
     override fun Content() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LiquidToggle(
-                selected = { checkedState },
-                onSelect = { listener?.onToggle(it) },
-                backdrop = sourceBackdrop,
-                accentColor = Color(accentColorState),
-                trackColor = Color(trackColorState),
-                syncTick = { syncTickState },
-                animate = { animateState }
-            )
+            val dark = Color(trackColorState).alpha > .28f
+            val accent = Color(accentColorState)
+            val colors = remember(dark, accent) { defaultGlassColors(dark, accent) }
+            val material = Color(materialColorState).copy(alpha = 1f)
+            val materialBackdrop = remember(material) {
+                object : Backdrop {
+                    override val isCoordinatesDependent = false
+                    override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
+                        layerBlock: (GraphicsLayerScope.() -> Unit)?) {
+                        drawRect(material)
+                    }
+                }
+            }
+            GlasmioTheme(isDark = dark, colors = colors, appearance = GlasmioAppearanceStore.appearance(context)) {
+                key(syncTickState) {
+                    GlasmioSwitch(
+                        checked = checkedState,
+                        onCheckedChange = { listener?.onToggle(it) },
+                        backdrop = materialBackdrop,
+                        onTintColor = Color(accentColorState),
+                    )
+                }
+            }
         }
     }
 
     companion object {
-        const val WIDTH_DP = 64
+        const val WIDTH_DP = 63
         const val HEIGHT_DP = 28
         const val OVERFLOW_DP = 14
 

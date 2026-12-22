@@ -47,6 +47,11 @@ public class ProfileHeaderGlass {
     // and the gallery redraws the buttons from inside it), and that picture is what stays on screen
     private static int recordingDepth;
 
+    /** Whether a glass is recording what is under it right now (glassGram diagnostics). */
+    public static boolean isRecordingAny() {
+        return recordingDepth > 0;
+    }
+
     private final View view;
     private final ViewBehindBackdrop behind;
     private final BooleanSupplier watchEnabled;
@@ -374,6 +379,14 @@ public class ProfileHeaderGlass {
             }
         }
 
+        if (ViewBehindBackdrop.isAnyDrawing()) {
+            // Into another glass's backdrop, seen only blurred and bent through it: its color is
+            // enough there, without the shadow, the blur and the rim recorded once more each time
+            tintPaint.setColor(ColorUtils.setAlphaComponent(tint, (int) (Color.alpha(tint) * alpha)));
+            canvas.drawRoundRect(rect, radius, radius, tintPaint);
+            return;
+        }
+
         if (white < 1f) {
             // A soft shadow around the frosted glass, outside it so it does not darken it
             final float shadow = dpf2(10);
@@ -406,8 +419,10 @@ public class ProfileHeaderGlass {
             // Over the photo the mirror under the glass is blurred more: sharp, it showed what the
             // gallery's blur around hides, like the edge of a round picture on a white ground
             AndroidUtilities.lerp(veil ? 4f : BackdropGlass.BlurRadius, 10f, photo) * density,
-            Math.max(1, Math.min(dp(12), Math.min(rect.width(), rect.height()) / 4)), dpf2(24),
-            false, true, dark, source,
+            // Glasmio's lens for a surface this size
+            BackdropGlass.glasmioRefractionHeight(Math.min(rect.width(), rect.height()) / density) * density,
+            BackdropGlass.glasmioRefractionAmount(Math.min(rect.width(), rect.height()) / density) * density,
+            true, true, dark, source,
             tint, AndroidUtilities.lerp(veil ? 0.8f : 1f, 1f, photo), AndroidUtilities.lerp(1f, 1.8f, photo));
         canvas.restoreToCount(restore);
     }
@@ -443,7 +458,8 @@ public class ProfileHeaderGlass {
         }
         final float width = rect.width(), height = rect.height();
         final RenderNode node = (RenderNode) backdropNode;
-        if (node == null) {
+        // into another glass's backdrop its color is enough, see draw
+        if (node == null || ViewBehindBackdrop.isAnyDrawing()) {
             tintPaint.setColor(ColorUtils.setAlphaComponent(tint, (int) (Color.alpha(tint) * alpha)));
             canvas.drawRoundRect(rect, radius, radius, tintPaint);
             return;

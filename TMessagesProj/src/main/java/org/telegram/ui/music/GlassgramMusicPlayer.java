@@ -117,6 +117,7 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
     private float pageProgress; // 0: the cover, 1: lyrics or the queue
     private android.animation.ValueAnimator pageAnimator;
     private boolean settingsShown;
+    private ItemOptions playerMenu;
 
     private MessageObject lastMessageObject;
     private String coverKey;
@@ -334,7 +335,7 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
 
     @Override
     protected boolean canDismissWithSwipe() {
-        if (settingsShown) {
+        if (settingsShown || (playerMenu != null && playerMenu.isShown())) {
             return false;
         }
         return !(page == PAGE_QUEUE && queueView.canScrollUp());
@@ -342,6 +343,10 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
 
     @Override
     public void onBackPressed() {
+        if (playerMenu != null && playerMenu.isShown()) {
+            playerMenu.dismiss();
+            return;
+        }
         if (settingsShown) {
             showSettings(false);
             return;
@@ -357,6 +362,13 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
     public void show() {
         super.show();
         instance = this;
+        // A newly attached player may already have the cover palette cached.
+        // In that case there is no cover-color animation to invalidate its glass.
+        root.postOnAnimation(() -> {
+            if (root.isAttachedToWindow() && isShowing() && !isDismissed()) {
+                invalidateGlass();
+            }
+        });
     }
 
     /** Shuffle or repeat changed elsewhere (the media notification). */
@@ -366,6 +378,10 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
 
     @Override
     public void dismiss() {
+        if (playerMenu != null) {
+            playerMenu.dismiss();
+            playerMenu = null;
+        }
         if (instance == this) {
             instance = null;
         }
@@ -623,6 +639,11 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
 
     /* Pages: the cover, the lyrics, the queue */
 
+    /** Open the full queue directly from a profile's playlist shortcut. */
+    public void showPlaylist() {
+        setPage(PAGE_QUEUE);
+    }
+
     private void setPage(int newPage) {
         if (page == newPage) {
             return;
@@ -767,6 +788,20 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
 
     /* Menus */
 
+    private void showPlayerMenu(ItemOptions options) {
+        if (playerMenu != null && playerMenu.isShown()) {
+            return;
+        }
+        playerMenu = options;
+        options.setNativeMenuInAnchorWindow(true);
+        options.setOnDismiss(() -> {
+            if (playerMenu == options) {
+                playerMenu = null;
+            }
+        });
+        options.show();
+    }
+
     private void showMenu() {
         final MessageObject m = MediaController.getInstance().getPlayingMessageObject();
         if (m == null) {
@@ -781,7 +816,7 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
         o.addGap();
         o.add(R.drawable.msg_settings, LocaleController.getString(R.string.GlassgramMusicSettings), () -> showSettings(true));
         o.setGravity(Gravity.RIGHT);
-        o.show();
+        showPlayerMenu(o);
     }
 
     private void showSpeeds() {
@@ -810,7 +845,7 @@ public class GlassgramMusicPlayer extends BottomSheet implements NotificationCen
             updateSpeed();
         });
         o.setGravity(Gravity.LEFT);
-        o.show();
+        showPlayerMenu(o);
     }
 
     private void showSettings(boolean show) {

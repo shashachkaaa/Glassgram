@@ -67,7 +67,8 @@ public class GlassEngine {
 
     private final ArrayList<ViewPositionState> viewPositionStates = new ArrayList<>();
 
-    private GlassPositionsMerger positionsMerger = GlassPositionsMerger.DEFAULT;
+    /** Glasses side by side share a capture; glasses far apart vertically (a header and the tabs) get one each. */
+    private GlassPositionsMerger positionsMerger = new GlassPositionsMerger(GlassPositionsMerger.Distance.INFINITE, GlassPositionsMerger.Distance.dp(48));
 
     public void setPositionsMerger(GlassPositionsMerger positionsMerger) {
         this.positionsMerger = positionsMerger;
@@ -285,8 +286,46 @@ public class GlassEngine {
         otherGenerationId++;
     }
 
+    /** Writes what the capture's recording depends on (see {@link GlassCaptureSignature}), once per drawn frame. */
+    public interface CaptureSignatureWriter {
+        void write(@NonNull GlassCaptureSignature out);
+    }
+
+    private @Nullable CaptureSignatureWriter captureSignatureWriter;
+    private @Nullable GlassCaptureSignature captureSignature;
+
+    /**
+     * The capture is recorded again in a frame whose signature differs from the previous frame's: a move, transform or
+     * alpha change of what is captured, by whatever animates it. Content changes stay with the scroll hooks and
+     * {@link #invalidate()}. Null for none.
+     */
+    public void setCaptureSignatureWriter(@Nullable CaptureSignatureWriter writer) {
+        captureSignatureWriter = writer;
+        if (writer != null && captureSignature == null) {
+            captureSignature = new GlassCaptureSignature();
+        }
+        if (captureSignature != null) {
+            captureSignature.reset();
+        }
+    }
+
     public void invalidateScroll() {
         scrollGenerationId++;
+    }
+
+    /** Whether a drawable of this engine is on {@code view} or on a view inside it (a check for debug builds). */
+    public boolean hasDrawableInside(@NonNull View view) {
+        for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
+            View current = viewPositionStates.get(a).view;
+            while (current != null) {
+                if (current == view) {
+                    return true;
+                }
+                final ViewParent parent = current.getParent();
+                current = parent instanceof View ? (View) parent : null;
+            }
+        }
+        return false;
     }
 
     private long lastScrollGenerationId;
@@ -410,6 +449,14 @@ public class GlassEngine {
             }
         }
 
+        if (captureSignatureWriter != null && captureSignature != null) {
+            captureSignature.begin();
+            captureSignatureWriter.write(captureSignature);
+            if (captureSignature.end()) {
+                otherGenerationId++;
+            }
+        }
+
         if (lastOtherGenerationId != otherGenerationId) {
             lastOtherGenerationId = otherGenerationId;
             flags |= FLAG_INVALIDATED_OTHER;
@@ -439,17 +486,25 @@ public class GlassEngine {
                 // only a redraw of their view brings up to date; until then what is under them
                 // was the captures' new content at the old places, shifted with the button. The
                 // drawables' own display lists are recorded again just below.
-                if (haveCapturesMoved()) {
+                final boolean capturesMoved = haveCapturesMoved();
+                // Native Glasmio layers cache the sampled Android source. Re-record
+                // the visible consumers after any actual source invalidation, not
+                // just when the capture rectangles have moved. This also schedules
+                // the final frame after a fling and after content changes at rest.
+                if (capturesMoved || LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
+                    View lastInvalidated = null;
                     for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
                         final ViewPositionState state = viewPositionStates.get(a);
-                        if (state.visible) {
+                        if (state.visible && state.view != lastInvalidated) {
                             state.view.invalidate();
+                            lastInvalidated = state.view;
                         }
                     }
                 }
             }
 
-            final boolean invalidateAll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_POSITIONS);
+            final boolean invalidateAll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_POSITIONS)
+                || (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) && BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_OTHER));
             final boolean invalidateScroll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL)
                 || BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL_EDGES);
 
@@ -474,6 +529,7 @@ public class GlassEngine {
 
     /* * */
 
+    private final RectF tmpHostRect = new RectF();
     private final RectF tmpPositionRect = new RectF();
     private final Rect tmpPositionRect2 = new Rect();
     private final Rect tmpReservedRect = new Rect();
@@ -504,17 +560,27 @@ public class GlassEngine {
             hasInvalidatedPositionsOrVisibility = true;
         }
 
+        // A single host (e.g. the action bar) can draw several glass pieces. Share the
+        // parent walk only within this pass, while keeping each drawable's own bounds.
+        View lastHost = null;
+        boolean hostShown = false;
         for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
             final ViewPositionState state = viewPositionStates.get(a);
-            if (!ViewPositionWatcher.computeRectInParent(state.view, rootView, tmpPositionRect)) {
-                continue;
+            final View view = state.view;
+            if (view != lastHost) {
+                lastHost = null;
+                if (!ViewPositionWatcher.computeRectInParent(view, rootView, tmpHostRect)) {
+                    continue;
+                }
+                lastHost = view;
+                hostShown = view.isAttachedToWindow() && view.getScaleX() != 0 && view.getScaleY() != 0 && isShownInRoot(view);
             }
 
             boolean invalidated = false;
             boolean captureInvalidated = false;
 
-            if (!state.viewPositionRelativeRoot.equals(tmpPositionRect)) {
-                state.viewPositionRelativeRoot.set(tmpPositionRect);
+            if (!state.viewPositionRelativeRoot.equals(tmpHostRect)) {
+                state.viewPositionRelativeRoot.set(tmpHostRect);
                 state.invalidated = true;
                 state.drawable.setSourceOffset(state.viewPositionRelativeRoot.left, state.viewPositionRelativeRoot.top);
                 invalidated = true;
@@ -558,14 +624,9 @@ public class GlassEngine {
                 captureInvalidated = true;
             }
 
-            final View view = state.view;
-            final boolean isViewVisible = !state.drawableBoundsRelativeRoot.isEmpty()
-                && view.isAttachedToWindow()
+            final boolean isViewVisible = hostShown && !state.drawableBoundsRelativeRoot.isEmpty()
                 && state.drawableBoundsRelativeRoot.intersects(0, 0, W, H)
-                && state.drawable.getAlpha() > 0
-                && isShownInRoot(view)
-                && view.getScaleX() != 0
-                && view.getScaleY() != 0;
+                && state.drawable.getAlpha() > 0;
 
             final boolean hasDisplayList = isViewVisible && state.drawable.hasDisplayList();
             final boolean visibilityInvalidated = state.visible != isViewVisible || isViewVisible && !hasDisplayList;

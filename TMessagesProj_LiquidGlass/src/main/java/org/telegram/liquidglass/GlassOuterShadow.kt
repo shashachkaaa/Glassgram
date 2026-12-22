@@ -1,7 +1,7 @@
 package org.telegram.liquidglass
 
 import android.os.Build
-import com.kyant.backdrop.shadow.Shadow
+import io.github.neoruaa.glasmio.glass.render.shadow.Shadow
 
 // On this Android 16 device ART has crashed while resolving a class from ShadowNode.draw.
 // A null provider omits the node entirely; a transparent shadow still installs it.

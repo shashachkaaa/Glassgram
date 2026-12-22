@@ -178,7 +178,7 @@ import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.ForegroundDetector;
 import org.telegram.ui.Components.HideViewAfterAnimation;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.TableView;
@@ -1115,6 +1115,23 @@ public class AndroidUtilities {
         return AndroidUtilities.computePerceivedBrightness(color) < 0.721f;
     }
 
+    private static volatile android.os.Handler pixelCopyHandler;
+
+    private static android.os.Handler getPixelCopyHandler() {
+        android.os.Handler handler = pixelCopyHandler;
+        if (handler == null) {
+            synchronized (AndroidUtilities.class) {
+                handler = pixelCopyHandler;
+                if (handler == null) {
+                    android.os.HandlerThread thread = new android.os.HandlerThread("pixelCopyThread");
+                    thread.start();
+                    handler = pixelCopyHandler = new android.os.Handler(thread.getLooper());
+                }
+            }
+        }
+        return handler;
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.N)
     public static void getBitmapFromSurface(SurfaceView surfaceView, Bitmap surfaceBitmap) {
         if (surfaceView == null || !surfaceView.getHolder().getSurface().isValid()) {
@@ -1123,9 +1140,9 @@ public class AndroidUtilities {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         PixelCopy.request(surfaceView, surfaceBitmap, copyResult -> {
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
         try {
-            countDownLatch.await();
+            countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
@@ -1149,9 +1166,9 @@ public class AndroidUtilities {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         PixelCopy.request(surface, surfaceBitmap, copyResult -> {
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
         try {
-            countDownLatch.await();
+            countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
@@ -1170,17 +1187,20 @@ public class AndroidUtilities {
         PixelCopy.request(window, bitmap, copyResult -> {
             success[0] = copyResult == PixelCopy.SUCCESS;
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
+        boolean finished = false;
         try {
-            countDownLatch.await();
+            finished = countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
 
-        if (success[0]) {
+        if (finished && success[0]) {
             return bitmap;
         } else {
-            bitmap.recycle();
+            if (finished) {
+                bitmap.recycle();
+            }
             return null;
         }
     }
@@ -4409,19 +4429,40 @@ public class AndroidUtilities {
                     : FileProvider.getUriForFile(activity, authority, file, displayName);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            try {
-                startFileViewer(activity, intent, uri, primaryMime);
-            } catch (ActivityNotFoundException e) {
-                String fallbackMime = declaredMime;
-                if (ZIP_MIME_TYPE.equals(primaryMime)) {
-                    fallbackMime = LEGACY_ZIP_MIME_TYPE;
-                } else if (LEGACY_ZIP_MIME_TYPE.equals(primaryMime)) {
-                    fallbackMime = ZIP_MIME_TYPE;
+            // As Telegram: the type the file's name says first, then the one it was sent with, then for a text
+            // (JSON, XML, a log) or a file of no known type plain text: the app set for JSON can be missing or
+            // refuse to be started by others, a text viewer opens it all the same
+            final ArrayList<String> types = new ArrayList<>();
+            types.add(primaryMime);
+            if (ZIP_MIME_TYPE.equals(primaryMime)) {
+                types.add(LEGACY_ZIP_MIME_TYPE);
+            } else if (LEGACY_ZIP_MIME_TYPE.equals(primaryMime)) {
+                types.add(ZIP_MIME_TYPE);
+            }
+            if (!apk) {
+                if (declaredMime != null) types.add(declaredMime);
+                if (primaryMime.startsWith("text/") || primaryMime.contains("json") || primaryMime.contains("xml")
+                        || primaryMime.contains("javascript") || BINARY_MIME_TYPE.equals(primaryMime)) {
+                    types.add("text/plain");
                 }
-                if (apk || fallbackMime == null || primaryMime.equals(fallbackMime)) {
-                    throw e;
+            }
+            RuntimeException failure = null;
+            boolean started = false;
+            final java.util.HashSet<String> tried = new java.util.HashSet<>();
+            for (String type : types) {
+                if (!tried.add(type)) continue;
+                try {
+                    startFileViewer(activity, intent, uri, type);
+                    started = true;
+                    break;
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    // SecurityException: the app chosen for the type does not let others start it
+                    FileLog.e(e);
+                    if (failure == null || failure instanceof ActivityNotFoundException) failure = e;
                 }
-                startFileViewer(activity, intent, uri, fallbackMime);
+            }
+            if (!started) {
+                throw failure != null ? failure : new ActivityNotFoundException();
             }
         } catch (ActivityNotFoundException e) {
             FileLog.e(e);

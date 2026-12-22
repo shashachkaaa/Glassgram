@@ -150,6 +150,13 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
+        if (org.telegram.messenger.GlassgramConfig.glassPanels && context.getWindow().getDecorView().getWidth() > 0) {
+            org.telegram.liquidglass.GlasmioNativeWindows.textDialog(context, title.toString(), text,
+                    getString(R.string.Close), getString(R.string.Copy), () -> AndroidUtilities.addToClipboard(text),
+                    extra == null ? null : extra.toString(), extraAction,
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
+            return;
+        }
         final TextView view = new TextView(context);
         view.setText(text);
         view.setTextIsSelectable(true);
@@ -334,17 +341,11 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiReportHint), false, true);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiReportTitle))
-                .setMessage(getString(R.string.GlassgramApiReportInfo))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.GlassgramApiReportSend), (d, w) -> {
-                    final String comment = field.getText().toString().trim();
-                    withSession(fragment, () -> doSendReport(fragment, comment));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.input(context,
+                getString(R.string.GlassgramApiReportTitle), getString(R.string.GlassgramApiReportInfo),
+                getString(R.string.GlassgramApiReportHint), getString(R.string.GlassgramApiReportSend),
+                getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                comment -> withSession(fragment, () -> doSendReport(fragment, comment)));
     }
 
     private static void doSendReport(BaseFragment fragment, String comment) {
@@ -421,7 +422,7 @@ public final class GlassgramApiUi {
                         showText(fragment, "#" + report.optLong("id"), text.toString());
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -511,18 +512,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiHolderHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiGiveBadge))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String holder = field.getText().toString().trim().replace("https://t.me/", "").replace("t.me/", "");
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiGiveBadge),
+                null, getString(R.string.GlassgramApiHolderHint), "", 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String holder = value.trim().replace("https://t.me/", "").replace("t.me/", "");
                     if (!holder.isEmpty()) {
                         editBadge(fragment, holder, holder);
                     }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** Gives, changes or takes the badge of a holder, as far as the signed-in admin may. */
@@ -560,7 +557,7 @@ public final class GlassgramApiUi {
                     .setTitle(name)
                     .setMessage(formatString(R.string.GlassgramApiBadgeLocked, badge))
                     .setPositiveButton(getString(R.string.OK), null)
-                    .show();
+                    .showGlasmio();
             return;
         }
         final JSONArray allowed = kinds.optJSONArray("allowed");
@@ -587,7 +584,7 @@ public final class GlassgramApiUi {
                     }
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                .showGlasmio();
     }
 
     private static void askBadgeText(BaseFragment fragment, String holder, String badge) {
@@ -595,13 +592,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiBadgeTextHint), false, true);
-        new AlertDialog.Builder(context)
-                .setTitle(formatString(R.string.GlassgramApiGiveBadgeNamed, badge))
-                .setMessage(getString(R.string.GlassgramApiBadgeTextInfo))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.GlassgramApiGive), (d, w) -> {
-                    final String text = field.getText().toString().trim();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, formatString(R.string.GlassgramApiGiveBadgeNamed, badge),
+                getString(R.string.GlassgramApiBadgeTextInfo), getString(R.string.GlassgramApiBadgeTextHint), "", 3,
+                getString(R.string.GlassgramApiGive), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String text = value.trim();
                     Object description = null;
                     final String[] parts = text.split("(?m)^\\s*---\\s*$");
                     if (parts.length == 2 && !parts[0].trim().isEmpty() && !parts[1].trim().isEmpty()) {
@@ -620,9 +614,7 @@ public final class GlassgramApiUi {
                                     showError(fragment, response);
                                 }
                             });
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     private static void takeBadge(BaseFragment fragment, String holder, String badge) {
@@ -646,18 +638,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiUserIdHint), true, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiGivePerks))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String id = field.getText().toString().trim();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiGivePerks),
+                null, getString(R.string.GlassgramApiUserIdHint), "", 1,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String id = value.trim();
                     if (id.matches("\\d{1,15}")) {
                         editPerks(fragment, Long.parseLong(id), id);
                     }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** Gives or takes a user's winter decorations (the garland, the winter profile), each by a tap. */
@@ -721,7 +709,7 @@ public final class GlassgramApiUi {
                     });
                 })
                 .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                .showGlasmio();
     }
 
     public static boolean canManageUsernameBubbles(int account) {
@@ -883,7 +871,7 @@ public final class GlassgramApiUi {
                                     .setTitle(getString(R.string.GlassgramProfileGiftMenu))
                                     .setMessage(response.message())
                                     .setPositiveButton(getString(R.string.OK), null)
-                                    .show();
+                                    .showGlasmio();
                         }
                     }
                 });
@@ -1229,10 +1217,7 @@ public final class GlassgramApiUi {
         final java.util.Calendar end = winter != null ? dayOf(winter.optString("end")) : null;
         final boolean set = start != null && end != null;
         final String now = set ? formatString(R.string.GlassgramApiWinterNow, dayText(start), dayText(end)) : getString(R.string.GlassgramApiWinterDefault);
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiWinterDays))
-                .setMessage(now + "\n\n" + getString(R.string.GlassgramApiWinterInfo))
-                .setPositiveButton(getString(R.string.GlassgramApiWinterChange), (d, w) -> {
+        final Runnable change = () -> {
                     // the days to start from: the team's, or the coming winter's own
                     final java.util.Calendar today = java.util.Calendar.getInstance();
                     java.util.Calendar first = start;
@@ -1256,10 +1241,8 @@ public final class GlassgramApiUi {
                             saveWinterDays(fragment, picked, pickedLast);
                         });
                     });
-                })
-                .setNegativeButton(getString(R.string.Close), null);
-        if (set) {
-            builder.setNeutralButton(getString(R.string.GlassgramApiWinterReset), (d, w) -> {
+        };
+        final Runnable reset = () -> {
                 final AlertDialog progress = progress(fragment);
                 GlassgramApi.call(fragment.getCurrentAccount(), "DELETE", "/config/winter", null, response -> {
                     progress.dismiss();
@@ -1270,9 +1253,22 @@ public final class GlassgramApiUi {
                         showError(fragment, response);
                     }
                 });
-            });
+        };
+        final String title = getString(R.string.GlassgramApiWinterDays);
+        final String message = now + "\n\n" + getString(R.string.GlassgramApiWinterInfo);
+        if (org.telegram.messenger.GlassgramConfig.glassPanels && context.getWindow().getDecorView().getWidth() > 0) {
+            org.telegram.liquidglass.GlasmioNativeWindows.alert(context, title, message,
+                    getString(R.string.Close), getString(R.string.GlassgramApiWinterChange), change,
+                    set ? getString(R.string.GlassgramApiWinterReset) : null, set ? reset : null,
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
+        } else {
+            final AlertDialog.Builder builder = new AlertDialog.Builder(context)
+                    .setTitle(title).setMessage(message)
+                    .setPositiveButton(getString(R.string.GlassgramApiWinterChange), (d, w) -> change.run())
+                    .setNegativeButton(getString(R.string.Close), null);
+            if (set) builder.setNeutralButton(getString(R.string.GlassgramApiWinterReset), (d, w) -> reset.run());
+            builder.show();
         }
-        builder.show();
     }
 
     private static void pickDay(Activity context, CharSequence title, java.util.Calendar initial, Utilities.Callback<java.util.Calendar> onPicked) {
@@ -1659,7 +1655,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -1698,7 +1694,7 @@ public final class GlassgramApiUi {
                     }
                 })
                 .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                .showGlasmio();
     }
 
     /** Adds a rule, or changes one; for a model, from its phones, the model is filled in. */
@@ -1709,143 +1705,91 @@ public final class GlassgramApiUi {
         }
         final JSONObject match = rule != null ? rule.optJSONObject("match") : null;
         final JSONArray off = rule != null ? rule.optJSONArray("off") : null;
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        final EditTextBoldCursor[] fields = new EditTextBoldCursor[MATCH_KEYS.length];
-        for (int i = 0; i < MATCH_KEYS.length; i++) {
-            final boolean number = MATCH_KEYS[i].startsWith("sdk_");
-            fields[i] = field(context, getString(MATCH_HINTS[i]), number, false);
-            if (MATCH_KEYS[i].startsWith("version_")) {
-                fields[i].setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-                fields[i].setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));
-            }
-            if (match != null && match.has(MATCH_KEYS[i])) {
-                fields[i].setText(String.valueOf(match.opt(MATCH_KEYS[i])));
-            } else if ("model".equals(MATCH_KEYS[i]) && model != null) {
-                fields[i].setText(model);
-            }
-            layout.addView(fields[i], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 4, 24, 0));
-        }
-        final TextView offHeader = new TextView(context);
-        offHeader.setText(getString(R.string.GlassgramApiRuleOff));
-        offHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        offHeader.setTypeface(AndroidUtilities.bold());
-        offHeader.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        layout.addView(offHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 16, 24, 4));
         final String[] features = org.telegram.messenger.GlassgramRemoteConfig.FEATURES;
-        final org.telegram.ui.Cells.CheckBoxCell[] checks = new org.telegram.ui.Cells.CheckBoxCell[features.length];
+        final String[] hints = new String[MATCH_KEYS.length + 1];
+        final String[] initial = new String[hints.length];
+        final int[] kinds = new int[hints.length];
+        for (int i = 0; i < MATCH_KEYS.length; i++) {
+            hints[i] = getString(MATCH_HINTS[i]);
+            kinds[i] = MATCH_KEYS[i].startsWith("sdk_") ? 1 : MATCH_KEYS[i].startsWith("version_") ? 2 : 0;
+            initial[i] = match != null && match.has(MATCH_KEYS[i]) ? String.valueOf(match.opt(MATCH_KEYS[i]))
+                    : "model".equals(MATCH_KEYS[i]) && model != null ? model : "";
+        }
+        hints[MATCH_KEYS.length] = getString(R.string.GlassgramApiRuleNote);
+        initial[MATCH_KEYS.length] = rule == null ? "" : rule.optString("note");
+        kinds[MATCH_KEYS.length] = 3;
+        final String[] labels = new String[features.length];
+        final boolean[] checked = new boolean[features.length];
         for (int i = 0; i < features.length; i++) {
-            boolean checked = false;
-            for (int j = 0; off != null && j < off.length(); j++) {
-                checked |= features[i].equals(off.optString(j));
-            }
-            final org.telegram.ui.Cells.CheckBoxCell check = new org.telegram.ui.Cells.CheckBoxCell(context, 1);
-            check.setBackground(Theme.getSelectorDrawable(false));
-            check.setText(featureLabel(features[i]), "", checked, false);
-            check.setOnClickListener(v -> check.setChecked(!check.isChecked(), true));
-            checks[i] = check;
-            layout.addView(check, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+            labels[i] = featureLabel(features[i]).toString();
+            for (int j = 0; off != null && j < off.length(); j++) checked[i] |= features[i].equals(off.optString(j));
         }
-        final EditTextBoldCursor note = field(context, getString(R.string.GlassgramApiRuleNote), false, true);
-        if (rule != null) {
-            note.setText(rule.optString("note"));
-        }
-        layout.addView(note, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 8, 24, 8));
-        final TextView info = new TextView(context);
-        info.setText(getString(R.string.GlassgramApiRuleInfo));
-        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        info.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        layout.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 0, 24, 8));
-        final ScrollView scroll = new ScrollView(context);
-        scroll.addView(layout);
-
-        final AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(getString(rule != null ? R.string.GlassgramApiRuleEdit : R.string.GlassgramApiRuleNew))
-                .setView(scroll)
-                .setPositiveButton(getString(R.string.Save), null)
-                .setNeutralButton(getString(R.string.GlassgramApiRuleCheck), null)
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .create();
         final int account = fragment.getCurrentAccount();
-        final Utilities.Callback<JSONObject> collect = target -> {
-            for (int i = 0; i < MATCH_KEYS.length; i++) {
-                final String value = fields[i].getText().toString().trim();
-                if (value.isEmpty()) {
-                    continue;
-                }
-                try {
-                    if (MATCH_KEYS[i].startsWith("sdk_")) {
-                        target.put(MATCH_KEYS[i], Utilities.parseInt(value));
-                    } else {
-                        target.put(MATCH_KEYS[i], value);
+        final boolean[] busy = {false};
+        org.telegram.liquidglass.GlasmioFormSheet.show(context,
+                getString(rule != null ? R.string.GlassgramApiRuleEdit : R.string.GlassgramApiRuleNew),
+                null, hints, initial, kinds, getString(R.string.GlassgramApiRuleOff), labels, checked,
+                getString(R.string.GlassgramApiRuleInfo), getString(R.string.Cancel), getString(R.string.Save),
+                getString(R.string.GlassgramApiRuleCheck), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                (action, values, selected, dismiss) -> {
+                    if (busy[0]) return;
+                    final JSONObject newMatch = new JSONObject();
+                    for (int i = 0; i < MATCH_KEYS.length; i++) {
+                        final String value = values[i].trim();
+                        if (value.isEmpty()) continue;
+                        try {
+                            if (MATCH_KEYS[i].startsWith("sdk_")) newMatch.put(MATCH_KEYS[i], Utilities.parseInt(value));
+                            else newMatch.put(MATCH_KEYS[i], value);
+                        } catch (Exception ignore) {}
                     }
-                } catch (Exception ignore) {
-                }
-            }
-        };
-        dialog.show();
-        final View check = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
-        if (check != null) {
-            check.setOnClickListener(v -> {
-                final JSONObject newMatch = new JSONObject();
-                collect.run(newMatch);
-                GlassgramApi.call(account, "POST", "/config/preview", GlassgramApi.json("match", newMatch), response -> {
-                    if (!response.ok()) {
-                        Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
+                    if (action == 1) {
+                        busy[0] = true;
+                        GlassgramApi.call(account, "POST", "/config/preview", GlassgramApi.json("match", newMatch), response -> {
+                            busy[0] = false;
+                            if (!response.ok()) {
+                                Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            final JSONArray models = response.json.optJSONArray("models");
+                            final StringBuilder text = new StringBuilder(formatString(R.string.GlassgramApiRulePreview, response.json.optInt("installs")));
+                            for (int i = 0; models != null && i < Math.min(5, models.length()); i++) {
+                                final JSONArray row = models.optJSONArray(i);
+                                if (row != null) text.append(i == 0 ? ": " : ", ").append(row.optString(0)).append(" (").append(row.optInt(1)).append(')');
+                            }
+                            Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+                        });
                         return;
                     }
-                    final JSONArray models = response.json.optJSONArray("models");
-                    final StringBuilder text = new StringBuilder(formatString(R.string.GlassgramApiRulePreview, response.json.optInt("installs")));
-                    for (int i = 0; models != null && i < Math.min(5, models.length()); i++) {
-                        final JSONArray row = models.optJSONArray(i);
-                        text.append(i == 0 ? ": " : ", ").append(row.optString(0)).append(" (").append(row.optInt(1)).append(')');
+                    final JSONArray newOff = new JSONArray();
+                    for (int i = 0; i < features.length; i++) if (selected[i]) newOff.put(features[i]);
+                    if (newOff.length() == 0) {
+                        Toast.makeText(context, getString(R.string.GlassgramApiRuleNothingOff), Toast.LENGTH_SHORT).show();
+                        return;
                     }
-                    Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+                    final JSONObject body = GlassgramApi.json("match", newMatch, "off", newOff,
+                            "note", values[MATCH_KEYS.length].trim(), "enabled", rule == null || rule.optBoolean("enabled", true));
+                    final Runnable send = () -> {
+                        if (busy[0]) return;
+                        busy[0] = true;
+                        GlassgramApi.call(account, rule == null ? "POST" : "PUT",
+                                rule == null ? "/config/rules" : "/config/rules/" + rule.optLong("id"), body, response -> {
+                                    busy[0] = false;
+                                    if (response.ok()) {
+                                        dismiss.run();
+                                        showDone(fragment, getString(R.string.GlassgramApiSaved));
+                                        org.telegram.messenger.GlassgramRemoteConfig.refresh(0, null);
+                                    } else {
+                                        Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                    };
+                    if (newMatch.length() == 0) {
+                        org.telegram.liquidglass.GlasmioNativeWindows.alert(context,
+                                getString(R.string.GlassgramApiRuleAllPhones), getString(R.string.GlassgramApiRuleAllPhonesConfirm),
+                                getString(R.string.Cancel), getString(R.string.Save), send, null, null,
+                                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton));
+                    } else send.run();
                 });
-            });
-        }
-        final View save = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (save != null) {
-            save.setOnClickListener(v -> {
-                final JSONObject newMatch = new JSONObject();
-                collect.run(newMatch);
-                final JSONArray newOff = new JSONArray();
-                for (int i = 0; i < features.length; i++) {
-                    if (checks[i].isChecked()) {
-                        newOff.put(features[i]);
-                    }
-                }
-                if (newOff.length() == 0) {
-                    AndroidUtilities.shakeViewSpring(offHeader);
-                    Toast.makeText(context, getString(R.string.GlassgramApiRuleNothingOff), Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                final JSONObject body = GlassgramApi.json("match", newMatch, "off", newOff, "note", note.getText().toString().trim(),
-                        "enabled", rule == null || rule.optBoolean("enabled", true));
-                final Runnable send = () -> GlassgramApi.call(account, rule == null ? "POST" : "PUT",
-                        rule == null ? "/config/rules" : "/config/rules/" + rule.optLong("id"), body, response -> {
-                            if (response.ok()) {
-                                dialog.dismiss();
-                                showDone(fragment, getString(R.string.GlassgramApiSaved));
-                                // this phone follows the change at once
-                                org.telegram.messenger.GlassgramRemoteConfig.refresh(0, null);
-                            } else {
-                                Toast.makeText(context, response.message(), Toast.LENGTH_LONG).show();
-                            }
-                        });
-                if (newMatch.length() == 0) {
-                    // every phone: worth a second look
-                    new AlertDialog.Builder(context)
-                            .setTitle(getString(R.string.GlassgramApiRuleAllPhones))
-                            .setMessage(getString(R.string.GlassgramApiRuleAllPhonesConfirm))
-                            .setPositiveButton(getString(R.string.Save), (d2, w2) -> send.run())
-                            .setNegativeButton(getString(R.string.Cancel), null)
-                            .show();
-                } else {
-                    send.run();
-                }
-            });
-        }
     }
 
     // --- Bans -------------------------------------------------------------------------------------
@@ -1871,18 +1815,13 @@ public final class GlassgramApiUi {
                     .setMessage(getString(R.string.GlassgramApiUnbanConfirm))
                     .setPositiveButton(getString(R.string.GlassgramApiUnban), (d, w) -> GlassgramApi.call(account, "DELETE", "/bans/" + userId, null, done))
                     .setNegativeButton(getString(R.string.Cancel), null)
-                    .show();
+                    .showGlasmio();
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiBanReasonHint), false, true);
-        new AlertDialog.Builder(context)
-                .setTitle(formatString(R.string.GlassgramApiBanTitle, name))
-                .setMessage(getString(R.string.GlassgramApiBanInfo))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.GlassgramApiBan), (d, w) -> GlassgramApi.call(account, "PUT", "/bans/" + userId,
-                        GlassgramApi.json("reason", field.getText().toString().trim()), done))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, formatString(R.string.GlassgramApiBanTitle, name),
+                getString(R.string.GlassgramApiBanInfo), getString(R.string.GlassgramApiBanReasonHint), "", 3,
+                getString(R.string.GlassgramApiBan), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> GlassgramApi.call(account, "PUT", "/bans/" + userId,
+                        GlassgramApi.json("reason", value.trim()), done));
     }
 
     /** The banned accounts: tap one to lift its ban, or ban another by id or @username. */
@@ -1909,18 +1848,16 @@ public final class GlassgramApiUi {
             if (fragment.getParentActivity() == null) {
                 return;
             }
-            new AlertDialog.Builder(fragment.getParentActivity())
-                    .setTitle(getString(R.string.GlassgramApiBans))
-                    .setItems(items, (d, which) -> {
+            org.telegram.liquidglass.GlasmioStatisticsDialog.show(fragment.getParentActivity(),
+                    getString(R.string.GlassgramApiBans), items, getString(R.string.Close),
+                    Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), which -> {
                         if (which == count) {
                             askBanTarget(fragment);
                         } else {
                             final long id = bans.optJSONObject(which).optLong("user_id");
                             GlassgramApi.loadBans(0, () -> toggleBan(fragment, id, String.valueOf(id)));
                         }
-                    })
-                    .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    });
         });
     }
 
@@ -1930,12 +1867,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiHolderHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiBanByHolder))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String text = field.getText().toString().trim().replace("https://t.me/", "").replace("t.me/", "");
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiBanByHolder),
+                null, getString(R.string.GlassgramApiHolderHint), "", 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String text = value.trim().replace("https://t.me/", "").replace("t.me/", "");
                     if (text.matches("\\d{1,15}")) {
                         final long id = Long.parseLong(text);
                         toggleBan(fragment, id, text);
@@ -1954,9 +1889,7 @@ public final class GlassgramApiUi {
                             toggleBan(fragment, id, "@" + username);
                         }
                     }));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     // --- Proxies ----------------------------------------------------------------------------------
@@ -1995,7 +1928,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -2047,11 +1980,11 @@ public final class GlassgramApiUi {
                                 .setMessage(formatString(R.string.GlassgramApiProxyDelete, proxyAddress(proxy)))
                                 .setPositiveButton(getString(R.string.Delete), (d2, w) -> saveProxy(fragment, "DELETE", "/proxies/" + id, null))
                                 .setNegativeButton(getString(R.string.Cancel), null)
-                                .show();
+                                .showGlasmio();
                     }
                 })
                 .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                .showGlasmio();
     }
 
     /** How long the proxy takes to answer from this phone, the way Telegram's proxy list checks it. */
@@ -2074,19 +2007,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor link = field(context, getString(R.string.GlassgramApiProxyLinkHint), false, false);
-        final EditTextBoldCursor note = field(context, getString(R.string.GlassgramApiProxyNoteHint), false, false);
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.addView(wrap(context, link));
-        layout.addView(wrap(context, note));
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiProxyAdd))
-                .setView(layout)
-                .setPositiveButton(getString(R.string.OK), (d, w) -> saveProxy(fragment, "POST", "/proxies",
-                        GlassgramApi.json("link", link.getText().toString().trim(), "note", note.getText().toString().trim())))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioFormSheet.show(context, getString(R.string.GlassgramApiProxyAdd),
+                null, new String[]{getString(R.string.GlassgramApiProxyLinkHint), getString(R.string.GlassgramApiProxyNoteHint)},
+                new String[]{"", ""}, new int[]{0, 0}, null, new String[0], new boolean[0], null,
+                getString(R.string.Cancel), getString(R.string.OK), null, Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                (action, values, selected, dismiss) -> {
+                    dismiss.run();
+                    saveProxy(fragment, "POST", "/proxies", GlassgramApi.json("link", values[0].trim(), "note", values[1].trim()));
+                });
     }
 
     private static void askProxyNote(BaseFragment fragment, long id, String current) {
@@ -2094,15 +2022,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor note = field(context, getString(R.string.GlassgramApiProxyNoteHint), false, false);
-        note.setText(current);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiProxyNote))
-                .setView(wrap(context, note))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> saveProxy(fragment, "PUT", "/proxies/" + id,
-                        GlassgramApi.json("note", note.getText().toString().trim())))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiProxyNote),
+                null, getString(R.string.GlassgramApiProxyNoteHint), current, 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                value -> saveProxy(fragment, "PUT", "/proxies/" + id, GlassgramApi.json("note", value.trim())));
     }
 
     /** Sends a change of the list, then shows it again; this app takes the new list at once. */
@@ -2143,7 +2066,7 @@ public final class GlassgramApiUi {
                         .setTitle(getString(R.string.GlassgramApiTunnel))
                         .setMessage(getString(R.string.GlassgramApiTunnelNotSet))
                         .setPositiveButton(getString(R.string.OK), null)
-                        .show();
+                        .showGlasmio();
                 return;
             }
             final JSONObject settings = response.json.optJSONObject("settings");
@@ -2183,7 +2106,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
             final String error = response.json.optString("error");
             if (!TextUtils.isEmpty(error)) {
                 BulletinFactory.of(fragment).createErrorBulletin(error).show();
@@ -2196,31 +2119,16 @@ public final class GlassgramApiUi {
         if (context == null || settings == null) {
             return;
         }
-        final EditTextBoldCursor devices = field(context, getString(R.string.GlassgramApiTunnelDevices), true, false);
-        final EditTextBoldCursor gb = field(context, getString(R.string.GlassgramApiTunnelGb), true, false);
-        final EditTextBoldCursor days = field(context, getString(R.string.GlassgramApiTunnelDays), true, false);
-        devices.setText(String.valueOf(settings.optInt("devices")));
-        gb.setText(String.valueOf(settings.optInt("gb")));
-        days.setText(String.valueOf(settings.optInt("days")));
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        for (EditTextBoldCursor field : new EditTextBoldCursor[]{devices, gb, days}) {
-            final TextView label = new TextView(context);
-            label.setText(field.getHint());
-            label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            label.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
-            label.setPadding(dp(24), dp(8), dp(24), 0);
-            layout.addView(label);
-            layout.addView(wrap(context, field));
-        }
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiTunnel))
-                .setView(layout)
-                .setPositiveButton(getString(R.string.OK), (d, w) -> saveTunnel(fragment, "PUT", "/tunnel/settings",
-                        GlassgramApi.json("devices", Utilities.parseInt(devices.getText()), "gb", Utilities.parseInt(gb.getText()),
-                                "days", Utilities.parseInt(days.getText()))))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        org.telegram.liquidglass.GlasmioFormSheet.show(context, getString(R.string.GlassgramApiTunnel),
+                null, new String[]{getString(R.string.GlassgramApiTunnelDevices), getString(R.string.GlassgramApiTunnelGb), getString(R.string.GlassgramApiTunnelDays)},
+                new String[]{String.valueOf(settings.optInt("devices")), String.valueOf(settings.optInt("gb")), String.valueOf(settings.optInt("days"))},
+                new int[]{1, 1, 1}, null, new String[0], new boolean[0], null,
+                getString(R.string.Cancel), getString(R.string.OK), null, Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                (action, values, selected, dismiss) -> {
+                    dismiss.run();
+                    saveTunnel(fragment, "PUT", "/tunnel/settings", GlassgramApi.json("devices", Utilities.parseInt(values[0]),
+                            "gb", Utilities.parseInt(values[1]), "days", Utilities.parseInt(values[2])));
+                });
     }
 
     /** An inbound: whether it gives keys, the address the apps reach it at, its note. */
@@ -2244,19 +2152,16 @@ public final class GlassgramApiUi {
                         return;
                     }
                     final boolean isHost = which == 1;
-                    final EditTextBoldCursor field = field(context, isHost ? formatString(R.string.GlassgramApiTunnelHostHint, defaultHost)
-                            : getString(R.string.GlassgramApiProxyNoteHint), false, false);
-                    field.setText(isHost ? host : inbound.optString("note"));
-                    new AlertDialog.Builder(context)
-                            .setTitle(getString(isHost ? R.string.GlassgramApiTunnelHost : R.string.GlassgramApiProxyNote))
-                            .setView(wrap(context, field))
-                            .setPositiveButton(getString(R.string.OK), (d2, w) -> saveTunnel(fragment, "PUT", "/tunnel/sources/" + id,
-                                    GlassgramApi.json(isHost ? "host" : "note", field.getText().toString().trim())))
-                            .setNegativeButton(getString(R.string.Cancel), null)
-                            .show();
+                    org.telegram.liquidglass.GlasmioNativeWindows.editText(context,
+                            getString(isHost ? R.string.GlassgramApiTunnelHost : R.string.GlassgramApiProxyNote),
+                            null, isHost ? formatString(R.string.GlassgramApiTunnelHostHint, defaultHost) : getString(R.string.GlassgramApiProxyNoteHint),
+                            isHost ? host : inbound.optString("note"), 0, getString(R.string.OK), getString(R.string.Cancel),
+                            Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton),
+                            value -> saveTunnel(fragment, "PUT", "/tunnel/sources/" + id,
+                                    GlassgramApi.json(isHost ? "host" : "note", value.trim())));
                 })
                 .setNegativeButton(getString(R.string.Close), null)
-                .show();
+                .showGlasmio();
     }
 
     /** Asks whose key to look at: a Telegram id, or a @username found through Telegram. */
@@ -2265,12 +2170,10 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiHolderHint), false, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiTunnel))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final String text = field.getText().toString().trim().replace("https://t.me/", "").replace("t.me/", "");
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiTunnel),
+                null, getString(R.string.GlassgramApiHolderHint), "", 0,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final String text = value.trim().replace("https://t.me/", "").replace("t.me/", "");
                     if (text.matches("\\d{1,15}")) {
                         showTunnelKey(fragment, Long.parseLong(text));
                         return;
@@ -2288,9 +2191,7 @@ public final class GlassgramApiUi {
                             showTunnelKey(fragment, id);
                         }
                     }));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** An account's key, without the key: when made and renewed, until when, its traffic; and revoking it. */
@@ -2333,7 +2234,7 @@ public final class GlassgramApiUi {
                         });
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -2407,7 +2308,7 @@ public final class GlassgramApiUi {
                         }
                     })
                     .setNegativeButton(getString(R.string.Close), null)
-                    .show();
+                    .showGlasmio();
         });
     }
 
@@ -2416,18 +2317,14 @@ public final class GlassgramApiUi {
         if (context == null) {
             return;
         }
-        final EditTextBoldCursor field = field(context, getString(R.string.GlassgramApiUserIdHint), true, false);
-        new AlertDialog.Builder(context)
-                .setTitle(getString(R.string.GlassgramApiAppoint))
-                .setView(wrap(context, field))
-                .setPositiveButton(getString(R.string.OK), (d, w) -> {
-                    final long id = Utilities.parseLong(field.getText().toString());
+        org.telegram.liquidglass.GlasmioNativeWindows.editText(context, getString(R.string.GlassgramApiAppoint),
+                null, getString(R.string.GlassgramApiUserIdHint), "", 1,
+                getString(R.string.OK), getString(R.string.Cancel), Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), value -> {
+                    final long id = Utilities.parseLong(value);
                     if (id > 0) {
                         showAdmin(fragment, id, levels, rights, null);
                     }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+                });
     }
 
     /** An admin's level, rights and removal; a new one (admin null) is appointed with a level, or as a moderator with chosen rights. */
@@ -2483,54 +2380,38 @@ public final class GlassgramApiUi {
         for (int i = 0; current != null && i < current.length(); i++) {
             theirs.add(current.optString(i));
         }
-        final android.widget.LinearLayout layout = new android.widget.LinearLayout(context);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        final TextView info = new TextView(context);
         String infoText = getString(R.string.GlassgramApiRightsInfo);
         if (existing) {
             infoText = getString(admin.optBoolean("custom_rights") ? R.string.GlassgramApiRightsOwn : R.string.GlassgramApiRightsByLevel) + "\n\n" + infoText;
         }
-        info.setText(infoText);
-        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        info.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
-        layout.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 4, 24, 8));
         final String[] ids = new String[rights.length()];
-        final org.telegram.ui.Cells.CheckBoxCell[] checks = new org.telegram.ui.Cells.CheckBoxCell[rights.length()];
+        final String[] labels = new String[rights.length()];
+        final boolean[] checked = new boolean[rights.length()];
         for (int i = 0; i < rights.length(); i++) {
             final JSONObject right = rights.optJSONObject(i);
             ids[i] = right.optString("id");
-            final org.telegram.ui.Cells.CheckBoxCell check = new org.telegram.ui.Cells.CheckBoxCell(context, 1);
-            check.setBackground(Theme.getSelectorDrawable(false));
-            check.setText(rightLabel(ids[i], right.optString("name")), "", theirs.contains(ids[i]), false);
-            check.setOnClickListener(v -> check.setChecked(!check.isChecked(), true));
-            checks[i] = check;
-            layout.addView(check, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+            labels[i] = rightLabel(ids[i], right.optString("name")).toString();
+            checked[i] = theirs.contains(ids[i]);
         }
-        final ScrollView scroll = new ScrollView(context);
-        scroll.addView(layout);
         final int account = fragment.getCurrentAccount();
-        final AlertDialog.Builder builder = new AlertDialog.Builder(context)
-                .setTitle(existing ? formatString(R.string.GlassgramApiRightsTitle, adminTitle(userId, admin)) : getString(R.string.GlassgramApiModeratorWithRights))
-                .setView(scroll)
-                .setPositiveButton(getString(R.string.Save), (d, w) -> {
-                    final JSONArray chosen = new JSONArray();
-                    for (int i = 0; i < checks.length; i++) {
-                        if (checks[i].isChecked()) {
-                            chosen.put(ids[i]);
-                        }
+        org.telegram.liquidglass.GlasmioFormSheet.show(context,
+                existing ? formatString(R.string.GlassgramApiRightsTitle, adminTitle(userId, admin)) : getString(R.string.GlassgramApiModeratorWithRights),
+                infoText, new String[0], new String[0], new int[0], null, labels, checked, null,
+                getString(R.string.Cancel), getString(R.string.Save),
+                existing && admin.optBoolean("custom_rights") ? getString(R.string.GlassgramApiRightsLevel) : null,
+                Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton), (action, values, selected, dismiss) -> {
+                    final JSONObject body;
+                    if (action == 1) {
+                        body = GlassgramApi.json("rights", JSONObject.NULL);
+                    } else {
+                        final JSONArray chosen = new JSONArray();
+                        for (int i = 0; i < ids.length; i++) if (selected[i]) chosen.put(ids[i]);
+                        body = existing ? GlassgramApi.json("rights", chosen)
+                                : GlassgramApi.json("level", levels.optJSONObject(0).optInt("level"), "rights", chosen);
                     }
-                    // a new one is appointed at the lowest level, with just these rights
-                    final JSONObject body = existing ? GlassgramApi.json("rights", chosen)
-                            : GlassgramApi.json("level", levels.optJSONObject(0).optInt("level"), "rights", chosen);
+                    dismiss.run();
                     GlassgramApi.call(account, "PUT", "/admins/" + userId, body, adminSaved(fragment, progress(fragment)));
-                })
-                .setNegativeButton(getString(R.string.Cancel), null);
-        if (existing && admin.optBoolean("custom_rights")) {
-            builder.setNeutralButton(getString(R.string.GlassgramApiRightsLevel), (d, w) ->
-                    GlassgramApi.call(account, "PUT", "/admins/" + userId, GlassgramApi.json("rights", JSONObject.NULL),
-                            adminSaved(fragment, progress(fragment))));
-        }
-        builder.show();
+                });
     }
 
     private static String adminTitle(long userId, JSONObject admin) {

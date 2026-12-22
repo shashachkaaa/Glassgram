@@ -34,6 +34,7 @@ import java.util.List;
 
 import org.telegram.liquidglass.BackdropGlass;
 import org.telegram.liquidglass.GlassLayer;
+import org.telegram.liquidglass.GlasmioPanelView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.R;
@@ -74,6 +75,7 @@ public class LiquidPanelDrawable extends Drawable {
     private int alpha = 255;
 
     private Object glass;
+    private GlasmioPanelView nativePanel;
     private Object decorNode;
     private final int[] hostLocation = new int[2];
     private final int[] decorLocation = new int[2];
@@ -160,6 +162,18 @@ public class LiquidPanelDrawable extends Drawable {
         return new LiquidPanelDrawable(original, topRadius, bottomRadius, color);
     }
 
+    private boolean sheet;
+
+    /** A sheet's background: Glasmio's sheet material rather than a menu's (see GlasmioPanelView.setSheet). */
+    public LiquidPanelDrawable setSheet(boolean sheet) {
+        if (this.sheet != sheet) {
+            this.sheet = sheet;
+            glassVersion = -1;
+            invalidateSelf();
+        }
+        return this;
+    }
+
     public LiquidPanelDrawable(Drawable original, float topRadius, float bottomRadius, IntSupplier color) {
         this.original = original;
         this.topRadius = topRadius;
@@ -191,18 +205,6 @@ public class LiquidPanelDrawable extends Drawable {
      * Sheets keep ignoring scales: the photo viewer zooms them together with the screen behind.
      */
     private boolean followScale;
-    private boolean alertAppearance;
-
-    /** Alert-only material; other consumers keep the existing Kyant preset. */
-    public void setAlertAppearance(boolean alert) {
-        if (alertAppearance != alert) {
-            alertAppearance = alert;
-            liveNode = null;
-            liveDirty = true;
-            glassVersion = -1;
-            invalidateSelf();
-        }
-    }
     private final Matrix screenMatrix = new Matrix();
     private final Matrix backdropMatrix = new Matrix();
     private final Matrix glassMatrix = new Matrix();
@@ -331,10 +333,21 @@ public class LiquidPanelDrawable extends Drawable {
             glassVersion = -1;
         }
         updateLiveNode(node, decor);
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (nativePanel == null) {
+                nativePanel = new GlasmioPanelView(host.getContext());
+            }
+            nativePanel.setSheet(sheet);
+            nativePanel.bind(host, () -> {
+                glassVersion = -1;
+                invalidateSelf();
+                host.invalidate();
+            });
+        }
 
-        // ward's glassPanel: the window is denser than in-screen glass so text stays readable
+        // Glasmio's material face supplies the neutral coating; retain only a small theme tint.
         // The panel's alpha goes on the finished glass below, so fading doesn't redo it
-        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (alertAppearance ? (dark ? 0.42f : 0.46f) : (dark ? 0.62f : 0.68f))));
+        final int tint = ColorUtils.setAlphaComponent(baseColor, (int) (255 * (dark ? 0.10f : 0.10f)));
 
         // The finished glass is kept as a texture: the lens is worked out again only when the panel
         // moved, the screen under it drew, or its shape or color changed, not whenever the panel's
@@ -346,12 +359,13 @@ public class LiquidPanelDrawable extends Drawable {
         final RenderNode gn = (RenderNode) glassNode;
         final int w = (int) Math.ceil(rect.width()), h = (int) Math.ceil(rect.height());
         // (and when HWUI dropped its display list while the window was hidden: it would draw nothing)
-        if (glassVersion != backdropVersion || !gn.hasDisplayList() || gn.getWidth() != w || gn.getHeight() != h || glassRadius != radius
+        if (glassVersion != backdropVersion || !gn.hasDisplayList() || gn.getWidth() != w || gn.getHeight() != h || glassRadius != radius || glassBottomRadius != bottomRadius
                 || glassTint != tint || glassDark != dark || glassDx != backdropDx || glassDy != backdropDy
                 || backdropScaled && !glassMatrix.equals(backdropMatrix)) {
             glassVersion = backdropVersion;
             glassMatrix.set(backdropMatrix);
             glassRadius = radius;
+            glassBottomRadius = bottomRadius;
             glassTint = tint;
             glassDark = dark;
             glassDx = backdropDx;
@@ -362,18 +376,26 @@ public class LiquidPanelDrawable extends Drawable {
                 // no blur here: what is under the panel comes blurred already (see updateLiveNode),
                 // and a menu or a dialog following its scale makes its glass anew in each frame of
                 // its opening and closing
-                ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
-                    dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
-                    0f,
-                    AndroidUtilities.dpf2(alertAppearance ? 18 : 24), AndroidUtilities.dpf2(alertAppearance ? 16 : 24),
-                    !alertAppearance, false, dark,
-                    backdrop, tint, dark ? 0.7f : 1f, 1f);
+                // The native Compose material owns its own optical filtering. Feed it
+                // the unblurred recording, not our legacy half-resolution blur node.
+                final boolean nativeDrawn = nativePanel != null && nativePanel.drawInto(
+                    gc, w, h, radius, Math.min(bottomRadius, Math.min(w, h) / 2f),
+                    dark, rawBackdrop);
+                if (!nativeDrawn) {
+                    ((GlassLayer) glass).draw(gc, rect.width(), rect.height(), radius, AndroidUtilities.density,
+                        dark ? BackdropGlass.COLOR_CONTROLS_DARK : BackdropGlass.COLOR_CONTROLS_LIGHT,
+                        0f,
+                        BackdropGlass.glasmioRefractionHeight(Math.min(rect.width(), rect.height()) / AndroidUtilities.density) * AndroidUtilities.density,
+                        BackdropGlass.glasmioRefractionAmount(Math.min(rect.width(), rect.height()) / AndroidUtilities.density) * AndroidUtilities.density,
+                        true, true, dark, backdrop, tint, dark ? 0.7f : 1f, 1f);
+                }
             } finally {
                 gn.endRecording();
             }
         }
         gn.setAlpha(alpha / 255f);
         canvas.save();
+        canvas.clipPath(path);
         canvas.translate(rect.left, rect.top);
         canvas.drawRenderNode(gn);
         canvas.restore();
@@ -383,7 +405,7 @@ public class LiquidPanelDrawable extends Drawable {
     private Object glassNode;
     private boolean backdropScaled;
     private int backdropVersion, glassVersion = -1;
-    private float glassRadius = -1, glassDx = Float.NaN, glassDy = Float.NaN;
+    private float glassRadius = -1, glassBottomRadius = -1, glassDx = Float.NaN, glassDy = Float.NaN;
     private int glassTint;
     private boolean glassDark;
     private boolean backdropRecorded;
@@ -509,7 +531,7 @@ public class LiquidPanelDrawable extends Drawable {
         }
         if (liveNode == null) {
             liveNode = new RenderNode("LiquidPanelLive");
-            final float blur = AndroidUtilities.dpf2(alertAppearance ? 5f : BackdropGlass.PanelBlurRadius) / LIVE_SCALE;
+            final float blur = AndroidUtilities.dpf2(BackdropGlass.PanelBlurRadius) / LIVE_SCALE;
             ((RenderNode) liveNode).setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
         }
         final RenderNode ln = (RenderNode) liveNode;
@@ -617,6 +639,15 @@ public class LiquidPanelDrawable extends Drawable {
 
     // a method, as the fields it reads are declared below and a lambda here may not read them
     private final GlassLayer.Backdrop backdrop = this::drawBackdrop;
+    private final GlassLayer.Backdrop rawBackdrop = this::drawRawBackdrop;
+
+    private void drawRawBackdrop(Canvas c) {
+        c.save();
+        if (backdropScaled) c.concat(backdropMatrix);
+        else c.translate(backdropDx, backdropDy);
+        if (decorNode != null) c.drawRenderNode((RenderNode) decorNode);
+        c.restore();
+    }
 
     private void drawBackdrop(Canvas c) {
         if (backdropScaled) {

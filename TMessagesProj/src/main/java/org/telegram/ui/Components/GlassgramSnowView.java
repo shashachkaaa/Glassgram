@@ -36,6 +36,8 @@ public class GlassgramSnowView extends View {
     private static final int MAX_SURFACES = 12;
     private static final int MAX_CHUNKS = 140;
     private static final long FRAME_MS = 16;
+    // Keep simulating every frame, but let subpixel melting accumulate before rebuilding both paths.
+    private static final float PATH_CHANGE_PX = .1f;
 
     private final Random random = new Random();
     private final ArrayList<Flake> flakes = new ArrayList<>();
@@ -70,8 +72,12 @@ public class GlassgramSnowView extends View {
         float column;
         float maxHeight;
         float[] heights;
+        float[] caps;
+        float[] drawnHeights;
         boolean valid;
-        boolean dirty = true;
+        boolean hasSnow;
+        boolean visible;
+        boolean dirty;
         final Path path = new Path();
         // the snow's top alone, outlined so a drift shows on light glass too
         final Path edge = new Path();
@@ -225,19 +231,18 @@ public class GlassgramSnowView extends View {
     private final RectF held = new RectF();
     private boolean holding;
     private long heldUntil;
-    private int collectedCount;
 
     /**
      * Every touch of the screen, in this view's coordinates: the glass under the finger shakes its
      * snow off, the snow flying away from the finger, and holds none while it is held.
      */
     public void touchAt(float x, float y, int action) {
-        dragAt(x, y, action);
         if (action == android.view.MotionEvent.ACTION_DOWN) {
             holding = false;
             held.setEmpty();
             final float reach = AndroidUtilities.dpf2(10);
-            for (int i = 0; i < collectedCount; i++) {
+            final int count = collectSurfaces();
+            for (int i = 0; i < count; i++) {
                 final RectF r = collected[i];
                 if (x >= r.left - reach && x <= r.right + reach && y >= r.top - reach * 2 && y <= r.bottom + reach) {
                     if (held.isEmpty()) {
@@ -259,11 +264,13 @@ public class GlassgramSnowView extends View {
             if (shed && !running) {
                 invalidate();
             }
+        }
+        // A gesture that starts on glass belongs to that control, even if the finger leaves it.
+        if (!holding) {
+            dragAt(x, y, action);
         } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
-            if (holding) {
-                holding = false;
-                heldUntil = SystemClock.uptimeMillis() + HOLD_AFTER_MS;
-            }
+            holding = false;
+            heldUntil = SystemClock.uptimeMillis() + HOLD_AFTER_MS;
         }
     }
 
@@ -331,8 +338,7 @@ public class GlassgramSnowView extends View {
             canvas.drawCircle(flake.x, flake.y, flake.r, flakePaint);
         }
         if (driftLayer != null) {
-            // the snow lying on the glass is drawn over it, by the layer above
-            driftLayer.invalidate();
+            driftLayer.updateIfNeeded(dark);
         } else {
             drawDrifts(canvas);
         }
@@ -346,16 +352,14 @@ public class GlassgramSnowView extends View {
         driftPaint.setColor(dark ? 0xF2FFFFFF : 0xFFFFFFFF);
         driftEdgePaint.setColor(dark ? 0x40FFFFFF : 0x26314558);
         for (Drift drift : drifts) {
-            if (!drift.valid) {
+            if (!drift.visible) {
                 continue;
             }
             if (drift.dirty) {
                 buildPath(drift);
             }
-            if (!drift.path.isEmpty()) {
-                canvas.drawPath(drift.path, driftPaint);
-                canvas.drawPath(drift.edge, driftEdgePaint);
-            }
+            canvas.drawPath(drift.path, driftPaint);
+            canvas.drawPath(drift.edge, driftEdgePaint);
         }
         for (int i = 0; i < chunks.size(); i++) {
             final Chunk chunk = chunks.get(i);
@@ -366,6 +370,7 @@ public class GlassgramSnowView extends View {
     }
 
     private DriftLayer driftLayer;
+    private boolean driftsChanged;
 
     /**
      * The snow lying on the glass, over the glass while the falling view stays behind it (the
@@ -373,6 +378,9 @@ public class GlassgramSnowView extends View {
      * out, and takes no touches: the screen passes them to touchAt.
      */
     public final class DriftLayer extends View {
+        private float offsetX, offsetY;
+        private boolean dark;
+
         private DriftLayer(Context context) {
             super(context);
             setWillNotDraw(false);
@@ -381,10 +389,21 @@ public class GlassgramSnowView extends View {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
+        private void updateIfNeeded(boolean dark) {
+            if (driftsChanged || this.dark != dark || offsetX != GlassgramSnowView.this.getX() - getX()
+                    || offsetY != GlassgramSnowView.this.getY() - getY()) {
+                invalidate();
+            }
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
+            offsetX = GlassgramSnowView.this.getX() - getX();
+            offsetY = GlassgramSnowView.this.getY() - getY();
+            dark = Theme.isCurrentThemeDark();
+            driftsChanged = false;
             canvas.save();
-            canvas.translate(GlassgramSnowView.this.getX() - getX(), GlassgramSnowView.this.getY() - getY());
+            canvas.translate(offsetX, offsetY);
             drawDrifts(canvas);
             canvas.restore();
         }
@@ -395,13 +414,12 @@ public class GlassgramSnowView extends View {
         return driftLayer;
     }
 
+    private int collectSurfaces() {
+        return surfaces == null ? 0 : Math.min(MAX_SURFACES, surfaces.collect(collected, collectedRadii));
+    }
+
     private void step(float dt, float time) {
-        // the glass, where it is now
-        int count = 0;
-        if (surfaces != null) {
-            count = Math.min(MAX_SURFACES, surfaces.collect(collected, collectedRadii));
-        }
-        collectedCount = count;
+        final int count = collectSurfaces();
         final long uptime = SystemClock.uptimeMillis();
         for (int i = 0; i < MAX_SURFACES; i++) {
             final Drift drift = drifts[i];
@@ -459,7 +477,9 @@ public class GlassgramSnowView extends View {
             boolean landed = false;
             for (int s = 0; s < count && !landed; s++) {
                 final Drift drift = drifts[s];
-                if (!drift.valid || flake.x < drift.rect.left || flake.x > drift.rect.right) {
+                if (!drift.valid || flake.x < drift.rect.left || flake.x > drift.rect.right
+                        || flake.y + flake.r < drift.rect.top - drift.maxHeight
+                        || prevY + flake.r > drift.rect.top + drift.radius) {
                     continue;
                 }
                 final float surface = contour(drift, flake.x) - heightAt(drift, flake.x);
@@ -482,38 +502,39 @@ public class GlassgramSnowView extends View {
         final float melt = 1f - .006f * dt;
         for (int s = 0; s < MAX_SURFACES; s++) {
             final Drift drift = drifts[s];
-            if (!drift.valid) {
+            if (!drift.valid || !drift.hasSnow) {
                 continue;
             }
             final float[] h = drift.heights;
-            boolean any = false;
             for (int c = 0; c < h.length; c++) {
-                if (h[c] > 0) {
-                    h[c] *= melt;
-                    any = true;
+                h[c] *= melt;
+            }
+            final float steep = drift.column * .55f;
+            for (int c = 0; c + 1 < h.length; c++) {
+                final float d = h[c] - h[c + 1];
+                if (Math.abs(d) > steep) {
+                    final float move = (Math.abs(d) - steep) * .5f * Math.signum(d);
+                    h[c] -= move;
+                    h[c + 1] += move;
                 }
             }
-            if (any) {
-                final float steep = drift.column * .55f;
-                for (int c = 0; c + 1 < h.length; c++) {
-                    final float d = h[c] - h[c + 1];
-                    if (Math.abs(d) > steep) {
-                        final float move = (Math.abs(d) - steep) * .5f * Math.signum(d);
-                        h[c] -= move;
-                        h[c + 1] += move;
-                    }
+            float peak = 0f;
+            for (int c = 0; c < h.length; c++) {
+                h[c] = Math.min(h[c], drift.caps[c]);
+                peak = Math.max(peak, h[c]);
+                if (drift.visible && !drift.dirty && Math.abs(h[c] - drift.drawnHeights[c]) >= PATH_CHANGE_PX) {
+                    drift.dirty = true;
                 }
-                for (int c = 0; c < h.length; c++) {
-                    final float cap = capAt(drift, drift.rect.left + c * drift.column);
-                    if (h[c] > cap) {
-                        h[c] = cap;
-                    }
-                }
-                drift.dirty = true;
             }
+            final boolean visible = peak >= AndroidUtilities.dpf2(.35f);
+            drift.hasSnow = peak > 0;
+            drift.dirty = visible && (!drift.visible || drift.dirty);
+            driftsChanged |= drift.dirty || visible != drift.visible;
+            drift.visible = visible;
         }
 
         // the snow that came off falls and fades
+        driftsChanged |= !chunks.isEmpty();
         final float gravity = AndroidUtilities.dpf2(900f);
         for (int i = chunks.size() - 1; i >= 0; i--) {
             final Chunk chunk = chunks.get(i);
@@ -537,11 +558,14 @@ public class GlassgramSnowView extends View {
         final int columns = (int) Math.ceil(r.width() / drift.column) + 1;
         if (drift.heights == null || drift.heights.length != columns) {
             drift.heights = new float[columns];
+            drift.caps = new float[columns];
+            drift.drawnHeights = new float[columns];
         } else {
             java.util.Arrays.fill(drift.heights, 0f);
         }
         drift.valid = true;
-        drift.dirty = true;
+        drift.hasSnow = false;
+        drift.dirty = false;
     }
 
     /** The glass's top edge at x: flat, curving down at its rounded ends. */
@@ -581,6 +605,13 @@ public class GlassgramSnowView extends View {
 
     private void settle(Drift drift, float x, float r) {
         final float[] h = drift.heights;
+        // The contour stays fixed until setUp. Moving controls often never catch a flake.
+        if (!drift.hasSnow) {
+            for (int i = 0; i < h.length; i++) {
+                drift.caps[i] = capAt(drift, drift.rect.left + i * drift.column);
+            }
+            drift.hasSnow = true;
+        }
         final int c = Math.round((x - drift.rect.left) / drift.column);
         // a small button catches few flakes: each one lies thicker there, or it stayed bare
         final float narrow = Math.max(1f, Math.min(3f, AndroidUtilities.dpf2(160) / Math.max(1f, drift.rect.width())));
@@ -591,8 +622,7 @@ public class GlassgramSnowView extends View {
                 continue;
             }
             final float share = d == 0 ? .4f : Math.abs(d) == 1 ? .22f : .08f;
-            final float cap = capAt(drift, drift.rect.left + i * drift.column);
-            h[i] = Math.min(cap, h[i] + amount * share);
+            h[i] = Math.min(drift.caps[i], h[i] + amount * share);
         }
         drift.dirty = true;
     }
@@ -601,7 +631,7 @@ public class GlassgramSnowView extends View {
     private void shed(Drift drift, float fromX, float fromY) {
         final float[] h = drift.heights;
         final boolean pushed = !Float.isNaN(fromX);
-        if (h != null) {
+        if (drift.hasSnow) {
             for (int c = 0; c < h.length && chunks.size() < MAX_CHUNKS; c += 2) {
                 if (h[c] < AndroidUtilities.dpf2(.6f)) {
                     continue;
@@ -624,9 +654,8 @@ public class GlassgramSnowView extends View {
                 chunks.add(chunk);
             }
         }
-        drift.valid = false;
-        drift.path.rewind();
-        drift.edge.rewind();
+        driftsChanged |= drift.visible || !chunks.isEmpty();
+        drift.valid = drift.visible = false;
     }
 
     private void buildPath(Drift drift) {
@@ -636,13 +665,7 @@ public class GlassgramSnowView extends View {
         path.rewind();
         edge.rewind();
         final float[] h = drift.heights;
-        float most = 0;
-        for (float v : h) {
-            most = Math.max(most, v);
-        }
-        if (most < AndroidUtilities.dpf2(.35f)) {
-            return;
-        }
+        System.arraycopy(h, 0, drift.drawnHeights, 0, h.length);
         final RectF r = drift.rect;
         final int last = h.length - 1;
         // the snow's top, left to right, smoothed through the middles of the columns

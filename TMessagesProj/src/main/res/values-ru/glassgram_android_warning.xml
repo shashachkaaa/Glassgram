@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="GlassgramAndroidWarningTitle">Будущее свободного Android</string>
+    <string name="GlassgramAndroidWarningMessage">Google вводит обязательную верификацию разработчиков Android, в том числе распространяющих приложения вне Google Play. Новые требования могут повлиять на установку и обновление glassGram на сертифицированных Android-устройствах.\n\nМы поддерживаем открытость Android и свободу выбора программного обеспечения.</string>
+    <string name="GlassgramAndroidWarningContinue">Продолжить</string>
+    <string name="GlassgramAndroidWarningDetails">Подробнее</string>
+</resources>

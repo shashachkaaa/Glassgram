@@ -78,6 +78,7 @@ import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.CollapseTextCell;
 import org.telegram.ui.Cells.GraySectionCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
+import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
@@ -1170,6 +1171,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 view.playSoundEffect(SoundEffectConstants.CLICK);
                             } catch (Exception ignore) {}
                             view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+                            noteClickedRow(view);
                             if (onItemClickListener != null) {
                                 onItemClickListener.onItemClick(view, position);
                             } else if (onItemClickListenerExtended != null) {
@@ -1190,6 +1192,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                         } catch (Exception ignore) {}
                                         view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
                                         if (position != -1) {
+                                            noteClickedRow(view);
                                             if (onItemClickListener != null) {
                                                 onItemClickListener.onItemClick(view, position);
                                             } else if (onItemClickListenerExtended != null) {
@@ -1682,18 +1685,20 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         super.onMeasure(widthSpec, heightSpec);
+        measureFastScroll();
+        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+    }
+
+    private void measureFastScroll() {
         if (fastScroll != null && fastScroll.getLayoutParams() != null) {
             int topPadding = fastScroll.usePadding ? getPaddingTop() : fastScroll.topOffset;
             int height = getMeasuredHeight() - topPadding - getPaddingBottom();
             fastScroll.getLayoutParams().height = height;
             fastScroll.measure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(132), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
         }
-        touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        super.onLayout(changed, l, t, r, b);
+    private void layoutFastScroll(int t) {
         if (fastScroll != null) {
             selfOnLayout = true;
             int topPadding = fastScroll.usePadding ? getPaddingTop() : fastScroll.topOffset;
@@ -1706,6 +1711,25 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             }
             selfOnLayout = false;
         }
+    }
+
+    /**
+     * The fast scroll is measured and laid out again for its {@link FastScroll#topOffset} as it is now, without a layout
+     * of the list (an offset that follows something moving, on every frame).
+     */
+    public void relayoutFastScroll() {
+        if (fastScroll == null || getMeasuredHeight() == 0) {
+            return;
+        }
+        measureFastScroll();
+        layoutFastScroll(getTop());
+        fastScroll.invalidate();
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        layoutFastScroll(t);
         checkSection(false);
         if (pendingHighlightPosition != null) {
             highlightRowInternal(pendingHighlightPosition, 700, false);
@@ -3309,6 +3333,28 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         return null;
     }
 
+    private static java.lang.ref.WeakReference<View> clickedRow;
+    private static long clickedRowTime;
+
+    private static void noteClickedRow(View row) {
+        clickedRow = new java.lang.ref.WeakReference<>(row);
+        clickedRowTime = android.os.SystemClock.uptimeMillis();
+    }
+
+    /**
+     * The row of any list tapped in the last [maxAgeMs], still on screen, once: what a choice it
+     * opens unfolds from (see AlertDialog's Glasmio choice menu); null otherwise.
+     */
+    public static View takeRecentlyClickedRow(long maxAgeMs) {
+        final View row = clickedRow == null ? null : clickedRow.get();
+        final boolean recent = android.os.SystemClock.uptimeMillis() - clickedRowTime <= maxAgeMs;
+        clickedRow = null;
+        if (row == null || !recent || !row.isAttachedToWindow() || !row.isShown() || row.getWidth() <= 0 || row.getHeight() <= 0) {
+            return null;
+        }
+        return row;
+    }
+
     public boolean hasSections() {
         return sectionsItemDecoration != null || bitmapSectionsItemDecoration != null;
     }
@@ -3325,14 +3371,19 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     public boolean applyPaddingToSections = false;
     /**
      * A section item showing content of its own above its top, e.g. pages scrolled under the header: the top of its section
-     * has no rounded corners there.
+     * has no rounded corners there, and that content covers the corners of the rows behind it.
      */
     public interface SectionContentAboveTop {
-        boolean hasSectionContentAboveTop();
+        /** How far above its top the item draws its content, 0 if it does not. */
+        int getSectionContentAboveTop();
+    }
+
+    static int getSectionContentAboveTop(View child) {
+        return child instanceof SectionContentAboveTop && child.getVisibility() == View.VISIBLE ? Math.max(0, ((SectionContentAboveTop) child).getSectionContentAboveTop()) : 0;
     }
 
     static boolean hasSectionContentAboveTop(View child) {
-        return child instanceof SectionContentAboveTop && ((SectionContentAboveTop) child).hasSectionContentAboveTop();
+        return getSectionContentAboveTop(child) > 0;
     }
 
     private int sectionsOverscanTop;
@@ -3356,11 +3407,25 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private float sectionsEdgeTop() {
-        return applyPaddingToSections ? getPaddingTop() : -sectionRadius - sectionsOverscanTop;
+        return applyPaddingToSections ? getPaddingTop() : -sectionReach() - sectionsOverscanTop;
     }
 
     private float sectionsEdgeBottom() {
-        return applyPaddingToSections ? getHeight() - getPaddingBottom() : getHeight() + sectionRadius;
+        return applyPaddingToSections ? getHeight() - getPaddingBottom() : getHeight() + sectionReach();
+    }
+
+    /**
+     * Whether the sections are Glasmio's grouped list: its continuous corners and its insets, see
+     * {@link org.telegram.liquidglass.GlasmioSectionShape}.
+     */
+    public static boolean glasmioSections() {
+        return org.telegram.messenger.GlassgramConfig.glassPanels
+            && org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS);
+    }
+
+    /** How far a section's corners reach along its edges: past the radius for continuous ones. */
+    private float sectionReach() {
+        return sectionRadius > 0 && glasmioSections() ? org.telegram.liquidglass.GlasmioSectionShape.cornerExtent(sectionRadius) : sectionRadius;
     }
 
     private boolean isSectionNeighbour(View neighbour, boolean above) {
@@ -3387,7 +3452,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     public static final int TAG_NOT_SECTION = -33024;
 
+    private boolean glasmioHeadersOutside;
+
+    /** Whether this list's section titles ({@link HeaderCell}) stand above their groups, as Glasmio's. */
+    public boolean hasGlasmioSectionTitles() {
+        return glasmioHeadersOutside && hasSections();
+    }
+
     public void disableSections() {
+        glasmioHeadersOutside = false;
         ThemeBind.listSelectorColor(this, Theme.key_listSelector, resourcesProvider);
         bitmapSectionsDrawBackground = false;
         this.isSectionView = null;
@@ -3479,13 +3552,32 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     drawSectionBackground,
                     sectionTopPadding,
                     bitmapSectionsDrawBackground,
-                    bitmapSectionsDrawingMode
+                    bitmapSectionsDrawingMode,
+                    ownSectionsBackground
             );
             addItemDecoration(bitmapSectionsItemDecoration);
         } else {
             sectionsItemDecoration = new ListSectionsDecoration(this, isSectionView, sectionPadding, sectionTopPadding);
             addItemDecoration(sectionsItemDecoration);
         }
+    }
+
+    private boolean ownSectionsBackground;
+
+    /**
+     * The cards of the sections drawn by drawer, with their own rounded corners (canvas, rect, top radius, bottom radius,
+     * alpha): for a background that is not one colour, where the corners can't be cut out of the background colour.
+     * Null: the default white cards. After {@link #setSections}.
+     */
+    public void setSectionsBackgroundDrawer(@Nullable Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawer) {
+        if (isSectionView == null) {
+            return;
+        }
+        ownSectionsBackground = drawer != null;
+        drawSectionBackground = drawer != null ? drawer : this::drawBackgroundRect;
+        installSectionsDecoration();
+        invalidateItemDecorations();
+        invalidate();
     }
 
     public void setSections() {
@@ -3495,10 +3587,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         setSections(dp(12), dp(16), topPadding);
     }
     public void setSections(int padding, float roundRadius, boolean topPadding) {
+        // In Glasmio's grouped list a section's title stands above its group, not in it
+        final boolean headersOutside = glasmioHeadersOutside = padding == dp(12) && roundRadius == dp(16) && glasmioSections();
         final Utilities.CallbackReturn<View, Boolean> isSectionView =
                 view -> !(view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
                         view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
-                        view instanceof CollapseTextCell) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
+                        view instanceof CollapseTextCell || headersOutside && view instanceof HeaderCell && ((HeaderCell) view).isGlasmioTitle())
+                        && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
         final Pair<Utilities.CallbackReturn<View, Boolean>, Utilities.CallbackReturn<Integer, Boolean>> callbacks =
                 cachedIsViewTypeShadow(this, isSectionView);
         setSections(callbacks.first, callbacks.second, padding, roundRadius, topPadding);
@@ -3562,6 +3657,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             boolean topPadding
     ) {
         ThemeBind.listSelectorColor(this, Theme.key_settings_listSelector, resourcesProvider);
+        if (padding == dp(12) && roundRadius == dp(16) && glasmioSections()) {
+            // The standard sections take the geometry of Glasmio's grouped list
+            padding = dp(org.telegram.liquidglass.GlasmioSectionShape.GROUP_INSET_DP);
+            roundRadius = dp(org.telegram.liquidglass.GlasmioSectionShape.GROUP_RADIUS_DP);
+        }
         this.isSectionView = isSectionView;
         this.isViewTypeSection = isViewTypeSection;
         this.sectionPadding = padding;
@@ -3580,6 +3680,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             roundRadius, roundRadius
         };
         this.drawSectionBackground = drawSectionBackground;
+        this.ownSectionsBackground = false;
         installSectionsDecoration();
 //        if (getItemAnimator() != null) {
 //            getItemAnimator().listenToAnimationUpdates(this::invalidate);
@@ -3671,9 +3772,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         AndroidUtilities.rectTmp.set(
             from.getLeft(),
-            Math.max(sectionsEdgeTop(), top(from) - (hasAbove ? sectionRadius : 0)),
+            Math.max(sectionsEdgeTop(), top(from) - (hasAbove ? sectionReach() : 0)),
             from.getRight(),
-            Math.min(sectionsEdgeBottom(), bottom(to) + (hasBelow ? sectionRadius : 0) - bottomMargin)
+            Math.min(sectionsEdgeBottom(), bottom(to) + (hasBelow ? sectionReach() : 0) - bottomMargin)
         );
         if (AndroidUtilities.rectTmp.bottom < AndroidUtilities.rectTmp.top) return;
         drawSectionBackgroundRect(canvas, AndroidUtilities.rectTmp, sectionRadius, sectionRadius, from.getAlpha());
@@ -3835,6 +3936,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         sectionBackgroundPaint.setColor(multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), alpha));
         if (topRadius <= 0 && bottomRadius <= 0) {
             canvas.drawRect(rect, sectionBackgroundPaint);
+        } else if (glasmioSections()) {
+            org.telegram.liquidglass.GlasmioSectionShape.set(sectionBackgroundPath, rect, topRadius, bottomRadius);
+            canvas.drawPath(sectionBackgroundPath, sectionBackgroundPaint);
         } else if (topRadius == bottomRadius) {
             canvas.drawRoundRect(rect, topRadius, topRadius, sectionBackgroundPaint);
         } else {
@@ -3881,7 +3985,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             next = bottom(child) <= AndroidUtilities.rectTmp.bottom;
             if (prev && next) return;
         }
-        if (!prev && !next) {
+        if (glasmioSections() && (!prev || !next)) {
+            org.telegram.liquidglass.GlasmioSectionShape.set(clipPath, AndroidUtilities.rectTmp, prev ? 0 : sectionRadius, next ? 0 : sectionRadius);
+            canvas.clipPath(clipPath);
+        } else if (!prev && !next) {
             clipPath.rewind();
             clipPath.addRoundRect(AndroidUtilities.rectTmp, sectionRadius, sectionRadius, Path.Direction.CW);
             canvas.clipPath(clipPath);
@@ -3940,7 +4047,37 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (prev && next && !forceRound) {
             prev = top(child) >= rect.top;
             next = bottom(child) <= rect.bottom;
-            if (prev && next) return Theme.createRoundRectDrawable(0, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            if (prev && next && !ownSectionsBackground) return Theme.createRoundRectDrawable(0, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        }
+        if (ownSectionsBackground) {
+            // the card as the list draws it (e.g. a picture under it, not one colour), with its corners
+            final float topRadius = !prev || forceRound ? sectionRadius : 0f;
+            final float bottomRadius = !next || forceRound ? sectionRadius : 0f;
+            final Utilities.Callback5<Canvas, RectF, Float, Float, Float> drawer = drawSectionBackground;
+            return new Drawable() {
+                private int alpha = 0xFF;
+
+                @Override
+                public void draw(@NonNull Canvas canvas) {
+                    canvas.save();
+                    canvas.translate(-child.getX(), -child.getY());
+                    drawer.run(canvas, rect, topRadius, bottomRadius, alpha / 255f);
+                    canvas.restore();
+                }
+
+                @Override
+                public void setAlpha(int alpha) {
+                    this.alpha = alpha;
+                }
+
+                @Override
+                public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+
+                @Override
+                public int getOpacity() {
+                    return PixelFormat.TRANSLUCENT;
+                }
+            };
         }
         final Path clipPath = new Path();
         if (!prev && !next || forceRound) {

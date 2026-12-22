@@ -162,7 +162,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags) {
             super(context);
-            this.resourcesProvider = resourcesProvider;
+            this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
 
             if (resId != 0) {
                 backgroundDrawable = LiquidPanelDrawable.wrap(getResources().getDrawable(resId).mutate(), dp(12), dp(12), () -> backgroundColor);
@@ -614,6 +614,54 @@ public class ActionBarPopupWindow extends PopupWindow {
             return linearLayout.getChildCount();
         }
 
+        /**
+         * The rows of a glass menu go to the top and bottom edges of its shape with an inset there: the first and last
+         * rows grow by it (padded by it, their content stays), so their ripples reach the edges; an edge that is not a
+         * row is padded instead. The same on the nested pages; 0 takes it off.
+         */
+        public void setEdgeRowsInset(int inset) {
+            View first = null, last = null;
+            for (int a = 0, N = linearLayout.getChildCount(); a < N; a++) {
+                final View child = linearLayout.getChildAt(a);
+                if (child instanceof ActionBarMenuSubItem) {
+                    ((ActionBarMenuSubItem) child).setEdgeInsets(0, 0);
+                }
+                if (child.getVisibility() != GONE) {
+                    if (first == null) {
+                        first = child;
+                    }
+                    last = child;
+                }
+            }
+            int paddingTop = 0, paddingBottom = 0;
+            if (inset > 0 && first != null) {
+                final int top = first instanceof ActionBarMenuSubItem ? inset : 0;
+                final int bottom = last instanceof ActionBarMenuSubItem ? inset : 0;
+                paddingTop = inset - top;
+                paddingBottom = inset - bottom;
+                if (first == last) {
+                    if (top > 0 || bottom > 0) {
+                        ((ActionBarMenuSubItem) first).setEdgeInsets(top, bottom);
+                    }
+                } else {
+                    if (top > 0) {
+                        ((ActionBarMenuSubItem) first).setEdgeInsets(top, 0);
+                    }
+                    if (bottom > 0) {
+                        ((ActionBarMenuSubItem) last).setEdgeInsets(0, bottom);
+                    }
+                }
+            }
+            linearLayout.setPadding(linearLayout.getPaddingLeft(), paddingTop, linearLayout.getPaddingRight(), paddingBottom);
+            if (swipeBackLayout != null) {
+                for (int i = 1; i < swipeBackLayout.getChildCount(); i++) {
+                    if (swipeBackLayout.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
+                        ((ActionBarPopupWindowLayout) swipeBackLayout.getChildAt(i)).setEdgeRowsInset(inset);
+                    }
+                }
+            }
+        }
+
         public View getItemAt(int index) {
             return linearLayout.getChildAt(index);
         }
@@ -735,6 +783,19 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     public void setAnimationEnabled(boolean value) {
         animationEnabled = value;
+    }
+
+    // [NEWS-PREVIEW] kept, so another interceptor can run before it (PopupWindow has no getter)
+    private View.OnTouchListener touchInterceptor;
+
+    @Override
+    public void setTouchInterceptor(View.OnTouchListener l) {
+        touchInterceptor = l;
+        super.setTouchInterceptor(l);
+    }
+
+    public View.OnTouchListener getTouchInterceptor() {
+        return touchInterceptor;
     }
 
     @SuppressWarnings("PrivateAPI")
@@ -872,27 +933,7 @@ public class ActionBarPopupWindow extends PopupWindow {
      * glass and items appear at once instead of unrolling row by row.
      */
     private static AnimatorSet glassgramSpringIn(View view, float pivotFractionX, float pivotFractionY) {
-        final GlassgramSpringInterpolator spring = new GlassgramSpringInterpolator(0.72f);
-        final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
-        animator.setInterpolator(null);
-        animator.addUpdateListener(anm -> {
-            final float t = anm.getAnimatedFraction();
-            final int w = view.getWidth() > 0 ? view.getWidth() : view.getMeasuredWidth();
-            final int h = view.getHeight() > 0 ? view.getHeight() : view.getMeasuredHeight();
-            view.setPivotX(w * pivotFractionX);
-            view.setPivotY(h * pivotFractionY);
-            final float scale = AndroidUtilities.lerp(0.7f, 1f, spring.getInterpolation(t));
-            view.setScaleX(scale);
-            view.setScaleY(scale);
-            view.setAlpha(Math.min(1f, t / 0.25f));
-        });
-        view.setScaleX(0.7f);
-        view.setScaleY(0.7f);
-        view.setAlpha(0f);
-        final AnimatorSet set = new AnimatorSet();
-        set.playTogether(animator);
-        set.setDuration(480);
-        return set;
+        return org.telegram.liquidglass.GlasmioMenuAnimator.create(view, pivotFractionX, pivotFractionY, true);
     }
 
     /** glassGram: the menu's glass and items, shown whole for the spring. */
@@ -1004,7 +1045,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     public void startAnimation() {
         if (animationEnabled) {
-            if (windowAnimatorSet != null) {
+            if (windowAnimatorSet != null || glassgramContextSpring != null) {
                 return;
             }
 
@@ -1021,6 +1062,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     }
                 }
             }
+            if (content == null) return;
             content.setTranslationY(0);
             content.setAlpha(1.0f);
             if (glassgramSpringMenus()) {
@@ -1178,6 +1220,9 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (outEmptyTime > 0) {
                 windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));
                 windowAnimatorSet.setDuration(outEmptyTime);
+            } else if (scaleOut && glassgramSpringMenus()) {
+                windowAnimatorSet = org.telegram.liquidglass.GlasmioMenuAnimator.create(viewGroup, 1f,
+                    content != null && content.shownFromBottom ? 1f : 0f, false);
             } else if (scaleOut) {
                 windowAnimatorSet.playTogether(
                         ObjectAnimator.ofFloat(viewGroup, View.SCALE_Y, 0.8f),

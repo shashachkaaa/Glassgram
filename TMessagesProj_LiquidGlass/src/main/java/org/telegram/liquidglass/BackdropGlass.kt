@@ -13,26 +13,25 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.nativePaint
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.asComposeShader
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
+import io.github.neoruaa.glasmio.glass.render.asComposeShader
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import io.github.neoruaa.glasmio.glass.render.effects.blur
+import io.github.neoruaa.glasmio.glass.render.effects.colorFilter
+import io.github.neoruaa.glasmio.glass.render.effects.lens
+import io.github.neoruaa.glasmio.glass.render.effects.vibrancy
+import io.github.neoruaa.glasmio.glass.NavigationInnerShadowRenderer
+import io.github.neoruaa.glasmio.glass.regularGlassFace
+import io.github.neoruaa.glasmio.glass.render.highlight.Highlight
+import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
 import kotlin.math.ceil
 import kotlin.math.min
 
 /**
- * Liquid Glass of one Telegram glass surface, built with Kyant0/AndroidLiquidGlass.
- *
- * The look follows shashachkaaa/ward: the backdrop gets the library's color controls
- * (contrast/saturation tuned per theme), blur and edge lens, and the outline gets the
- * library's ambient highlight. Small surfaces (bars, pills, buttons) refract with
- * dispersion; large ones (sheets, menus) use the wider, dispersion-free panel lens with
- * the depth effect, like ward's `glassPanel`.
+ * Glasmio optical renderer for Telegram's existing View/RenderNode surfaces.
+ * Uses the public effects API; Compose controls use the full native material pipeline.
  *
  * The caller owns the RenderNodes: it sets [renderEffect] on the node that records the
  * content behind the glass, enlarges that node by [padding] on every side, and calls
@@ -40,11 +39,15 @@ import kotlin.math.min
  */
 class BackdropGlass {
 
-    private val scope: Any = GlassEffectScope.create()
+    private val scope = GlassEffectScope()
     private val drawScope = CanvasDrawScope()
-    private val emptyCanvas = Canvas(android.graphics.Canvas())
 
-    private val highlightPaint = Paint().apply { style = PaintingStyle.Stroke }
+    private val highlightPaint = Paint().apply {
+        style = PaintingStyle.Stroke
+        color = Highlight.Default.style.color
+        blendMode = Highlight.Default.style.blendMode
+    }
+    private var highlightOutline: Outline? = null
     private val clipPath = Path()
     private var highlightBlurRadius = -1f
 
@@ -59,6 +62,9 @@ class BackdropGlass {
     private var depthEffect = false
     private var chromaticAberration = false
     private var dark = false
+    private var frost = -1f
+    private var faceFill = 0
+    private var opaque = 0
     private var built = false
 
     private var shape = AbsoluteRoundedCornerShape(0f)
@@ -72,12 +78,15 @@ class BackdropGlass {
         private set
 
     /**
-     * Glass surface preset (bars, pills, buttons, sheets): color controls for the theme,
-     * blur and an edge lens, following ward's `glassBackground` / `glassPanel`.
+     * Glass surface preset (bars, pills, buttons, sheets, menus): Glasmio's Regular material, as
+     * its `GlassSurface` draws it. The frost and the edge refraction follow Glasmio's measured
+     * geometry for the surface's shorter side, and the sampled backdrop gets Glasmio's Regular
+     * face (its native color response with the material's fills), so a Telegram View's glass is
+     * the same material as the Compose glass around it.
      *
      * @param radii corner radii in px: top-left, top-right, bottom-right, bottom-left
-     * @param refractionHeight width of the refracting band at the edge, px
-     * @param refractionAmount how far the band bends the backdrop, px
+     * @param refractionHeight unused: the refracting band is Glasmio's for the surface's size
+     * @param refractionAmount the screen's refraction strength; 24 dp is Glasmio's own
      * @param dark whether the glass sits on a dark theme
      * @param blur false when the content behind is blurred already, so only the lens bends it
      * @return true if [renderEffect] or [padding] changed
@@ -93,15 +102,16 @@ class BackdropGlass {
         dark: Boolean,
         blur: Boolean = true
     ): Boolean {
-        val panel = min(width, height) >= PanelMinSize * density
+        val extent = min(width, height) / density
+        val strength = (refractionAmount / (DefaultRefractionAmount * density)).coerceIn(0f, 2f)
         return updateEffect(
             width, height, radii, density,
-            if (dark) COLOR_CONTROLS_DARK else COLOR_CONTROLS_LIGHT,
-            if (blur) (if (panel) PanelBlurRadius else BlurRadius) * density else 0f,
-            if (panel) refractionHeight * 2f else refractionHeight,
-            refractionAmount,
-            depthEffect = panel,
-            chromaticAberration = !panel,
+            COLOR_GLASMIO,
+            if (blur) BlurRadius * density else 0f,
+            glasmioRefractionHeight(extent) * density,
+            glasmioRefractionAmount(extent) * density * strength,
+            depthEffect = true,
+            chromaticAberration = true,
             dark = dark
         )
     }
@@ -110,7 +120,8 @@ class BackdropGlass {
      * Builds the effect chain in the order the library requires: color filter, blur, lens.
      * Zero [blurRadius] or lens values skip that effect.
      *
-     * @param colorMode one of [COLOR_NONE], [COLOR_CONTROLS_DARK], [COLOR_CONTROLS_LIGHT], [COLOR_VIBRANCY]
+     * @param colorMode one of [COLOR_NONE], [COLOR_CONTROLS_DARK], [COLOR_CONTROLS_LIGHT], [COLOR_VIBRANCY],
+     *   [COLOR_GLASMIO]; the controls' modes and [COLOR_GLASMIO] get Glasmio's Regular face
      * @return true if [renderEffect] or [padding] changed
      */
     fun updateEffect(
@@ -126,19 +137,28 @@ class BackdropGlass {
         chromaticAberration: Boolean,
         dark: Boolean
     ): Boolean {
-        if (built &&
-            this.width == width && this.height == height &&
-            this.radii.contentEquals(radii) && this.density == density &&
+        // The "Glass material" settings: its frost, its coat towards Tinted, or a solid surface
+        val frost = GlasmioAppearanceStore.frost(blurRadius, density)
+        val faceFill = GlasmioAppearanceStore.faceFill(dark)
+        val opaque = GlasmioAppearanceStore.opaqueSurface(dark)
+        val cornersChanged = !this.radii.contentEquals(radii)
+        val geometryChanged = cornersChanged || this.width != width || this.height != height || this.density != density
+        if (built && !geometryChanged &&
             this.colorMode == colorMode && this.blurRadius == blurRadius &&
             this.lensHeight == lensHeight && this.lensAmount == lensAmount &&
             this.depthEffect == depthEffect && this.chromaticAberration == chromaticAberration &&
-            this.dark == dark
+            this.dark == dark && this.frost == frost &&
+            this.faceFill == faceFill && this.opaque == opaque
         ) {
             return false
         }
         this.width = width
         this.height = height
-        this.radii = radii.copyOf()
+        if (cornersChanged) {
+            this.radii = radii.copyOf()
+            shape = AbsoluteRoundedCornerShape(radii[0], radii[1], radii[2], radii[3])
+        }
+        if (geometryChanged) highlightOutline = null
         this.density = density
         this.colorMode = colorMode
         this.blurRadius = blurRadius
@@ -147,34 +167,46 @@ class BackdropGlass {
         this.depthEffect = depthEffect
         this.chromaticAberration = chromaticAberration
         this.dark = dark
+        this.frost = frost
+        this.faceFill = faceFill
+        this.opaque = opaque
         built = true
 
-        shape = AbsoluteRoundedCornerShape(radii[0], radii[1], radii[2], radii[3])
-        val size = Size(width, height)
-        drawScope.draw(Density(density), LayoutDirection.Ltr, emptyCanvas, size) {
-            GlassEffectScope.update(scope, this)
-        }
-        GlassEffectScope.setShape(scope, shape)
-        GlassEffectScope.reset(scope)
+        scope.size = Size(width, height)
+        scope.density = density
+        scope.shape = shape
+        scope.resetEffects()
 
-        with(GlassEffectScope.asScope(scope)) {
-            // Under the glass there is the app's own background: on dark themes the blurred
-            // copy turns into a flat grey, so lift and stretch it; on light ones tone it
-            // down, otherwise the glass washes out to white.
-            when (colorMode) {
-                COLOR_CONTROLS_DARK -> colorControls(brightness = 0.03f, contrast = 1.12f, saturation = 1.15f)
-                COLOR_CONTROLS_LIGHT -> colorControls(brightness = -0.03f, contrast = 1.06f, saturation = 1.5f)
-                COLOR_VIBRANCY -> vibrancy()
-            }
-            if (blurRadius > 0f) {
-                blur(blurRadius)
-            }
-            if (lensHeight > 0f && lensAmount > 0f) {
-                lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration)
+        with(scope) {
+            if (opaque != 0) {
+                // Reduced transparency: nothing shows through, the glass is a plain surface
+                colorFilter(ColorFilter.tint(Color(opaque), BlendMode.SrcAtop))
+            } else {
+                // Glasmio's face is a RuntimeShader (Android 13): below it, the old color response
+                val face = usesGlasmioFace(colorMode) && isRuntimeShaderSupported()
+                if (colorMode == COLOR_VIBRANCY && !face) vibrancy(saturation = 1.05f)
+                if (frost > 0f) {
+                    blur(frost)
+                }
+                if (lensHeight > 0f && lensAmount > 0f) {
+                    if (face) {
+                        // As Glasmio's GlassSurface refracts: one band at the edge, with depth
+                        lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration)
+                    } else {
+                        lens(lensHeight, lensAmount, depthEffect = depthEffect, chromaticAberration = chromaticAberration,
+                            outerRefractionHeight = lensHeight * .20f,
+                            outerRefractionAmount = lensAmount * .18f)
+                    }
+                }
+                // After the optics, as Glasmio completes its material on the refracted sample
+                if (face) regularGlassFace(if (dark) 1f else 0f)
+                if (faceFill != 0) {
+                    colorFilter(ColorFilter.tint(Color(faceFill), BlendMode.SrcAtop))
+                }
             }
         }
 
-        val scopeApi = GlassEffectScope.asScope(scope)
+        val scopeApi = scope
         renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             scopeApi.renderEffect?.asAndroidRenderEffect()
         } else {
@@ -184,63 +216,72 @@ class BackdropGlass {
         return true
     }
 
-    /** Draws the library's ambient highlight along the glass outline, at (0, 0). */
-    fun drawHighlight(canvas: android.graphics.Canvas) {
-        drawHighlight(canvas, if (dark) 0.7f else 1f, 1f)
-    }
+    /**
+     * Draws Glasmio's rim along the glass outline, at (0, 0): its native edges (the luminosity and
+     * additive passes along the outline) and its upper highlight, as on its GlassSurface.
+     */
+    fun drawHighlight(canvas: android.graphics.Canvas) = drawRim(canvas, 1f, 1f)
 
     /**
-     * Draws the library's ambient highlight along the glass outline, at (0, 0).
-     *
-     * @param alpha highlight opacity
-     * @param widthScale scale of the highlight width and blur, like `Highlight.Ambient.width / 1.5f` in the catalog toggle
+     * Glasmio's rim, as [drawHighlight], at [alpha], its highlight's width and blur scaled by
+     * [widthScale]. Every Telegram glass, with a backdrop or only a fill, is outlined by it.
      */
-    fun drawHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
-        drawHighlight(canvas, alpha, widthScale, true)
+    fun drawRim(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
+        // Glasmio blends these inside its material, under the face; drawn over the finished glass
+        // at full strength they outlined Telegram's panels far brighter than Glasmio's own glass
+        drawEdges(canvas, alpha * RimEdgeStrength)
+        drawUpperHighlight(canvas, alpha * RimHighlightStrength, widthScale)
     }
 
+    private var innerShadows: NavigationInnerShadowRenderer? = null
+
     /**
-     * Draws the library's highlight along the glass outline, at (0, 0).
-     *
-     * @param ambient `Highlight.Ambient` if true, otherwise `Highlight.Default` (the one
-     *   `drawBackdrop` uses unless told otherwise, as on the catalog's LiquidButton)
+     * Glasmio's native glass edges along the outline, at (0, 0). Android 16 blends them on the
+     * canvas; before it Glasmio folds them into its own material effect, which a View can't take,
+     * so there only the highlight outlines the glass.
      */
-    fun drawHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float, ambient: Boolean) {
+    fun drawEdges(canvas: android.graphics.Canvas, alpha: Float) {
+        if (!built || width <= 0f || height <= 0f || alpha <= 0f || !canvas.isHardwareAccelerated ||
+            Build.VERSION.SDK_INT < 36) return
+        val renderer = innerShadows ?: NavigationInnerShadowRenderer().also { innerShadows = it }
+        drawScope.draw(scope, LayoutDirection.Ltr, Canvas(canvas), scope.size) {
+            renderer.draw(this, shape, isDark = dark, alpha = alpha.coerceIn(0f, 1f))
+        }
+    }
+
+    /** Glasmio's upper highlight (`Highlight.Default`, as its GlassSurface) along the outline, at (0, 0). */
+    private fun drawUpperHighlight(canvas: android.graphics.Canvas, alpha: Float, widthScale: Float) {
         if (!built || width <= 0f || height <= 0f || alpha <= 0f || !canvas.isHardwareAccelerated) return
-        val base = if (ambient) Highlight.Ambient else Highlight.Default
-        val highlight = base.copy(
-            width = base.width * widthScale,
-            blurRadius = base.blurRadius * widthScale,
-            alpha = alpha.coerceIn(0f, 1f)
-        )
-        val size = Size(width, height)
-        drawScope.draw(Density(density), LayoutDirection.Ltr, Canvas(canvas), size) {
-            val outline = shape.createOutline(size, layoutDirection, this)
+        val highlight = Highlight.Default
+        drawScope.draw(scope, LayoutDirection.Ltr, Canvas(canvas), scope.size) {
+            // The default shader's uniforms depend only on size, corners and density.
+            // Keep the outline and shader while the backdrop scrolls or the rim fades.
+            val outline = highlightOutline ?: shape.createOutline(size, layoutDirection, this).also {
+                if (it is Outline.Rounded) {
+                    clipPath.rewind()
+                    clipPath.addRoundRect(it.roundRect)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    highlightPaint.shader = with(highlight.style) {
+                        createShader(shape, scope)?.asComposeShader()
+                    }
+                }
+                highlightOutline = it
+            }
 
-            highlightPaint.color = highlight.style.color
-            highlightPaint.alpha = highlight.style.color.alpha * highlight.alpha
-            highlightPaint.blendMode = highlight.style.blendMode
-            highlightPaint.strokeWidth = ceil(min(highlight.width.toPx(), size.minDimension / 2f)) * 2f
-            val blurRadius = highlight.blurRadius.toPx()
+            highlightPaint.alpha = highlight.style.color.alpha * alpha.coerceIn(0f, 1f)
+            highlightPaint.strokeWidth = ceil(min((highlight.width * widthScale).toPx(), size.minDimension / 2f)) * 2f
+            val blurRadius = (highlight.blurRadius * widthScale).toPx()
             if (blurRadius != highlightBlurRadius) {
                 highlightBlurRadius = blurRadius
                 highlightPaint.nativePaint.maskFilter =
                     if (blurRadius > 0f) BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL) else null
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                highlightPaint.shader = with(highlight.style) {
-                    createShader(shape, GlassEffectScope.asShaderCache(scope))?.asComposeShader()
-                }
-            }
 
             val c = drawContext.canvas
             c.save()
             when (outline) {
-                is Outline.Rounded -> {
-                    clipPath.reset()
-                    clipPath.addRoundRect(outline.roundRect)
-                    c.clipPath(clipPath)
-                }
+                is Outline.Rounded -> c.clipPath(clipPath)
                 is Outline.Rectangle -> c.clipRect(outline.rect)
                 is Outline.Generic -> c.clipPath(outline.path)
             }
@@ -251,10 +292,10 @@ class BackdropGlass {
 
     companion object {
         /** Blur radius under bars, pills and buttons, dp. */
-        const val BlurRadius = 8f
+        const val BlurRadius = 5f
 
         /** Blur radius under sheets and menus, dp: they cover content that should stay readable through them. */
-        const val PanelBlurRadius = 6f
+        const val PanelBlurRadius = 5f
 
         /** Surfaces at least this tall and wide are treated as panels, dp. */
         const val PanelMinSize = 120f
@@ -268,9 +309,42 @@ class BackdropGlass {
         const val COLOR_CONTROLS_LIGHT = 2
         const val COLOR_VIBRANCY = 3
 
+        /** Glasmio's Regular material: its face on the sampled backdrop, no other color controls. */
+        const val COLOR_GLASMIO = 4
+
+        @JvmStatic
+        fun usesGlasmioFace(colorMode: Int): Boolean =
+            colorMode == COLOR_GLASMIO || colorMode == COLOR_CONTROLS_DARK || colorMode == COLOR_CONTROLS_LIGHT
+
+        /** How much of Glasmio's native edges and of its upper highlight outline a Telegram glass. */
+        private const val RimEdgeStrength = .35f
+        private const val RimHighlightStrength = .6f
+
+        /** Glasmio's refraction amount for a 50 dp control, dp: the strength a screen's 0.75 intensity means. */
+        const val DefaultRefractionAmount = 24f
+
+        /**
+         * How much of Glasmio's inner refraction a Telegram surface takes. Glasmio splits it over
+         * two rays (the inner and a softer outer one); one lens with all of it stretches the edges
+         * far more than Glasmio's glass does. Glasmio's renderer softens every lens after that, this
+         * one included (scripts/prepare_glasmio_glass.py).
+         */
+        private const val RefractionHeightScale = .8f
+        private const val RefractionAmountScale = .5f
+
+        /** Width of the refracting edge band for a surface whose shorter side is [extent] dp, in dp. */
+        @JvmStatic
+        fun glasmioRefractionHeight(extent: Float): Float = min(normalizedExtent(extent) * .25f, 20f) * RefractionHeightScale
+
+        /** How far the edge band bends the backdrop for a surface of [extent] dp, in dp. */
+        @JvmStatic
+        fun glasmioRefractionAmount(extent: Float): Float = min(normalizedExtent(extent) * .5f, 60f) * RefractionAmountScale
+
+        private fun normalizedExtent(extent: Float): Float = if (extent.isFinite() && extent > 0f) extent else 50f
+
         /** Alpha of the tint over the glass, so the backdrop stays visible like in ward. */
         @JvmStatic
-        fun tintAlpha(dark: Boolean): Float = if (dark) 0.35f else 0.45f
+        fun tintAlpha(dark: Boolean): Float = if (dark) 0.22f else 0.28f
     }
 }
 

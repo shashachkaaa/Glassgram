@@ -52,7 +52,7 @@ import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable {
+public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable, org.telegram.liquidglass.LiquidTabBarView.NativeTab {
     private final TextView textView;
     private final RLottieImageView imageView;
     private BackupImageView backupImageView;
@@ -71,6 +71,63 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private int colorSelectedText;
     private int colorDefault;
     private boolean usePremiumCounter;
+    private boolean nativeMainTab;
+    private String nativeCounter;
+    private boolean nativeCounterError;
+
+    @Override public boolean isNativeMainTab() { return nativeMainTab; }
+    @Override public String nativeLabel() { return textView.getText().toString(); }
+    @Override public String nativeSymbol() {
+        return backupImageView != null ? "PROFILE" : tabAnimation != null ? tabAnimation.name() : "CHATS";
+    }
+
+    @Override public void drawNativeAccessories(Canvas canvas, float left, float top, float right, float bottom) {
+        if (right <= left || bottom <= top) return;
+        final boolean hasBadge = !TextUtils.isEmpty(nativeCounter) || usePremiumCounter;
+        // The badge stays inside the icon's slot at the top: Glasmio's tab clips what sticks out
+        // above it, which cut the badge's top off. Its right side may still go past the slot.
+        final float gap = dpf2(1.33f);
+        final float height = dp(15);
+        final float width = Math.max(height, counter.getCurrentWidth() + dp(7));
+        final float cx = right - dp(2), cy = top + height / 2f + gap;
+        tmpRectF.set(cx - width / 2f - gap, cy - height / 2f - gap, cx + width / 2f + gap, cy + height / 2f + gap);
+        if (hasBadge) {
+            // The icon goes into its own layer, so the badge's outline can be cut out of it
+            canvas.saveLayer(Math.min(left, tmpRectF.left), Math.min(top, tmpRectF.top),
+                    Math.max(right, tmpRectF.right), Math.max(bottom, tmpRectF.bottom), null);
+        }
+        // Render the actual existing animated icon/avatar in the library's measured icon slot.
+        final android.view.View artwork = backupImageView != null ? backupImageView : imageView;
+        if (artwork.getWidth() > 0 && artwork.getHeight() > 0) {
+            final float scale = Math.min(Math.min((right - left) / artwork.getWidth(),
+                    (bottom - top) / artwork.getHeight()), 1f);
+            canvas.save();
+            canvas.translate((left + right - artwork.getWidth() * scale) / 2f,
+                    (top + bottom - artwork.getHeight() * scale) / 2f);
+            canvas.scale(scale, scale);
+            artwork.draw(canvas);
+            canvas.restore();
+        }
+        if (!hasBadge) return;
+        // The gap around the badge, as on Telegram's own tabs
+        canvas.drawRoundRect(tmpRectF, height / 2f + gap, height / 2f + gap, Theme.PAINT_CLEAR);
+        tmpRectF.inset(gap, gap);
+        final int background = Theme.getColor(nativeCounterError ? Theme.key_fill_RedNormal : Theme.key_telegram_color);
+        paintCounterBackground.setColor(background);
+        canvas.drawRoundRect(tmpRectF, height / 2f, height / 2f, paintCounterBackground);
+        if (usePremiumCounter) {
+            if (premiumStarDrawable == null) premiumStarDrawable = getContext().getResources().getDrawable(R.drawable.star).mutate();
+            premiumStarDrawable.setBounds((int) (cx - dp(7)), (int) (cy - dp(7)), (int) (cx + dp(7)), (int) (cy + dp(7)));
+            premiumStarDrawable.draw(canvas);
+        } else {
+            // A white accent (dark themes) made a white circle with a white number lost in it
+            counter.setTextColor(ColorUtils.calculateLuminance(background) > .6f ? Color.BLACK : Color.WHITE);
+            counter.setBounds(tmpRectF);
+            counter.draw(canvas);
+            counter.setTextColor(Color.WHITE);
+        }
+        canvas.restore();
+    }
 
     private TabAnimation tabAnimation;
     private TLRPC.TL_attachMenuBot tabAnimationBot;
@@ -235,6 +292,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private Drawable premiumStarDrawable;
 
     public void setCounter(String text, boolean isError, boolean animated) {
+        nativeCounter = text;
+        nativeCounterError = isError;
         counter.setText(text, animated);
         isHasCounterAnimator.setValue(!TextUtils.isEmpty(text), animated);
         isHasCounterErrorAnimator.setValue(isError, animated);
@@ -307,6 +366,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean lastIsSelected;
     private int lastIconAnimationRaw;
     private long lastBotIconId;
+    /**
+     * The attach strip's tabs (views that are rebound and re-attached): a state set without an animation shows its
+     * final frame at once and never plays, also when the view is attached again.
+     */
+    private boolean iconJumpsWithoutAnimation;
+    /** The icon rests at the final frame of the selected state {@code restingSelected} (see showIconStateNow). */
+    private boolean iconAtRest;
+    private boolean restingSelected;
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
@@ -346,6 +413,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             applyColors();
             return;
         }
+
+        if (!animated && iconJumpsWithoutAnimation) {
+            showIconStateNow(isSelected);
+            return;
+        }
+        iconAtRest = false;
 
         final int animationToSet = isSelected ?
             tabAnimation.iconToFilled : tabAnimation.iconToOutline;
@@ -428,8 +501,49 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    /**
+     * The icon at the final frame of {@code selected}'s state, at once: a running animation stops, nothing plays (also
+     * not when the view is attached again). Only the state shown decides the frame, never what the view showed before.
+     */
+    private void showIconStateNow(boolean selected) {
+        final RLottieDrawable shown = imageView.getAnimatedDrawable();
+        if (iconAtRest && restingSelected == selected && shown != null && !shown.isRunning()) {
+            imageView.stopAnimation();
+            return;
+        }
+        final int res = selected ? tabAnimation.iconToFilled : tabAnimation.iconToOutline;
+        // a new drawable: no frame of an animation that ran on the old one can land after this
+        imageView.clearAnimationDrawable();
+        imageView.setAnimation(res, 24, 24);
+        imageView.stopAnimation();
+        final RLottieDrawable drawable = imageView.getAnimatedDrawable();
+        if (drawable != null) {
+            final int end = (int) (drawable.getFramesCount() * 0.99f);
+            final int frame;
+            if (tabAnimation.endFrameMid != -1) {
+                frame = selected ? tabAnimation.endFrameMid : 0;
+            } else if (tabAnimation.iconToFilled != tabAnimation.iconToOutline) {
+                // each file ends at its state
+                frame = end;
+            } else {
+                frame = selected ? end : 0;
+            }
+            drawable.setPlayInDirectionOfCustomEndFrame(false);
+            drawable.setCustomEndFrame(frame);
+            if (frame > 0) {
+                drawable.setCurrentFrame(frame, false);
+            }
+        }
+        lastIconAnimationRaw = res;
+        lastIsSelected = selected;
+        iconAtRest = true;
+        restingSelected = selected;
+        applyColors();
+    }
+
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.nativeMainTab = true;
         tab.resourcesProvider = resourcesProvider;
         tab.tabAnimation = tabAnimation;
         tab.textView.setText(LocaleController.getString(stringRes));
@@ -444,6 +558,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.nativeMainTab = true;
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 
@@ -472,6 +587,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
+        tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
@@ -652,6 +768,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = null;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
+        iconAtRest = false;
         imageView.clearAnimationDrawable();
         checkPlayAnimation(false);
     }

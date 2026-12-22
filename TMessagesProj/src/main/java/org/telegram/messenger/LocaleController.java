@@ -4833,7 +4833,22 @@ public class LocaleController {
             return value;
         }
 
-        return localizationInternal.getByResName(fallback);
+        value = localizationInternal.getByResName(fallback);
+        if (value != null) {
+            return value;
+        }
+
+        // Additional application resources (including Glasmio) are not necessarily
+        // present in Telegram's generated localization assets or server language packs.
+        // Android resources use the application's currently selected locale.
+        if (stringRes != 0 && context != null) {
+            try {
+                return context.getString(stringRes);
+            } catch (android.content.res.Resources.NotFoundException ignored) {
+                // Preserve the usual missing-key behavior for invalid IDs.
+            }
+        }
+        return null;
     }
 
 

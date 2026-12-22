@@ -128,7 +128,7 @@ android {
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
     defaultConfig {
-        minSdk 24
+        minSdk 31
         targetSdk 36
         versionName APP_VERSION_NAME
         ndkVersion "27.2.12479018"

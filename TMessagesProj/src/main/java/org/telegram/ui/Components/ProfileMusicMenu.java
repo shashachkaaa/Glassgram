@@ -15,6 +15,10 @@ import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
+import android.graphics.Rect;
+import android.app.Activity;
+import android.os.Build;
+import org.telegram.liquidglass.GlasmioChoiceMenu;
 import android.graphics.drawable.Drawable;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -64,6 +68,7 @@ public class ProfileMusicMenu extends View {
         void loadMore();
     }
 
+    public static final int MAX_PREVIEW_TRACKS = 5;
     private static final long OPEN_MS = 400, CLOSE_MS = 290;
     /**
      * The way open, as on iOS: to DROP the pill swells down into a big drop of frosted glass under
@@ -83,6 +88,7 @@ public class ProfileMusicMenu extends View {
     private final ProfileHeaderGlass.Piece piece = new ProfileHeaderGlass.Piece();
     private ProfileMusicView anchor;
     private Delegate delegate;
+    private GlasmioChoiceMenu.Session nativeSession;
 
     private float progress;
     private boolean open, recorded, hasGlass;
@@ -174,7 +180,8 @@ public class ProfileMusicMenu extends View {
     }
 
     public void show(ProfileMusicView anchor) {
-        if (open || anchor == null || delegate == null) return;
+        if (open || nativeSession != null || anchor == null || delegate == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && showNative(anchor)) return;
         this.anchor = anchor;
         open = true;
         recorded = false;
@@ -186,6 +193,10 @@ public class ProfileMusicMenu extends View {
     }
 
     public void dismiss() {
+        if (nativeSession != null) {
+            nativeSession.close();
+            return;
+        }
         if (!open) return;
         open = false;
         pressed = NONE;
@@ -195,7 +206,72 @@ public class ProfileMusicMenu extends View {
 
     /** The list grew or changed: the panel follows it. */
     public void onListChanged() {
-        if (getVisibility() == VISIBLE) invalidate();
+        if (nativeSession != null) {
+            nativeSession.replaceEntries(nativeEntries());
+        } else if (getVisibility() == VISIBLE) invalidate();
+    }
+
+    private int previewTrackCount() {
+        return delegate == null ? 0 : Math.min(MAX_PREVIEW_TRACKS, delegate.getTrackCount());
+    }
+
+    private GlasmioChoiceMenu.Entry[] nativeEntries() {
+        final ArrayList<GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+        if (delegate == null) return new GlasmioChoiceMenu.Entry[0];
+        for (int i = 0; i < previewTrackCount(); i++) {
+            final MessageObject track = delegate.getTrack(i);
+            if (track == null) continue;
+            final CharSequence title = track.getMusicTitle();
+            final CharSequence author = track.getMusicAuthor();
+            entries.add(new GlasmioChoiceMenu.Entry(
+                    TextUtils.isEmpty(title) ? LocaleController.getString(R.string.AudioUnknownTitle) : title.toString(),
+                    null, true, false, delegate.isCurrentTrack(track),
+                    TextUtils.isEmpty(author) ? LocaleController.getString(R.string.AudioUnknownArtist) : author.toString(),
+                    false, null, () -> { if (delegate != null) delegate.onTrackClick(track); }));
+        }
+        final Drawable icon = getContext().getResources().getDrawable(R.drawable.msg_folders).mutate();
+        icon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), PorterDuff.Mode.SRC_IN));
+        entries.add(new GlasmioChoiceMenu.Entry(LocaleController.getString(R.string.GlassgramProfileShowPlaylist),
+                icon, true, false, null, null, !entries.isEmpty(), null,
+                () -> { if (delegate != null) delegate.onShowPlaylist(); }));
+        return entries.toArray(new GlasmioChoiceMenu.Entry[0]);
+    }
+
+    private boolean showNative(ProfileMusicView source) {
+        final Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null) return false;
+        final RectF pillBounds = new RectF();
+        source.getPillRect(pillBounds);
+        if (pillBounds.isEmpty()) return false;
+        final Rect bounds = new Rect();
+        pillBounds.roundOut(bounds);
+        final boolean dark = ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)) < .5f;
+        nativeSession = GlasmioChoiceMenu.openProfile(activity, source, bounds, nativeEntries(),
+                dark, Theme.getColor(Theme.key_dialogButton, resourcesProvider),
+                () -> {
+                    nativeSession = null;
+                    open = false;
+                    setVisibility(GONE);
+                }, LocaleController.getString(R.string.GlasmioMenuOptions),
+                LocaleController.getString(R.string.GlasmioMenuExpanded),
+                LocaleController.getString(R.string.GlasmioMenuCollapsed),
+                hidden -> source.setMenuHide(hidden ? 1f : 0f),
+                () -> { if (delegate != null && previewTrackCount() < MAX_PREVIEW_TRACKS) delegate.loadMore(); });
+        if (nativeSession == null) return false;
+        open = true;
+        setVisibility(VISIBLE);
+        return true;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (nativeSession != null) {
+            nativeSession.dispose();
+            nativeSession = null;
+            open = false;
+            setVisibility(GONE);
+        }
+        super.onDetachedFromWindow();
     }
 
     private void animateTo(float target) {
@@ -267,7 +343,7 @@ public class ProfileMusicMenu extends View {
     }
 
     private float contentHeight() {
-        final int count = delegate != null ? delegate.getTrackCount() : 0;
+        final int count = previewTrackCount();
         return dp(PAD_TOP_DP) + count * dp(ROW_DP) + dp(DIVIDER_DP) + dp(FOOTER_DP) + dp(PAD_BOTTOM_DP);
     }
 
@@ -423,7 +499,7 @@ public class ProfileMusicMenu extends View {
         if (delegate == null) return;
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         final int grayColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-        final int count = delegate.getTrackCount();
+        final int count = previewTrackCount();
         final float left = panel.left, right = panel.right;
         final float rowHeight = dp(ROW_DP);
         float y = panel.top + dp(PAD_TOP_DP) - scrollY;
@@ -482,7 +558,7 @@ public class ProfileMusicMenu extends View {
                     titlePaint, Math.max(0f, footerWidth), TextUtils.TruncateAt.END), 15.5f);
         }
         footerText.draw(canvas, footerX, cy, textColor, alpha);
-        if (delegate != null && scrollY >= maxScroll() - rowHeight * 2) delegate.loadMore();
+        if (delegate != null && count < MAX_PREVIEW_TRACKS && scrollY >= maxScroll() - rowHeight * 2) delegate.loadMore();
     }
 
     private final RectF pressedRect = new RectF();
@@ -497,7 +573,7 @@ public class ProfileMusicMenu extends View {
     private int hit(float x, float y) {
         if (!panel.contains(x, y) || delegate == null) return NONE;
         final float inside = y - panel.top - dp(PAD_TOP_DP) + scrollY;
-        final int count = delegate.getTrackCount();
+        final int count = previewTrackCount();
         if (inside >= 0 && inside < count * dp(ROW_DP)) return (int) (inside / dp(ROW_DP));
         final float footerTop = count * dp(ROW_DP) + dp(DIVIDER_DP);
         if (inside >= footerTop && inside < footerTop + dp(FOOTER_DP)) return FOOTER;
@@ -558,7 +634,7 @@ public class ProfileMusicMenu extends View {
         if (delegate == null) return;
         if (at == FOOTER) {
             delegate.onShowPlaylist();
-        } else if (at >= 0 && at < delegate.getTrackCount()) {
+        } else if (at >= 0 && at < previewTrackCount()) {
             final MessageObject track = delegate.getTrack(at);
             if (track != null) delegate.onTrackClick(track);
         }

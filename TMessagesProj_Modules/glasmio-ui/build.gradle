@@ -1,0 +1,70 @@
+// Build the pinned Glasmio UI module from source. The glass renderer is built from source as
+// well (TMessagesProj_Modules/glasmio-glass); core and icons come from the original Maven release.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+def upstreamCommit = '611819ef9d62a65ebe7cff01275d234a450bf958'
+def generatedMain = layout.buildDirectory.dir('generated/glasmio/main')
+def patchScript = rootProject.file('scripts/prepare_glasmio_ui.py')
+
+def prepareGlasmioUi = tasks.register('prepareGlasmioUi', Exec) {
+    inputs.property('upstreamCommit', upstreamCommit)
+    inputs.file(patchScript)
+    outputs.dir(generatedMain)
+    commandLine(System.getenv('PYTHON') ?: 'python3', patchScript.absolutePath,
+            upstreamCommit, generatedMain.get().asFile.absolutePath)
+}
+
+android {
+    namespace 'io.github.neoruaa.glasmio.ui'
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    defaultConfig {
+        minSdk 31
+    }
+    buildFeatures {
+        compose true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    sourceSets {
+        main {
+            // AGP built-in Kotlin ignores additional Kotlin files registered as Java sources.
+            kotlin.directories.add(generatedMain.get().dir('java').asFile.absolutePath)
+            res.srcDir(generatedMain.get().dir('res').asFile)
+            assets.srcDir(generatedMain.get().dir('assets').asFile)
+            resources.srcDir(generatedMain.get().dir('resources').asFile)
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+dependencies {
+    api platform('androidx.compose:compose-bom:2026.09.00')
+    api 'androidx.compose.ui:ui'
+    api 'androidx.compose.foundation:foundation:1.12.1'
+    api 'androidx.compose.material3:material3:1.4.0'
+    // the glass renderer of the same release, from source with glassGram's softer refraction
+    api project(':TMessagesProj_Modules:glasmio-glass')
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'sh.calvin.reorderable:reorderable:3.1.0'
+}
+
+// Generated sources and resources must exist before AGP snapshots their contents.
+tasks.named('preBuild').configure { dependsOn(prepareGlasmioUi) }
+tasks.configureEach {
+    if ((name.startsWith('compile') && (name.endsWith('Kotlin') || name.endsWith('JavaWithJavac'))) ||
+            name.matches('(?i)(merge|package|generate|process|parse|map).*?(resources|res|assets|javares|sources|rfile|sourcepaths)')) {
+        dependsOn(prepareGlasmioUi)
+    }
+}

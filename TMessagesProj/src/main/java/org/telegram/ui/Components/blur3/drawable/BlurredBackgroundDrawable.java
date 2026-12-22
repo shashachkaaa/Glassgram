@@ -1033,20 +1033,17 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
         final int width = r.width(), height = r.height();
         final float density = AndroidUtilities.density;
-        final boolean dark = ColorUtils.calculateLuminance(backgroundColor | 0xFF000000) < 0.5f;
-        // The same lens as the render node glass (BackdropGlass.update): sheets and menus get the
-        // wide panel lens with depth, bars and buttons the narrow one with dispersion
-        final boolean panel = Math.min(width, height) >= BackdropGlass.PanelMinSize * density;
-        final int thickness = Math.max(Math.min(
-            boundProps.liquidThickness <= 0 ? dp(12) : boundProps.liquidThickness,
-            Math.min(width, height) / 4), 1);
-        final float lensHeight = panel ? thickness * 2f : thickness;
-        final float lensAmount = dp(24) * boundProps.liquidIntensity / 0.75f;
+        final boolean dark = Theme.isCurrentThemeDark();
+        // Glasmio's Regular material, as on the render node glass (BackdropGlass.update): its
+        // refracting band for this size, its face and its rim
+        final float extent = Math.min(width, height) / density;
+        final float lensHeight = BackdropGlass.glasmioRefractionHeight(extent) * density;
+        final float lensAmount = BackdropGlass.glasmioRefractionAmount(extent) * density * boundProps.liquidIntensity / 0.75f;
         // A tint as light as on the other glass, or a dense one hides what the lens bends; menus
         // keep it as dense as the glass menus in their own windows (LiquidPanelDrawable) for their text
-        final float maxTint = panel ? (dark ? 0.62f : 0.68f) : BackdropGlass.tintAlpha(dark);
-        final float tintAlpha = Math.min(Color.alpha(backgroundColor) / 255f, maxTint);
-        final int tint = ColorUtils.setAlphaComponent(backgroundColor, (int) (tintAlpha * 255));
+        // A translucent legacy background is not a coating on the optical material.
+        // Menus with their own native material are handled by their separate host.
+        final int tint = Color.TRANSPARENT;
 
         backdropSource = picture;
         final int saveCount = alpha != 255
@@ -1054,9 +1051,30 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             : canvas.save();
         canvas.translate(r.left, r.top);
         ((GlassLayer) glassLayer).draw(canvas, width, height, boundProps.radii[0], density,
-            BackdropGlass.COLOR_NONE, 0f, lensHeight, lensAmount, panel, !panel, dark,
-            backdrop, tint, drawRim ? (dark ? 0.7f : 1f) : 0f, 1f);
+            BackdropGlass.COLOR_GLASMIO, 0f, lensHeight, lensAmount, true, true, dark,
+            backdrop, tint, drawRim ? 1f : 0f, 1f);
         canvas.restoreToCount(saveCount);
+        backdropSource = null;
+        return true;
+    }
+
+    /**
+     * glassGram: what is behind this drawable, in the coordinates its bounds are in, for a host
+     * that draws its own Glasmio glass over it (the reactions' Tapback balloon). Reaches
+     * {@link #BACKDROP_OUTSET_DP} past the bounds with their padding; false when there is no
+     * picture behind, only a color.
+     */
+    public boolean drawBackdropInto(Canvas c) {
+        final GlassSource picture = unwrap(source);
+        if (picture == null || picture instanceof GlassSourceColor) {
+            return false;
+        }
+        final Rect r = boundProps.boundsWithPadding;
+        backdropSource = picture;
+        final int saveCount = c.save();
+        c.translate(r.left, r.top);
+        drawBackdrop(c);
+        c.restoreToCount(saveCount);
         backdropSource = null;
         return true;
     }
@@ -1480,7 +1498,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             final Rect b = boundProps.boundsWithPadding;
             final int width = b.width();
             final int height = b.height();
-            final boolean dark = ColorUtils.calculateLuminance(backgroundColor | 0xFF000000) < 0.5f;
+            final boolean dark = Theme.isCurrentThemeDark();
 
             if (backdropGlass == null) {
                 backdropGlass = new BackdropGlass();
@@ -1518,10 +1536,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
             c = renderNode.beginRecording();
             c.drawRenderNode(renderNodeFill);
-            final float tintAlpha = Math.min(Color.alpha(backgroundColor) / 255f, BackdropGlass.tintAlpha(dark));
-            if (tintAlpha > 0) {
-                c.drawColor(ColorUtils.setAlphaComponent(backgroundColor, (int) (tintAlpha * 255)));
-            }
+            // The face contains only the sampled backdrop; do not paint a second
+            // theme-colored layer over it. The rim remains independent.
             if (drawRim) {
                 backdropGlass.drawHighlight(c);
             }

@@ -344,6 +344,16 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         // glassGram: the scroll's one child holds the tabs and, over them, the library's bar
         tabsWrapper = new ViewGroup(context) {
             @Override
+            protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+                // On the liquid bar the row is not seen (the bar draws its tabs itself): recorded at
+                // a zero alpha all the same, again with each frame of an animated emoji in a title
+                if (child == tabsContainer && liquidTabsUsed) {
+                    return false;
+                }
+                return super.drawChild(canvas, child, drawingTime);
+            }
+
+            @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 tabsContainer.measure(widthMeasureSpec, heightMeasureSpec);
                 setMeasuredDimension(tabsContainer.getMeasuredWidth(), tabsContainer.getMeasuredHeight());
@@ -1038,7 +1048,7 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     }
 
     /*
-     * glassGram: the tabs as the library's LiquidBottomTabs (LiquidTabBarView), like the chats
+     * glassGram: the tabs as Glasmio's tab bar (LiquidTabBarView), like the chats
      * list's folders: a glass capsule with a drop that rides between the tabs, swells under the
      * finger, can be dragged and refracts the tabs it passes over. The tabs stay this view's,
      * laid out but not drawn in their row, and painted into the bar's slots, which are of one
@@ -1242,7 +1252,8 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
     public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
         super.onDescendantInvalidated(child, target);
         if (liquidTabsUsed && liquidTabs != null && target != liquidTabs && !isDescendantOf(target, liquidTabs)) {
-            liquidTabs.invalidateTabs();
+            // only the tab that changed (an emoji's frame in its title)
+            liquidTabs.invalidateTabOf(target);
         }
     }
 

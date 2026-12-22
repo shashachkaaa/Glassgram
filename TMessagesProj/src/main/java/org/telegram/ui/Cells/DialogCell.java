@@ -971,6 +971,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     @Override
     protected void onDetachedFromWindow() {
+        releaseGlasmioSwipe();
+        glasmioSwipeDrawn = false;
         super.onDetachedFromWindow();
         isSliding = false;
         drawRevealBackground = false;
@@ -3916,6 +3918,86 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         return forumTopic == null ? 0 : forumTopic.id;
     }
 
+    // Glasmio's swipe action (GlasmioSwipeActionView) in the gap the swipe opens
+
+    private org.telegram.liquidglass.GlasmioSwipeActionView glasmioSwipe;
+    private boolean glasmioSwipeDrawn;
+
+    /** The row's end as Glasmio's capsule row while it is swiped, within the 64dp it rounds. */
+    private float glasmioSwipeRowRadius() {
+        return Math.min(getMeasuredHeight() / 2f, dp(28));
+    }
+
+    private static String glasmioSwipeSymbol(int stringId) {
+        if (stringId == R.string.Archive) return "archivebox";
+        if (stringId == R.string.Unarchive) return "tray.and.arrow.up";
+        if (stringId == R.string.SwipeMute) return "bell.slash";
+        if (stringId == R.string.SwipeUnmute) return "bell";
+        if (stringId == R.string.SwipeDeleteChat) return "trash";
+        if (stringId == R.string.SwipeMarkAsRead) return "envelope.open";
+        if (stringId == R.string.SwipeMarkAsUnread) return "envelope.badge";
+        if (stringId == R.string.SwipePin) return "pin";
+        if (stringId == R.string.SwipeUnpin) return "pin.slash";
+        if (stringId == R.string.HideOnTop || stringId == R.string.PsaHide) return "eye.slash";
+        if (stringId == R.string.UnhideFromTop) return "eye";
+        if (stringId == R.string.SwipeUngroupCommunity) return "rectangle.stack.badge.minus";
+        return null;
+    }
+
+    /**
+     * Draws the swipe's gap as Glasmio's: the list's grouped background, and the action as its
+     * capsule with the caption under it, grown over the gap once letting go would act. False
+     * when it can't (yet), for Telegram's own drawing.
+     */
+    private boolean drawGlasmioSwipe(Canvas canvas, int stringId, int color) {
+        final String symbol = glasmioSwipeSymbol(stringId);
+        if (symbol == null || translationX >= 0 || !canvas.isHardwareAccelerated() || !isAttachedToWindow()
+                || !org.telegram.liquidglass.GlasmioSwipeActionView.isSupported()
+                || !org.telegram.messenger.GlassgramConfig.glassPanels
+                || !org.telegram.messenger.LiteMode.isEnabled(org.telegram.messenger.LiteMode.FLAG_LIQUID_GLASS)) {
+            return false;
+        }
+        if (glasmioSwipe == null) {
+            // Into the window's root outside of this drawing; Telegram's gap until it is composed
+            final org.telegram.liquidglass.GlasmioSwipeActionView created = glasmioSwipe = new org.telegram.liquidglass.GlasmioSwipeActionView(getContext());
+            post(() -> {
+                if (glasmioSwipe == created && isAttachedToWindow()) {
+                    created.attach(this);
+                }
+            });
+            return false;
+        }
+        final int width = getMeasuredWidth();
+        final int height = getMeasuredHeight();
+        final float tx = width + translationX;
+        final int background = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        glasmioSwipe.setAction(symbol, getString(stringId), color, AndroidUtilities.computePerceivedBrightness(background) < 0.5f);
+        final float standard = dp(org.telegram.liquidglass.GlasmioSwipeActionView.STANDARD_WIDTH_DP);
+        final float full = -translationX - dp(16 + 10);
+        glasmioSwipe.setStretch(AndroidUtilities.lerp(standard, Math.max(standard, full), CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(currentRevealProgress)));
+        canvas.save();
+        canvas.clipRect(tx - glasmioSwipeRowRadius(), 0, width, height);
+        Theme.dialogs_pinnedPaint.setColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+        canvas.drawRect(tx - glasmioSwipeRowRadius(), 0, width, height, Theme.dialogs_pinnedPaint);
+        canvas.clipRect(tx, 0, width, height);
+        final boolean drawn = glasmioSwipe.drawInto(canvas, width, height);
+        canvas.restore();
+        if (!drawn) {
+            return false;
+        }
+        if (currentRevealProgress > 0f && currentRevealProgress < 1f) {
+            invalidate();
+        }
+        return true;
+    }
+
+    private void releaseGlasmioSwipe() {
+        if (glasmioSwipe != null) {
+            glasmioSwipe.detach();
+            glasmioSwipe = null;
+        }
+    }
+
     @Override
     public float getTranslationX() {
         return translationX;
@@ -4088,6 +4170,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 lastDrawSwipeMessageStringId = swipeMessageStringId;
             }
 
+            glasmioSwipeDrawn = drawGlasmioSwipe(canvas, swipeMessageStringId, backgroundColor);
+            if (!glasmioSwipeDrawn) {
             if (!translationAnimationStarted && Math.abs(translationX) > dp(43)) {
                 translationAnimationStarted = true;
                 translationDrawable.setProgress(0.0f);
@@ -4173,6 +4257,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 swipeMessageTextLayout.draw(canvas);
                 canvas.restore();
             }
+            }
             canvas.restore();
         } else if (translationDrawable != null) {
             translationDrawable.stop();
@@ -4181,6 +4266,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             translationDrawable = null;
             translationAnimationStarted = false;
         }
+        if (translationX == 0 && cornerProgress == 0.0f) {
+            glasmioSwipeDrawn = false;
+            releaseGlasmioSwipe();
+        }
 
         if (translationX != 0) {
             canvas.save();
@@ -4188,7 +4277,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             gtx += translationX;
         }
 
-        float cornersRadius = dp(8) * cornerProgress;
+        float cornersRadius = (glasmioSwipeDrawn ? glasmioSwipeRowRadius() : dp(8)) * cornerProgress;
         if (isSelected) {
             rect.set(0, 0, getMeasuredWidth(), AndroidUtilities.lerp(getMeasuredHeight(), getCollapsedHeight(), rightFragmentOpenedProgress));
             rect.offset(0, -translateY + collapseOffset);
@@ -4303,7 +4392,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 canvas.save();
                 canvas.translate(nameLeft + nameLayoutTranslateX, nameTop);
-                SpoilerEffect.layoutDrawMaybe(nameLayout, canvas);
+                nameLayout.draw(canvas);
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, nameLayout, animatedEmojiStackName, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(0, nameLayout.getPaint().getColor()));
                 canvas.restore();
                 if (nameLayoutEllipsizeByGradient && !nameLayoutFits) {
@@ -4353,11 +4442,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
 
                 final int tpColor = timeLayout.getPaint().getColor();
-                final boolean updateTextColor = tpColor != timeTextPaint.getColor();
+                // the shared paint has the global theme's date colour; a cell with its own colours takes them
+                final int timeColor = timeTextPaint == Theme.dialogs_timePaint && resourcesProvider != null ? Theme.getColor(Theme.key_chats_date, resourcesProvider) : timeTextPaint.getColor();
+                final boolean updateTextColor = tpColor != timeColor;
                 if (updateTextColor) {
-                    timeLayout.getPaint().setColor(timeTextPaint.getColor());
+                    timeLayout.getPaint().setColor(timeColor);
                 }
-                SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+                timeLayout.draw(canvas);
                 if (updateTextColor) {
                     timeLayout.getPaint().setColor(tpColor);
                 }
@@ -4385,7 +4476,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 canvas.save();
                 canvas.translate(messageNameLeft, messageNameTop);
                 try {
-                    SpoilerEffect.layoutDrawMaybe(messageNameLayout, canvas);
+                    messageNameLayout.draw(canvas);
                     AnimatedEmojiSpan.drawAnimatedEmojis(canvas, messageNameLayout, animatedEmojiStack2, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(1, messageNameLayout.getPaint().getColor()));
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -4422,7 +4513,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         try {
                             canvas.save();
                             SpoilerEffect.clipOutCanvas(canvas, spoilers);
-                            SpoilerEffect.layoutDrawMaybe(messageLayout, canvas);
+                            messageLayout.draw(canvas);
                             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, messageLayout, animatedEmojiStack, -.075f, spoilers, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(2, messageLayout.getPaint().getColor()));
                             canvas.restore();
 
@@ -4435,7 +4526,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             FileLog.e(e);
                         }
                     } else {
-                        SpoilerEffect.layoutDrawMaybe(messageLayout, canvas);
+                        messageLayout.draw(canvas);
                         AnimatedEmojiSpan.drawAnimatedEmojis(canvas, messageLayout, animatedEmojiStack, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(2, messageLayout.getPaint().getColor()));
                     }
                     messageLayout.getPaint().setAlpha(oldAlpha);
@@ -4540,7 +4631,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     try {
                         canvas.save();
                         SpoilerEffect.clipOutCanvas(canvas, spoilers2);
-                        SpoilerEffect.layoutDrawMaybe(buttonLayout, canvas);
+                        buttonLayout.draw(canvas);
                         AnimatedEmojiSpan.drawAnimatedEmojis(canvas, buttonLayout, animatedEmojiStack3, -.075f, spoilers2, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(3, buttonLayout.getPaint().getColor()));
                         canvas.restore();
 
@@ -4553,7 +4644,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         FileLog.e(e);
                     }
                 } else {
-                    SpoilerEffect.layoutDrawMaybe(buttonLayout, canvas);
+                    buttonLayout.draw(canvas);
                     AnimatedEmojiSpan.drawAnimatedEmojis(canvas, buttonLayout, animatedEmojiStack3, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(3, buttonLayout.getPaint().getColor()));
                 }
                 canvas.restore();

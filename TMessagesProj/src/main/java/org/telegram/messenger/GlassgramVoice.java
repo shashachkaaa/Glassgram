@@ -19,6 +19,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -39,7 +40,12 @@ public class GlassgramVoice {
     // A message not downloaded yet is waited for this long
     private static final long FILE_WAIT_MS = 60 * 1000;
 
-    private static final DispatchQueue queue = new DispatchQueue("glassgramVoice");
+    // A voice message can check availability without ever starting a transcription.
+    private static final class Worker {
+        static final DispatchQueue queue = new DispatchQueue("glassgramVoice");
+    }
+
+    private static final ConcurrentHashMap<String, Boolean> modelReady = new ConcurrentHashMap<>();
     private static Object model; // org.vosk.Model, loaded on the queue
     private static String modelLang;
     private static final Runnable releaseModel = GlassgramVoice::releaseModel;
@@ -59,7 +65,8 @@ public class GlassgramVoice {
     }
 
     public static boolean isModelReady(String lang) {
-        return new File(modelDir(lang), ".ready").exists();
+        // Called during cell binding. Only the download and deletion paths change this marker.
+        return modelReady.computeIfAbsent(lang, key -> new File(modelDir(key), ".ready").exists());
     }
 
     /** Whether messages can be transcribed on the phone now: turned on, and the model is here. */
@@ -102,11 +109,15 @@ public class GlassgramVoice {
     }
 
     public static void deleteModel(String lang) {
-        queue.postRunnable(() -> {
+        Worker.queue.postRunnable(() -> {
             if (lang.equals(modelLang)) {
                 releaseModel();
             }
-            deleteDir(modelDir(lang));
+            try {
+                deleteDir(modelDir(lang));
+            } finally {
+                modelReady.remove(lang);
+            }
         });
     }
 
@@ -213,6 +224,7 @@ public class GlassgramVoice {
             } catch (Exception e) {
                 FileLog.e(e);
             } finally {
+                modelReady.remove(lang);
                 zip.delete();
                 deleteDir(tmp);
                 downloadingLang = null;
@@ -296,15 +308,15 @@ public class GlassgramVoice {
     }
 
     private static void transcribeFile(File file, String lang, Utilities.Callback<String> done) {
-        queue.postRunnable(() -> {
+        Worker.queue.postRunnable(() -> {
             String text = null;
             try {
                 text = recognize(file, lang);
             } catch (Throwable e) {
                 FileLog.e(e);
             }
-            queue.cancelRunnable(releaseModel);
-            queue.postRunnable(releaseModel, MODEL_KEEP_MS);
+            Worker.queue.cancelRunnable(releaseModel);
+            Worker.queue.postRunnable(releaseModel, MODEL_KEEP_MS);
             final String result = text;
             AndroidUtilities.runOnUIThread(() -> done.run(result));
         });

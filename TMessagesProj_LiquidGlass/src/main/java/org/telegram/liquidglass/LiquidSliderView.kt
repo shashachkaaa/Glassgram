@@ -16,6 +16,20 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.LayoutDirection
 import org.telegram.liquidglass.catalog.LiquidSlider
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.remember
 
 /**
  * The catalog's [LiquidSlider] as a View. Its track lies [setTrackInset] in from the view's
@@ -33,6 +47,40 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
     }
 
     private var listener: Listener? = null
+    private var gestureActive = false
+    private var dispatchingUserValue = false
+    private var pendingColors: Triple<Int, Int, Int>? = null
+    private var pendingBackdropColor: Int? = null
+    private var bufferedTrackState by mutableStateOf(false)
+
+    /** The Compose value is controlled by this View, not by a delegate echo. */
+    private fun publishValue(value: Float, stop: Boolean) {
+        if (!value.isFinite()) return
+        val next = value.coerceIn(0f, 1f)
+        valueState = next
+        // Delegate callbacks can synchronously normalize the value (e.g. discrete options).
+        dispatchingUserValue = true
+        try {
+            listener?.onValueChange(next, stop)
+        } finally {
+            dispatchingUserValue = false
+        }
+    }
+
+    private fun publishPressed(pressed: Boolean) {
+        if (gestureActive == pressed) return
+        gestureActive = pressed
+        if (!pressed) {
+            pendingColors?.let { (accent, track, buffered) ->
+                applyColors(accent, track, buffered)
+            }
+            pendingColors = null
+            pendingBackdropColor?.let { applyBackdropColor(it) }
+            pendingBackdropColor = null
+            if (bufferedState > 0f) bufferedTrackState = true
+        }
+        listener?.onPressedChange(pressed)
+    }
     private var valueState by mutableFloatStateOf(0f)
     private var syncTickState by mutableIntStateOf(0)
     private var animateState = true
@@ -64,10 +112,29 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
         invalidate()
     }
 
+    /** Opaque theme background below the captured Android content. */
+    fun setBackdropColor(color: Int) {
+        if (gestureActive) {
+            pendingBackdropColor = color
+        } else {
+            applyBackdropColor(color)
+        }
+    }
+
+    private fun applyBackdropColor(color: Int) {
+        val next = Color(color).copy(alpha = 1f)
+        if (sourceBackdrop.fallbackColor == next) return
+        sourceBackdrop.fallbackColor = next
+        invalidate()
+    }
+
     /** Puts the thumb at [value], a fraction of the track; not while the user holds it. */
     fun setValue(value: Float, animated: Boolean) {
+        if (!value.isFinite() || (gestureActive && !dispatchingUserValue)) return
+        val next = value.coerceIn(0f, 1f)
         animateState = animated && isAttachedToWindow
-        valueState = value
+        if (valueState == next) return
+        valueState = next
         syncTickState++
     }
 
@@ -91,9 +158,19 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
 
     fun setBuffered(value: Float) {
         bufferedState = value
+        // Once a media slider has a buffered track, keep the same renderer at zero.
+        if (value > 0f && !gestureActive) bufferedTrackState = true
     }
 
     fun setColors(accent: Int, track: Int, buffered: Int) {
+        if (gestureActive) {
+            pendingColors = Triple(accent, track, buffered)
+            return
+        }
+        applyColors(accent, track, buffered)
+    }
+
+    private fun applyColors(accent: Int, track: Int, buffered: Int) {
         accentColorState = accent
         trackColorState = track
         bufferedColorState = buffered
@@ -119,10 +196,41 @@ class LiquidSliderView(context: Context) : AbstractComposeView(context) {
         val density = LocalDensity.current
         // Telegram's sliders go left to right in every language
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            LiquidSlider(
+            // Buffered and bipolar tracks are Telegram-specific, not supplied by Glasmio.
+            if (stepsState <= 1 && minValueState <= 0f && !twoSidedState && !bufferedTrackState) {
+                val dark = Color(trackColorState).alpha > .28f
+                val accent = Color(accentColorState)
+                val colors = remember(dark, accent) { defaultGlassColors(dark, accent) }
+                GlasmioTheme(isDark = dark, colors = colors, appearance = GlasmioAppearanceStore.appearance(context)) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = with(density) { trackInsetState.toDp() }),
+                        contentAlignment = Alignment.Center) {
+                        GlasmioSlider(
+                                value = valueState.coerceIn(0f, 1f),
+                                onValueChange = { value -> publishValue(value, false) },
+                                onValueChangeFinished = { publishValue(valueState, true) },
+                                backdrop = sourceBackdrop,
+                                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        publishPressed(true)
+                                        try {
+                                            var pressed: Boolean
+                                            do {
+                                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                                pressed = event.changes.any { it.pressed }
+                                            } while (pressed)
+                                        } finally {
+                                            publishPressed(false)
+                                        }
+                                    }
+                                },
+                        )
+                    }
+                }
+            } else LiquidSlider(
                 value = { valueState },
-                onValueChange = { value, stop -> listener?.onValueChange(value, stop) },
-                onPressedChange = { pressed -> listener?.onPressedChange(pressed) },
+                onValueChange = { value, stop -> publishValue(value, stop) },
+                onPressedChange = { pressed -> publishPressed(pressed) },
                 backdrop = sourceBackdrop,
                 accentColor = Color(accentColorState),
                 trackColor = Color(trackColorState),

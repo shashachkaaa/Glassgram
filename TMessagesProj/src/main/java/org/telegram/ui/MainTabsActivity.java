@@ -321,7 +321,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return ColorUtils.blendARGB(
                 getThemedColor(Theme.key_windowBackgroundGray),
                 getThemedColor(Theme.key_windowBackgroundWhite),
-                viewPager != null ? viewPager.getPositionVisibility(0) : 1);
+                viewPager != null ? viewPager.getPositionVisibility(positionOf(INDEX_CHATS)) : 1);
     }
 
     /** The fade over the content behind the tabs; a menu's item lifted out of the content passes under it too. */
@@ -364,8 +364,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onResume() {
         super.onResume();
+        checkUi_liquidTabsOptions();
+        glassgramWatchTabLists();
         refreshGlassgramUpdateBar();
         blur3_updateColors();
+        blur3_onFragmentGlassCaptured();
         checkContactsTabBadge();
         checkUnreadCount(true);
 
@@ -387,7 +390,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final int[] winterHeaderTints = new int[6];
 
     private void checkWinterSnow() {
-        final boolean want = contentView != null && org.telegram.messenger.GlassgramWinter.isAnimated();
+        final boolean want = contentView != null && org.telegram.messenger.GlassgramWinter.showSnow();
         if (winterSnow != null && winterSnow.getParent() != contentView) {
             // the views were made again (the app's start, a theme): the snow goes into the new ones
             winterSnow.setRunning(false);
@@ -410,16 +413,25 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     /** The glass the snow settles on: the tab bar's capsule, the buttons of the header of the tab shown and a profile's own. */
     private int collectWinterSurfaces(android.graphics.RectF[] out, float[] radii) {
+        // A preview blurs the tabs underneath, but their buttons still report isShown().
+        if (parentLayout != null && (parentLayout.isInPreviewMode() || parentLayout.isPreviewOpenAnimationInProgress())) {
+            return 0;
+        }
         int count = 0;
         winterSnow.getLocationInWindow(winterSnowLocation);
         final View bar = liquidTabs != null ? liquidTabs : tabsView;
         if (bar != null && bar.isShown() && bar.getAlpha() > .5f && tabsViewWrapper != null && tabsViewWrapper.getAlpha() > .5f) {
-            bar.getLocationInWindow(winterViewLocation);
-            final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN);
-            final float left = winterViewLocation[0] - winterSnowLocation[0] + inset, top = winterViewLocation[1] - winterSnowLocation[1] + inset;
-            out[count].set(left, top, left + bar.getWidth() - inset * 2, top + bar.getHeight() - inset * 2);
-            radii[count] = out[count].height() / 2f;
-            count++;
+            if (liquidTabs != null) {
+                count = liquidTabs.collectSnowSurfaces(out, radii, count, winterSnowLocation[0], winterSnowLocation[1]);
+            } else {
+                // Non-liquid fallback still draws a single capsule.
+                bar.getLocationInWindow(winterViewLocation);
+                final float inset = dp(DialogsActivity.MAIN_TABS_MARGIN);
+                final float left = winterViewLocation[0] - winterSnowLocation[0] + inset, top = winterViewLocation[1] - winterSnowLocation[1] + inset;
+                out[count].set(left, top, left + bar.getWidth() - inset * 2, top + bar.getHeight() - inset * 2);
+                radii[count] = out[count].height() / 2f;
+                count++;
+            }
         }
         final BaseFragment page = getCurrentVisibleFragment();
         final ActionBar header = page != null ? page.getActionBar() : null;
@@ -508,6 +520,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.MainTabsProfile);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
+        tabs[INDEX_NEWS].setOnLongClickListener(this::openNewsSettings);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_CALLS].setOnLongClickListener(this::openCallsSelector);
         tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
@@ -655,6 +668,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         bg.getPaint().setShadowLayer(dp(6), 0, dp(1), Theme.multAlpha(0xFF000000, 0.15f));
         o.setScrimViewBackground(bg);
         o.show();
+        return true;
+    }
+
+    /** [NEWS-SETTINGS] A long press on News opens its settings, through the feed when it is open (it follows a change). */
+    private boolean openNewsSettings(View anchor) {
+        if (getContext() == null || getParentActivity() == null || positionOf(INDEX_NEWS) < 0) return false;
+        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
+            if (fragment instanceof NewsActivity) {
+                ((NewsActivity) fragment).openNewsSettings();
+                return true;
+            }
+        }
+        presentFragment(new NewsSettingsActivity(null));
         return true;
     }
 
@@ -817,6 +845,35 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
     }
 
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session accountSelectorSession;
+
+    private android.graphics.drawable.Drawable accountMenuIcon(int resId) {
+        final android.graphics.drawable.Drawable icon = getContext().getResources().getDrawable(resId).mutate();
+        icon.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                getThemedColor(Theme.key_actionBarDefaultSubmenuItem), android.graphics.PorterDuff.Mode.SRC_IN));
+        return icon;
+    }
+
+    private android.graphics.drawable.Drawable accountMenuAvatar(int account, TLRPC.User user) {
+        final AvatarDrawable placeholder = new AvatarDrawable(user);
+        android.graphics.Bitmap bitmap = null;
+        final org.telegram.messenger.ImageLocation location = org.telegram.messenger.ImageLocation.getForUserOrChat(
+                account, user, org.telegram.messenger.ImageLocation.TYPE_SMALL);
+        if (location != null) {
+            final android.graphics.drawable.BitmapDrawable cached = org.telegram.messenger.ImageLoader.getInstance()
+                    .getImageFromMemory(location.location, null, "50_50");
+            if (cached != null) bitmap = cached.getBitmap();
+        }
+        if (bitmap == null && user.photo != null && user.photo.strippedBitmap != null) {
+            bitmap = user.photo.strippedBitmap.getBitmap();
+        }
+        if (bitmap == null || bitmap.isRecycled()) return placeholder;
+        final androidx.core.graphics.drawable.RoundedBitmapDrawable avatar =
+                androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(getContext().getResources(), bitmap);
+        avatar.setCircular(true);
+        return avatar;
+    }
+
     public boolean openAccountSelector(View button) {
         final ArrayList<Integer> accountNumbers = new ArrayList<>();
 
@@ -837,28 +894,85 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return 0;
         });
 
-        ItemOptions o = ItemOptions.makeOptions(this, button);
-        if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
-            o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), () -> {
-                int freeAccounts = 0;
-                Integer availableAccount = null;
-                for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
-                    if (!UserConfig.getInstance(a).isClientActivated()) {
-                        freeAccounts++;
-                        if (availableAccount == null) {
-                            availableAccount = a;
-                        }
+        if (accountSelectorSession != null) {
+            accountSelectorSession.close();
+            return true;
+        }
+
+        final Runnable addAccount = () -> {
+            int freeAccounts = 0;
+            Integer availableAccount = null;
+            for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
+                if (!UserConfig.getInstance(a).isClientActivated()) {
+                    freeAccounts++;
+                    if (availableAccount == null) {
+                        availableAccount = a;
                     }
                 }
-                if (!UserConfig.hasPremiumOnAccounts()) {
-                    freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
-                }
-                if (freeAccounts > 0 && availableAccount != null) {
-                    presentFragment(new LoginActivity(availableAccount));
-                } else if (!UserConfig.hasPremiumOnAccounts()) {
-                    showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
-                }
-            });
+            }
+            if (!UserConfig.hasPremiumOnAccounts()) {
+                freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
+            }
+            if (freeAccounts > 0 && availableAccount != null) {
+                presentFragment(new LoginActivity(availableAccount));
+            } else if (!UserConfig.hasPremiumOnAccounts()) {
+                showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
+            }
+        };
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && GlassgramConfig.glassPanels
+                && GlassgramConfig.iosTransitions && getParentActivity() != null) {
+            final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+            final boolean canAdd = UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT;
+            if (canAdd) {
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(getString(R.string.AddAccount),
+                        accountMenuIcon(R.drawable.msg_addbot), true, false, null, null, false, null, addAccount));
+            }
+            if (BuildConfig.DEBUG_PRIVATE_VERSION) {
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry("Dump Canvas",
+                        accountMenuIcon(R.drawable.menu_download_round), true, false, null, null, false, null,
+                        () -> AndroidUtilities.runOnUIThread(this::dumpCanvas, 1000)));
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry("Test",
+                        accountMenuIcon(R.drawable.menu_feature_paid), true, false, null, null, false, null,
+                        () -> presentFragment(new NestedRecyclerCoordinatorTestActivity())));
+            }
+            boolean separator = !entries.isEmpty();
+            for (int account : accountNumbers) {
+                final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+                if (user == null) continue;
+                entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(UserObject.getUserName(user),
+                        accountMenuAvatar(account, user), true, false, currentAccount == account, null,
+                        separator, null, () -> {
+                            if (currentAccount != account && LaunchActivity.instance != null) {
+                                LaunchActivity.instance.switchToAccount(account, true);
+                            }
+                        }));
+                separator = false;
+            }
+            final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] menuEntries =
+                    entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]);
+            final Runnable closed = () -> accountSelectorSession = null;
+            if (liquidTabs != null && useLiquidTabs()) {
+                accountSelectorSession = liquidTabs.openNativeTabMenu(getParentActivity(), button, menuEntries,
+                        Theme.isCurrentThemeDark(), getThemedColor(Theme.key_dialogButton), closed,
+                        getString(R.string.GlasmioMenuOptions), getString(R.string.GlasmioMenuExpanded),
+                        getString(R.string.GlasmioMenuCollapsed));
+            }
+            if (accountSelectorSession == null) {
+                accountSelectorSession = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(
+                        getParentActivity(), button, menuEntries, Theme.isCurrentThemeDark(),
+                        getThemedColor(Theme.key_dialogButton), closed, getString(R.string.GlasmioMenuOptions),
+                        getString(R.string.GlasmioMenuExpanded), getString(R.string.GlasmioMenuCollapsed));
+            }
+            if (accountSelectorSession != null) {
+                HintsController.Hint.AccountSwitchHint.doNotShowAgain();
+                return true;
+            }
+        }
+
+        ItemOptions o = ItemOptions.makeOptions(this, button);
+        if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
+            o.add(R.drawable.msg_addbot, getString(R.string.AddAccount), addAccount);
         }
 
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
@@ -959,7 +1073,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 pendingFolderId = null;
             }
         }
-
     }
 
     @Override
@@ -1059,6 +1172,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return null;
     }
 
+    /** [NEWS-PREVIEW] A tab (News) hides the tab bar while its preview stands over the blurred screen. */
+    public void setTabsVisibleByTab(boolean visible) {
+        animatorTabsVisible.setValue(visible, true);
+    }
+
     public DialogsActivity getDialogsActivity() {
         return dialogsActivity;
     }
@@ -1069,6 +1187,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     public void selectTab(int position, boolean animated) {
         final int selected = tabAt(position);
+        if (selected != glassgramSelectedTab) {
+            // another tab: its list starts with the tabs shown, and its lists are watched
+            glassgramSelectedTab = selected;
+            if (liquidTabs != null) {
+                liquidTabs.expand();
+            }
+            glassgramWatchTabLists();
+        }
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
             tab.setSelected(a == selected, animated);
@@ -1106,6 +1232,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         default GlassSourceRenderNode getFrostedGlassSource() {
+            return null;
+        }
+
+        /**
+         * Whether the tab's list is at its start, for the compact bar to come back: null when
+         * that is where it cannot scroll further up. A header that a pull expands further (the
+         * profile's photo) has its start before that.
+         */
+        default Boolean isListAtStart(androidx.recyclerview.widget.RecyclerView list) {
             return null;
         }
     }
@@ -1147,6 +1282,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         insetRight = systemInsets.right;
 
         navigationBarHeight = systemInsets.bottom;
+        glassgramSetImeHeight(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
         final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
         updateLayoutWrapper.setPadding(0, 0, 0, navigationBarHeight);
@@ -1259,8 +1395,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return super.onFragmentCreate();
     }
 
+
     @Override
     public void onFragmentDestroy() {
+        if (LaunchActivity.instance != null) {
+            LaunchActivity.instance.getRootAnimatedInsetsListener().unsubscribeFromWindowInsetsAnimation(glassgramImeListener);
+        }
+        if (accountSelectorSession != null) {
+            accountSelectorSession.dispose();
+            accountSelectorSession = null;
+        }
         AndroidUtilities.cancelRunOnUIThread(winterGreeting);
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
@@ -1328,8 +1472,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         final float factor = animatorTabsVisible.getFloatValue();
         final float scale = lerp(0.85f, 1f, factor);
+        final boolean searchField = liquidTabs != null && liquidTabs.isSearchActive();
 
-        tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
+        tabsViewWrapper.setTranslationY(searchField ? normalY - glassgramKeyboardLift() : lerp(hiddenY, normalY, factor));
         tabsView.setClickable(factor > 1);
         tabsView.setEnabled(factor > 1);
         tabsView.setAlpha(factor);
@@ -1351,7 +1496,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return themeDescriptions;
     }
 
-    /* Liquid tab bar: LiquidBottomTabs from the Kyant0/AndroidLiquidGlass catalog, as in ward */
+    /* Liquid tab bar: Glasmio's navigation bar (LiquidTabBarView) */
 
     private LiquidTabBarView liquidTabs;
     private final ArrayList<View> liquidVisibleTabs = new ArrayList<>();
@@ -1391,6 +1536,39 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         });
         liquidTabs.setInset(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
+        liquidTabs.setSearchListener(new LiquidTabBarView.SearchListener() {
+            @Override
+            public void onSearchRequested() {
+                glassgramOpenChatsSearch();
+            }
+
+            @Override
+            public void onSearchQueryChanged(@NonNull String query) {
+                if (dialogsActivity != null) {
+                    dialogsActivity.glassgramSetSearchQuery(query);
+                }
+            }
+
+            @Override
+            public void onSearchSubmitted(@NonNull String query) {
+            }
+
+            @Override
+            public void onSearchCancelled() {
+                if (dialogsActivity != null) {
+                    dialogsActivity.glassgramCloseSearch();
+                }
+                if (liquidTabs != null) {
+                    liquidTabs.closeSearch();
+                    checkUi_tabsPosition();
+                }
+            }
+        });
+        if (LaunchActivity.instance != null) {
+            // the bar with its search field rides up on the keyboard as it moves
+            LaunchActivity.instance.getRootAnimatedInsetsListener().subscribeToWindowInsetsAnimation(glassgramImeListener);
+        }
+        checkUi_liquidTabsOptions();
         tabsView.setExternalRenderer(() -> {
             if (liquidTabs != null) {
                 liquidTabs.invalidateTabs();
@@ -1447,12 +1625,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             liquidTabs.layout(l, t, r, b);
         }
         liquidTabs.setTranslationX(tabsView.getTranslationX());
+        final boolean searchField = liquidTabs.isSearchActive();
         liquidTabs.setTranslationY(tabsView.getTranslationY());
-        liquidTabs.setAlpha(tabsView.getAlpha());
-        liquidTabs.setVisibility(tabsView.getVisibility());
+        if (searchField) {
+            // the whole wrapper rises: a child moved past its bounds would be cut off
+            checkUi_tabsPosition();
+        }
+        liquidTabs.setAlpha(searchField ? 1f : tabsView.getAlpha());
+        liquidTabs.setVisibility(searchField ? View.VISIBLE : tabsView.getVisibility());
 
-        // The content behind the glass is a RenderNode and updates by itself; only a move of
-        // the bar (it slides in and out with tabsViewWrapper) needs the backdrop re-recorded.
+        // A move changes the sample coordinates. New content is delivered by
+        // blur3_onFragmentGlassCaptured, even when the bar has not moved.
         liquidTabs.getLocationInWindow(liquidTabsLocation);
         if (liquidTabsLocation[0] != liquidTabsLastX || liquidTabsLocation[1] != liquidTabsLastY) {
             liquidTabsLastX = liquidTabsLocation[0];
@@ -1471,6 +1654,192 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         public void setTabsVisible(boolean visible) {
             animatorTabsVisible.setValue(visible, true);
         }
+
+        @Override
+        public boolean hasTabBarSearch() {
+            return GlassgramConfig.tabBarSearch && useLiquidTabs();
+        }
+
+        @Override
+        public void onChatsSearchClosed() {
+            if (liquidTabs != null) {
+                liquidTabs.closeSearch();
+                checkUi_tabsPosition();
+                checkUi_liquidTabsBounds();
+            }
+        }
+
+        @Override
+        public void onChatsListScrollState(int state) {
+            if (liquidTabs != null) {
+                liquidTabs.onListScrollStateChanged(state);
+            }
+        }
+
+        @Override
+        public void onChatsListScrolled(int dy, boolean atStart, boolean atEnd, int range) {
+            if (liquidTabs != null) {
+                liquidTabs.onListScrolled(dy, atStart, atEnd, range);
+            }
+        }
+    }
+
+    private int glassgramSelectedTab = -1;
+    private final java.util.Set<androidx.recyclerview.widget.RecyclerView> glassgramWatchedLists =
+        Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * The compact bar follows the vertical lists of every tab, not only the chats list (which
+     * reports itself, as its archive row hides above its start).
+     */
+    private final androidx.recyclerview.widget.RecyclerView.OnScrollListener glassgramTabListScroll = new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrollStateChanged(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int newState) {
+            if (glassgramReportsScroll(recyclerView)) {
+                liquidTabs.onListScrollStateChanged(newState);
+            }
+        }
+
+        @Override
+        public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+            if (dy != 0 && glassgramReportsScroll(recyclerView)) {
+                final int range = recyclerView.computeVerticalScrollRange() - recyclerView.computeVerticalScrollExtent();
+                final BaseFragment shown = getCurrentVisibleFragment();
+                final Boolean start = shown instanceof TabFragmentDelegate ? ((TabFragmentDelegate) shown).isListAtStart(recyclerView) : null;
+                final boolean atStart = start != null ? start : !recyclerView.canScrollVertically(-1);
+                liquidTabs.onListScrolled(dy, atStart, !recyclerView.canScrollVertically(1), Math.max(0, range));
+            }
+        }
+    };
+
+    private boolean glassgramReportsScroll(androidx.recyclerview.widget.RecyclerView list) {
+        if (liquidTabs == null || !list.isShown() || list.getLayoutManager() == null || !list.getLayoutManager().canScrollVertically()) {
+            return false;
+        }
+        final BaseFragment shown = getCurrentVisibleFragment();
+        if (shown == null || shown instanceof DialogsActivity || shown.getFragmentView() == null) {
+            return false;
+        }
+        for (android.view.ViewParent parent = list.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent == shown.getFragmentView()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Watches the lists of the tab shown; again a moment later, for a page made on showing. */
+    private void glassgramWatchTabLists() {
+        if (liquidTabs == null || contentView == null) {
+            return;
+        }
+        glassgramWatchListsNow();
+        contentView.postDelayed(this::glassgramWatchListsNow, 400);
+    }
+
+    private void glassgramWatchListsNow() {
+        final BaseFragment shown = getCurrentVisibleFragment();
+        if (shown == null || shown instanceof DialogsActivity || shown.getFragmentView() == null) {
+            return;
+        }
+        glassgramWatchLists(shown.getFragmentView());
+    }
+
+    private void glassgramWatchLists(View view) {
+        if (view instanceof androidx.recyclerview.widget.RecyclerView) {
+            final androidx.recyclerview.widget.RecyclerView list = (androidx.recyclerview.widget.RecyclerView) view;
+            if (glassgramWatchedLists.add(list)) {
+                list.addOnScrollListener(glassgramTabListScroll);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            final ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                glassgramWatchLists(group.getChildAt(i));
+            }
+        }
+    }
+
+    /** The bottom bar's search circle: the chats list's search, from whichever tab is shown. */
+    private void glassgramOpenChatsSearch() {
+        if (dialogsActivity == null || tabs == null || tabs[INDEX_CHATS] == null) {
+            return;
+        }
+        final BaseFragment shown = getCurrentVisibleFragment();
+        if (shown == dialogsActivity) {
+            glassgramStartChatsSearch();
+            return;
+        }
+        tabs[INDEX_CHATS].performClick();
+        // after the pages settle on the chats list
+        AndroidUtilities.runOnUIThread(() -> {
+            if (dialogsActivity != null && getCurrentVisibleFragment() == dialogsActivity) {
+                glassgramStartChatsSearch();
+            }
+        }, 320);
+    }
+
+    private void glassgramStartChatsSearch() {
+        if (dialogsActivity.glassgramOpenSearch() && liquidTabs != null) {
+            liquidTabs.openSearch();
+        }
+    }
+
+    /** The keyboard's height over the window's bottom, as it moves. */
+    private int glassgramImeHeight;
+
+    private final org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider.Listener glassgramImeListener =
+        new org.telegram.ui.Components.inset.WindowAnimatedInsetsProvider.Listener() {
+            @Override
+            public View getAnimatedInsetsTargetView() {
+                return contentView;
+            }
+
+            @Override
+            public void onAnimatedInsetsChanged(View view, WindowInsetsCompat insets) {
+                glassgramSetImeHeight(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom);
+            }
+        };
+
+    private final android.graphics.Rect glassgramVisibleFrame = new android.graphics.Rect();
+    private final int[] glassgramContentLocation = new int[2];
+
+    /**
+     * How far the bar's search field rises to stand on the keyboard: the keyboard over the
+     * window's bottom, less the navigation bar the bar already stands on. While the keyboard
+     * moves its animated insets give it; at rest the window's visible frame does, which holds
+     * however the window takes the keyboard (resized or not: then nothing is covered).
+     */
+    private int glassgramKeyboardLift() {
+        int covered = 0;
+        if (contentView != null && contentView.isAttachedToWindow()) {
+            contentView.getWindowVisibleDisplayFrame(glassgramVisibleFrame);
+            contentView.getLocationOnScreen(glassgramContentLocation);
+            final int bottom = glassgramContentLocation[1] + contentView.getHeight();
+            covered = bottom - glassgramVisibleFrame.bottom;
+            if (covered < dp(80)) {
+                covered = 0; // a navigation bar, not a keyboard
+            }
+        }
+        final boolean animating = LaunchActivity.instance != null && LaunchActivity.instance.getRootAnimatedInsetsListener().hasActiveAnimations();
+        final int keyboard = animating && glassgramImeHeight > 0 ? glassgramImeHeight : covered;
+        return Math.max(0, keyboard - navigationBarHeight);
+    }
+
+    private void glassgramSetImeHeight(int height) {
+        if (glassgramImeHeight != height) {
+            glassgramImeHeight = height;
+            checkUi_liquidTabsBounds();
+        }
+    }
+
+    private void checkUi_liquidTabsOptions() {
+        if (liquidTabs == null) {
+            return;
+        }
+        liquidTabs.setCompactEnabled(GlassgramConfig.compactTabBar);
+        liquidTabs.setSearchEnabled(GlassgramConfig.tabBarSearch, getString(R.string.Search),
+            getString(R.string.SearchChats), getString(R.string.Cancel));
     }
 
 
@@ -1570,13 +1939,28 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private final RectF fragmentPosition = new RectF();
     private final RectF tabsCapturePosition = new RectF();
     private final Runnable onFragmentGlassCaptured = this::blur3_onFragmentGlassCaptured;
+    private boolean fragmentGlassRefreshPosted;
+    private final Runnable refreshFragmentGlass = this::refreshFragmentGlassNow;
+
+    private void refreshFragmentGlassNow() {
+        fragmentGlassRefreshPosted = false;
+        if (contentView == null || !contentView.isAttachedToWindow()
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || iBlur3SourceTabGlass == null) return;
+        iBlur3SourceTabGlass.invalidateRenderer();
+        iBlur3SourceTabFrosted.invalidateRenderer();
+        tabsScrollBlurSource.invalidateRenderer();
+        blur3_invalidateBlur();
+        if (liquidTabs != null) {
+            liquidTabs.invalidateBackdrop();
+        }
+    }
 
     private void blur3_onFragmentGlassCaptured() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && iBlur3SourceTabGlass != null) {
-            iBlur3SourceTabGlass.invalidateRenderer();
-            iBlur3SourceTabFrosted.invalidateRenderer();
-            tabsScrollBlurSource.invalidateRenderer();
-            blur3_invalidateBlur();
+        // Several pages can capture during one traversal. Refresh their parent
+        // once, outside that traversal, then notify the native optical layers.
+        if (!fragmentGlassRefreshPosted && contentView != null && contentView.isAttachedToWindow()) {
+            fragmentGlassRefreshPosted = true;
+            contentView.postOnAnimation(refreshFragmentGlass);
         }
     }
 

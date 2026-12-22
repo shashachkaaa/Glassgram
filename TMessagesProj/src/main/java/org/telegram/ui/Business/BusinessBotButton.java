@@ -3,6 +3,12 @@ package org.telegram.ui.Business;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
+import android.app.Activity;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
+import java.util.ArrayList;
+import org.telegram.liquidglass.GlasmioChoiceMenu;
+import org.telegram.messenger.GlassgramConfig;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -44,6 +50,7 @@ public class BusinessBotButton extends FrameLayout {
     private final ClickableAnimatedTextView pauseButton;
     private final ImageView menuView;
     private boolean paused;
+    private GlasmioChoiceMenu.Session nativeMenu;
 
     private long dialogId;
     private long botId;
@@ -128,30 +135,77 @@ public class BusinessBotButton extends FrameLayout {
         ThemeBind.selectorBackground(menuView, Theme.createCircleSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 0, 0), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
         ThemeBind.colorFilter(menuView, Theme.key_chat_topPanelClose, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         menuView.setOnClickListener(e -> {
-            ItemOptions itemOptions = ItemOptions.makeOptions(chatActivity.getLayoutContainer(), resourcesProvider, menuView);
-            itemOptions.add(R.drawable.msg_cancel, LocaleController.getString(R.string.BizBotRemove), true, () -> {
+            if (nativeMenu != null) {
+                nativeMenu.close();
+                return;
+            }
+            final long targetDialog = dialogId;
+            final String targetUrl = manageUrl;
+            final Runnable remove = () -> {
                 TL_account.disablePeerConnectedBot req = new TL_account.disablePeerConnectedBot();
-                req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+                req.peer = MessagesController.getInstance(currentAccount).getInputPeer(targetDialog);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
 
                 MessagesController.getNotificationsSettings(currentAccount).edit()
-                    .remove("dialog_botid" + dialogId).remove("dialog_boturl" + dialogId).remove("dialog_botflags" + dialogId)
+                    .remove("dialog_botid" + targetDialog).remove("dialog_boturl" + targetDialog).remove("dialog_botflags" + targetDialog)
                     .apply();
-                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.peerSettingsDidLoad, dialogId);
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.peerSettingsDidLoad, targetDialog);
 
                 BusinessChatbotController.getInstance(currentAccount).invalidate(false);
+            };
+            final Runnable manage = () -> {
+                if (targetUrl != null) Browser.openUrl(getContext(), targetUrl);
+            };
 
-            }).makeMultiline(false);
-            if (manageUrl != null) {
-                itemOptions.add(R.drawable.msg_settings, LocaleController.getString(R.string.BizBotManage), () -> {
-                    Browser.openUrl(getContext(), manageUrl);
-                });
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && GlassgramConfig.glassPanels
+                    && GlassgramConfig.iosTransitions) {
+                final Activity activity = AndroidUtilities.findActivity(getContext());
+                if (activity != null) {
+                    final ArrayList<GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+                    entries.add(new GlasmioChoiceMenu.Entry(LocaleController.getString(R.string.BizBotRemove),
+                            menuIcon(R.drawable.msg_cancel, Theme.getColor(Theme.key_text_RedRegular, resourcesProvider)),
+                            true, true, null, null, false, null, remove));
+                    if (targetUrl != null) {
+                        entries.add(new GlasmioChoiceMenu.Entry(LocaleController.getString(R.string.BizBotManage),
+                                menuIcon(R.drawable.msg_settings, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider)),
+                                true, false, null, null, false, null, manage));
+                    }
+                    nativeMenu = GlasmioChoiceMenu.openTree(activity, menuView,
+                            entries.toArray(new GlasmioChoiceMenu.Entry[0]),
+                            Theme.isCurrentThemeDark(), Theme.getColor(Theme.key_dialogButton, resourcesProvider),
+                            () -> nativeMenu = null, LocaleController.getString(R.string.GlasmioMenuOptions),
+                            LocaleController.getString(R.string.GlasmioMenuExpanded),
+                            LocaleController.getString(R.string.GlasmioMenuCollapsed));
+                    if (nativeMenu != null) return;
+                }
+            }
+
+            // Compatibility path for devices without the native glass host.
+            ItemOptions itemOptions = ItemOptions.makeOptions(chatActivity.getLayoutContainer(), resourcesProvider, menuView);
+            itemOptions.add(R.drawable.msg_cancel, LocaleController.getString(R.string.BizBotRemove), true, remove).makeMultiline(false);
+            if (targetUrl != null) {
+                itemOptions.add(R.drawable.msg_settings, LocaleController.getString(R.string.BizBotManage), manage);
             }
             itemOptions.translate(dp(10), dp(7));
             itemOptions.setDimAlpha(0);
             itemOptions.show();
         });
         addView(menuView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 8, 0, 6, 0));
+    }
+
+    private Drawable menuIcon(int resId, int color) {
+        final Drawable drawable = getContext().getResources().getDrawable(resId).mutate();
+        drawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        return drawable;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (nativeMenu != null) {
+            nativeMenu.dispose();
+            nativeMenu = null;
+        }
+        super.onDetachedFromWindow();
     }
 
     private float leftMargin;

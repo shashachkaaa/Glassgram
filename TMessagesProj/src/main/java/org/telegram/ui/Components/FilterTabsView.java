@@ -1712,9 +1712,8 @@ public class FilterTabsView extends FrameLayout {
     }
 
     /*
-     * glassGram: the folders as the bottom bar's Liquid Glass tabs (LiquidBottomTabs from the
-     * Kyant0/AndroidLiquidGlass catalog): a glass capsule with a drop that rides between the tabs,
-     * swells under the finger, can be dragged and refracts the tabs it passes over. The tabs stay
+     * glassGram: the folders as Glasmio's segmented control on a glass track (LiquidTabBarView),
+     * its selection moving between the tabs and following the finger. The tabs stay
      * this view's (titles, counters, emoji): laid out but not drawn in the list, and painted into
      * the bar's slots, which are of one width. Folders that do not fit side by side, and editing,
      * keep the scrolling list.
@@ -1730,8 +1729,8 @@ public class FilterTabsView extends FrameLayout {
     private int liquidTabsLastX = Integer.MIN_VALUE, liquidTabsLastY = Integer.MIN_VALUE;
     private ViewTreeObserver liquidTabsTree;
     private final ViewTreeObserver.OnPreDrawListener liquidTabsWatcher = () -> {
-        // What is behind the glass is a RenderNode and updates by itself; only a move of the bar
-        // (it scrolls away with the list) needs the backdrop recorded again
+        // Movement changes the sampling coordinates even without a new capture.
+        // Capture changes themselves arrive through invalidateLiquidBackdrop().
         if (liquidTabsUsed && liquidTabs != null) {
             liquidTabs.getLocationInWindow(liquidTabsLocation);
             if (liquidTabsLocation[0] != liquidTabsLastX || liquidTabsLocation[1] != liquidTabsLastY) {
@@ -1856,12 +1855,20 @@ public class FilterTabsView extends FrameLayout {
         liquidTabs.invalidateTabs();
     }
 
+    /** Glasmio retains its own optical layers, even when the underlying RenderNode changes. */
+    public void invalidateLiquidBackdrop() {
+        if (liquidTabsUsed && liquidTabs != null) {
+            liquidTabs.invalidateBackdrop();
+        }
+    }
+
     private void watchLiquidTabs(boolean watch) {
         if (liquidTabsTree != null && liquidTabsTree.isAlive()) {
             liquidTabsTree.removeOnPreDrawListener(liquidTabsWatcher);
         }
         liquidTabsTree = null;
         if (watch && liquidTabs != null) {
+            liquidTabsLastX = liquidTabsLastY = Integer.MIN_VALUE;
             liquidTabsTree = getViewTreeObserver();
             liquidTabsTree.addOnPreDrawListener(liquidTabsWatcher);
         }

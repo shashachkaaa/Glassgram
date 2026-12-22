@@ -38,6 +38,9 @@ class InteractiveHighlight(
     val pressProgress: Float get() = pressProgressAnimation.value
     val offset: Offset get() = positionAnimation.value - startPosition
 
+    /** Where the finger is now, in the pressed view's coordinates. */
+    val pressPosition: Offset get() = positionAnimation.value
+
     /** Pressed, or still springing back: the button is drawn moved. */
     val isActive: Boolean
         get() = pressProgressAnimation.value != 0f || pressProgressAnimation.isRunning || positionAnimation.isRunning

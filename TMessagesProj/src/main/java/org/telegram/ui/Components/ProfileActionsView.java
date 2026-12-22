@@ -347,7 +347,7 @@ public class ProfileActionsView extends View {
         }
         for (int i = 0; i < c && !glassDrawn; i++) {
             Action action = actions.get(i);
-            if (action.isDeleted) {
+            if (action.isDeleted || isMenuHidden(action)) {
                 continue;
             }
             getCircle(AndroidUtilities.rectTmp, action);
@@ -427,7 +427,7 @@ public class ProfileActionsView extends View {
         final float white = whiteContent();
         for (int i = 0, c = actions.size(); i < c; i++) {
             final Action action = actions.get(i);
-            if (action.isDeleted) {
+            if (action.isDeleted || isMenuHidden(action)) {
                 continue;
             }
             getCircle(glassRect, action);
@@ -519,6 +519,11 @@ public class ProfileActionsView extends View {
         canvas.scale(action.textScale, action.textScale, cx, textY);
         action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
         canvas.restore();
+
+        if (isMenuHidden(action)) {
+            canvas.restore();
+            return;
+        }
 
         if (glassDrawn && action.press != null && action.press.isLibraryButton()) {
             canvas.translate(glassRect.left, glassRect.top);
@@ -1022,10 +1027,56 @@ public class ProfileActionsView extends View {
         return null;
     }
 
+    // The button whose circle a Glasmio menu has taken over, -1 for none
+    private int menuHiddenKey = -1;
+
+    /** Only the More circle is transferred to Glasmio; its caption and siblings stay live. */
+    public void setMoreMenuHidden(boolean hidden) {
+        setActionMenuHidden(KEY_MORE, hidden);
+    }
+
+    /** Only the circle of {@code key} is transferred to Glasmio; its caption and siblings stay live. */
+    public void setActionMenuHidden(int key, boolean hidden) {
+        final int was = menuHiddenKey;
+        if (hidden) menuHiddenKey = key;
+        else if (menuHiddenKey == key) menuHiddenKey = -1;
+        if (was != menuHiddenKey) invalidate();
+    }
+
+    private boolean isMenuHidden(Action action) {
+        return action.key == menuHiddenKey && !drawingMenuArtwork;
+    }
+
+    // Drawing the picture a Glasmio menu collapses into: the circle it has taken over is drawn too
+    private boolean drawingMenuArtwork;
+
+    /**
+     * The view as it is now, its circle under the menu included, with crop's top-left corner at (0, 0):
+     * the menu's picture of its button, taken again while the button's press springs back. The one taken
+     * at the tap had the glass still swollen, cut at the circle's bounds, and the menu collapsed into
+     * that until the live button came back.
+     */
+    public void drawMenuArtwork(Canvas canvas, android.graphics.Rect crop) {
+        drawingMenuArtwork = true;
+        try {
+            canvas.save();
+            canvas.translate(-crop.left, -crop.top);
+            draw(canvas);
+            canvas.restore();
+        } finally {
+            drawingMenuArtwork = false;
+        }
+    }
+
     public boolean getMoreButtonBounds(RectF out) {
-        final Action more = find(KEY_MORE);
-        if (more == null || more.rect.isEmpty()) return false;
-        getCircle(out, more);
+        return getActionButtonBounds(KEY_MORE, out);
+    }
+
+    /** The circle of the button {@code key}, in this view; false when it isn't shown. */
+    public boolean getActionButtonBounds(int key, RectF out) {
+        final Action action = find(key);
+        if (action == null || action.isDeleted || action.rect.isEmpty()) return false;
+        getCircle(out, action);
         return !out.isEmpty();
     }
 

@@ -164,7 +164,14 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     private final Paint dimPaint = new Paint();
 
     private boolean opened;
+    private org.telegram.liquidglass.GlasmioChoiceMenu.Session nativeMenu;
+    /** The native menu hides and shows the host's pill itself, through setNativeMenuPillHidden. */
+    private boolean nativeMenuOwnsPill;
+    private long nativeMenuGeneration;
     private boolean startFromPill;
+    /** The pill the menu grows out of is glass: it becomes the menu's glass (a title has none, the glass fades in). */
+    private boolean pillGlass;
+    private float glassAlpha;
     private boolean trackingOutside;
     private long openedAt;
     private Runnable onClosed;
@@ -199,12 +206,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     /** Whether the menu is on screen, opening, open or closing. */
     public boolean isShown(ActionBarMenuItem item) {
-        return this.item == item && (opened || animating);
+        return this.item == item && (opened || animating || nativeMenu != null);
     }
 
     /** Whether the menu of a host without menu items (a pill of its own) is on screen, opening, open or closing. */
     public boolean isShown(MenuOverlayHost host) {
-        return bar == host && item == null && (opened || animating);
+        return bar == host && item == null && (opened || animating || nativeMenu != null);
     }
 
     /** Opens the menu of a host that is a pill of its own, without menu items: the whole pill grows into the menu. */
@@ -212,11 +219,19 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         open(host, null, content, null, null);
     }
 
+    /**
+     * How much the menu's glass is shown. Until it is fully, the host keeps drawing the glass of the button the menu grows
+     * out of under it; after that barely visible, recorded for the moment the menu closes into it again.
+     */
+    public float getGlassAlpha() {
+        return glass == null ? 1f : glassAlpha;
+    }
+
     void open(MenuOverlayHost bar, @Nullable ActionBarMenuItem item, ActionBarPopupWindow.ActionBarPopupWindowLayout content, @Nullable View anchor, @Nullable RectF bounds) {
         if (opened && this.bar == bar && this.item == item) {
             return;
         }
-        if (this.bar != null && (this.bar != bar || this.item != item)) {
+        if (this.bar != null && (this.bar != bar || this.item != item || nativeMenu != null)) {
             finish();
         }
         this.bar = bar;
@@ -224,7 +239,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         externalAnchor = anchor;
         if (bounds != null) anchorBounds.set(bounds);
         pillBelow = bar.isMenuFromPillBelow();
-        centered = bar.isMenuCentered();
+        centered = bar.isMenuCentered() || bar.isMenuCentered(item);
         menuPlaced = false;
         if (this.content != content) {
             if (this.content != null) {
@@ -232,6 +247,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             }
             this.content = content;
         }
+        if (tryOpenNative(bar, item, content, anchor, bounds)) return;
         prepareContent(content);
         if (content.getParent() != this) {
             AndroidUtilities.removeFromParent(content);
@@ -276,8 +292,183 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
     }
 
+    /** Convert the existing declarative action rows, not their legacy rendering or listeners. */
+    @Nullable
+    public static org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] nativeEntries(
+            ActionBarPopupWindow.ActionBarPopupWindowLayout page, Theme.ResourcesProvider resources, boolean nested) {
+        final ArrayList<org.telegram.liquidglass.GlasmioChoiceMenu.Entry> entries = new ArrayList<>();
+        boolean separator = false;
+        for (int i = 0; i < page.getItemsCount(); i++) {
+            final View child = page.getItemAt(i);
+            if (child.getVisibility() != VISIBLE) continue;
+            if (child instanceof ActionBarPopupWindow.GapView) {
+                separator = !entries.isEmpty();
+                continue;
+            }
+            if (nested && child.getTag() instanceof org.telegram.ui.Components.AutoDeletePopupWrapper) {
+                final org.telegram.ui.Components.AutoDeletePopupWrapper wrapper =
+                        (org.telegram.ui.Components.AutoDeletePopupWrapper) child.getTag();
+                java.util.Collections.addAll(entries, wrapper.nativeHintEntries(resources, separator));
+                separator = false;
+                continue;
+            }
+            if (!(child instanceof ActionBarMenuSubItem)) return null;
+            final ActionBarMenuSubItem row = (ActionBarMenuSubItem) child;
+            final String label = row.getTextView().getText().toString();
+            // The native child header already supplies collapse/back navigation.
+            if (nested && entries.isEmpty() && label.equals(LocaleController.getString(org.telegram.messenger.R.string.Back))) continue;
+            if (!child.hasOnClickListeners() && row.isEnabled()) return null;
+            org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] children = null;
+            if (row.glasmioSubmenuPage != null) {
+                // Glasmio 0.1.6 supports a root and a cascading child; retain arbitrary custom pages.
+                if (nested || !(row.glasmioSubmenuPage instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) return null;
+                children = nativeEntries((ActionBarPopupWindow.ActionBarPopupWindowLayout) row.glasmioSubmenuPage, resources, true);
+                if (children == null || children.length == 0) return null;
+            } else if (!row.glasmioPlainRow && (row.openSwipeBackLayout != null || row.getRightIcon() != null && row.getRightIcon().getVisibility() == VISIBLE)) {
+                return null;
+            }
+            final Drawable original = row.getImageView() == null ? null : row.getImageView().getDrawable();
+            Drawable icon = original;
+            if (original != null && original.getConstantState() != null) {
+                icon = original.getConstantState().newDrawable().mutate();
+                icon.setColorFilter(row.getImageView().getColorFilter());
+            }
+            final int color = row.getTextView().getCurrentTextColor();
+            final boolean destructive = color == Theme.getColor(Theme.key_text_RedRegular, resources)
+                    || color == Theme.getColor(Theme.key_text_RedBold, resources);
+            final Boolean checked = row.getCheckView() == null ? null : row.getCheckView().isChecked();
+            final String subtitle = row.getSubtextView() != null && row.getSubtextView().getVisibility() == VISIBLE
+                    ? row.getSubtextView().getText().toString() : null;
+            entries.add(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry(label, icon, row.isEnabled(),
+                    destructive, checked, subtitle, separator, children, () -> row.performClick()));
+            separator = false;
+        }
+        return entries.isEmpty() ? null : entries.toArray(new org.telegram.liquidglass.GlasmioChoiceMenu.Entry[0]);
+    }
+
+    /**
+     * The glass the header draws under its menu button, outside the button's View, in {@code source}'s
+     * coordinates; null where the header has no glass of its own there. The native menu takes its picture
+     * of the button with it: otherwise it showed the bare icon, the glass gone, until the live button returned.
+     */
+    private RectF nativeAnchorGlass(MenuOverlayHost bar, ActionBarMenuItem item, View source) {
+        if (source == null) return null;
+        final RectF glass = new RectF();
+        if (item == null) {
+            // A pill on the input island (a channel's membership button): the island draws its glass
+            if (!bar.isMenuFromPillBelow() || !bar.hasButtonGlass() || !bar.getMenuItemGlassRect(null, glass)) return null;
+            return glassInSource(bar, glass, source);
+        }
+        if (bar instanceof ActionBar) {
+            if (!((ActionBar) bar).hasLiquidGlassButtons()) return null;
+        } else if (!(bar instanceof SimpleActionBar)) {
+            return null;
+        }
+        if (!(bar instanceof ActionBar) || !((ActionBar) bar).getDrawnMenuGlassRect(glass)) {
+            bar.getMenuItemGlassRect(item, glass);
+        }
+        return glassInSource(bar, glass, source);
+    }
+
+    private static RectF glassInSource(MenuOverlayHost bar, RectF glass, View source) {
+        if (glass.isEmpty()) return null;
+        final View host = bar.getMenuHostView();
+        if (host == null) return null;
+        final int[] hostAt = new int[2], sourceAt = new int[2];
+        host.getLocationInWindow(hostAt);
+        source.getLocationInWindow(sourceAt);
+        glass.offset(hostAt[0] - sourceAt[0], hostAt[1] - sourceAt[1]);
+        // Only a glass that is the button's: one far from it is not what the menu grows out of
+        if (!glass.intersects(0, 0, source.getWidth(), source.getHeight())) return null;
+        return glass;
+    }
+
+    /** The same native menu components and anchor morph as the Glasmio demo. */
+    private boolean tryOpenNative(MenuOverlayHost bar, ActionBarMenuItem item,
+                                  ActionBarPopupWindow.ActionBarPopupWindowLayout content,
+                                  View anchor, RectF bounds) {
+        if (!org.telegram.messenger.GlassgramConfig.iosTransitions || !org.telegram.messenger.GlassgramConfig.glassPanels) return false;
+        final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
+        if (activity == null) return false;
+        ThemeBind.updateTree(content, false);
+        final org.telegram.liquidglass.GlasmioChoiceMenu.Entry[] entries = nativeEntries(content, bar.getMenuResourcesProvider(), false);
+        if (entries == null) return false;
+        final View source = anchor != null ? anchor
+                : item == null || bar.getMenuItemGlassRect(item, tmpRect) ? bar.getMenuView() : item;
+        if (source == null) return false;
+        final long generation = ++nativeMenuGeneration;
+        final Runnable closed = () -> {
+            if (nativeMenuGeneration == generation && nativeMenu != null) finish();
+        };
+        final boolean dark = Theme.isCurrentThemeDark();
+        final int accent = Theme.getColor(Theme.key_dialogButton, bar.getMenuResourcesProvider());
+        final String title = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuOptions);
+        final String expanded = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuExpanded);
+        final String collapsed = LocaleController.getString(org.telegram.messenger.R.string.GlasmioMenuCollapsed);
+        final View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+        if (decor != null && source.getRootView() != decor) {
+            // A button in a sheet or dialog, a window of its own (a gift's menu): the menu opened in
+            // the activity's window could not find it there and the old menu showed instead
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S
+                    || bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
+                    || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeInAnchorWindow(activity, source, entries,
+                    dark, accent, closed, title, expanded, collapsed);
+        } else if (bounds != null && source instanceof org.telegram.ui.Components.ProfileActionsView) {
+            final android.graphics.Rect crop = new android.graphics.Rect();
+            bounds.roundOut(crop);
+            final org.telegram.ui.Components.ProfileActionsView actions =
+                    (org.telegram.ui.Components.ProfileActionsView) source;
+            nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openCroppedLive(activity, source, crop, entries,
+                    dark, accent, closed, title, expanded, collapsed, actions::setMoreMenuHidden,
+                    (canvas, width, height) -> actions.drawMenuArtwork(canvas, crop));
+        } else {
+            if (bounds != null && (Math.abs(bounds.width() - source.getWidth()) > dp(2)
+                    || Math.abs(bounds.height() - source.getHeight()) > dp(2))) return false;
+            final RectF glass = anchor == null ? nativeAnchorGlass(bar, item, source) : null;
+            nativeMenuOwnsPill = anchor == null && source == bar.getMenuView();
+            if (anchor == null && source == bar.getMenuView()) {
+                // Both ActionBar implementations draw the pill glass themselves,
+                // outside the menu View. Transfer that surface and its children
+                // together in Glasmio's synchronized open/close handoff.
+                nativeMenu = glass != null
+                        ? org.telegram.liquidglass.GlasmioChoiceMenu.openTreeOnGlass(activity, source, entries,
+                            dark, accent, closed, title, expanded, collapsed, bar::setNativeMenuPillHidden, glass)
+                        : org.telegram.liquidglass.GlasmioChoiceMenu.openTreeWithVisibility(activity, source, entries,
+                            dark, accent, closed, title, expanded, collapsed, bar::setNativeMenuPillHidden);
+            } else if (glass != null) {
+                nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTreeOnGlass(activity, source, entries,
+                        dark, accent, closed, title, expanded, collapsed, null, glass);
+            } else {
+                nativeMenu = org.telegram.liquidglass.GlasmioChoiceMenu.openTree(activity, source, entries,
+                        dark, accent, closed, title, expanded, collapsed);
+            }
+        }
+        if (nativeMenu == null) {
+            nativeMenuOwnsPill = false;
+            return false;
+        }
+        opened = true;
+        openedAt = SystemClock.uptimeMillis();
+        reportShown(true);
+        // Keep the overlay registered for dismissal, but do not activate the
+        // legacy ActionBar pill suppression: native Glasmio owns its visibility.
+        bar.setMenuOverlay(this, null);
+        return true;
+    }
+
+    /** Whether the open native menu hides and shows the host's pill itself (see MenuOverlayHost#setNativeMenuPillHidden). */
+    public boolean isNativeMenuOwningPill() {
+        return nativeMenu != null && nativeMenuOwnsPill;
+    }
+
     /** Closes the menu: animated pours it back into the button, otherwise it disappears at once. */
     public void close(boolean animated) {
+        if (nativeMenu != null) {
+            opened = false;
+            if (animated) nativeMenu.close(); else finish();
+            return;
+        }
         if (!opened && !animating) {
             return;
         }
@@ -296,7 +487,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
      * (the keyboard opening or closing under the message field) takes the menu along, its height follows the room left.
      */
     public void updateMenuPosition() {
-        if (bar == null || content == null || content.getParent() != this || getWidth() == 0) {
+        if (nativeMenu != null || bar == null || content == null || content.getParent() != this || getWidth() == 0) {
             return;
         }
         onMeasure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
@@ -324,6 +515,13 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     private void finish() {
+        if (nativeMenu != null) {
+            final org.telegram.liquidglass.GlasmioChoiceMenu.Session session = nativeMenu;
+            nativeMenu = null;
+            nativeMenuGeneration++;
+            session.dispose();
+        }
+        nativeMenuOwnsPill = false;
         if (glass != null) {
             glass.clearReservedBounds();
         }
@@ -382,11 +580,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 layout.setBackgroundColor(backgroundColor);
             }
             layout.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
+            layout.setEdgeRowsInset(0);
         }
     }
 
     /** Takes the popup look off a layout for the glass of the overlay, it comes back once the menu has closed. */
-    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int paddingVertical) {
+    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int edgeInset) {
         boolean saved = false;
         for (int i = 0; i < popupStates.size(); i++) {
             if (popupStates.get(i).layout == layout) {
@@ -399,7 +598,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        layout.setPadding(0, paddingVertical, 0, paddingVertical);
+        layout.setPadding(0, 0, 0, 0);
+        layout.setEdgeRowsInset(edgeInset);
     }
 
     private void restorePopupLook() {
@@ -436,7 +636,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                     final ActionBarPopupWindow.ActionBarPopupWindowLayout page = (ActionBarPopupWindow.ActionBarPopupWindowLayout) swipeBack.getChildAt(i);
                     // the padding of the popup's background: the rows go to the edges of the glass as on the main page
-                    takeOffPopupLook(page, 0);
+                    takeOffPopupLook(page, dp(5));
                     ThemeBind.updateTree(page, false);
                     ItemOptions.setGapBackgroundColor(page, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));
                 }
@@ -531,8 +731,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             menuH = f * (1f - u * u * (3f - 2f * u));
             // the button settles after the menu pours back: a small squash, ~0.35 s
             final float tw = t - 0.2f;
-            wobble = tw > 0 && startFromPill ? 0.07f * f * (float) Math.exp(-tw / 0.11f) * (float) Math.sin(2 * Math.PI * tw / 0.17f) : 0f;
-            if (startFromPill ? tw > 0.45f : tw >= 0) { // an action mode button has no own glass to settle
+            wobble = tw > 0 && pillGlass ? 0.07f * f * (float) Math.exp(-tw / 0.11f) * (float) Math.sin(2 * Math.PI * tw / 0.17f) : 0f;
+            if (pillGlass ? tw > 0.45f : tw >= 0) { // an action mode button (a title) has no own glass to settle
                 wobble = 0;
                 post(() -> {
                     if (!opened && animating) { // not opened again meanwhile
@@ -703,6 +903,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             return;
         }
         startFromPill = bar.getMenuItemGlassRect(item, startRect);
+        pillGlass = startFromPill && bar.hasGlassUnderMenu(item);
         computeOffset(bar.getMenuHostView());
         startRect.offset(offset[0], offset[1]);
     }
@@ -758,11 +959,27 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
         // the one glass shape: the button's pill stretched into the menu
         final int p = dp(6);
-        // an action mode button (or a bare icon) has no glass of its own: the menu's glass appears over its pill
-        final float glassAlpha = startFromPill && bar.hasButtonGlass() ? 1f : Utilities.clamp01(m / 0.25f);
+        // the menu's glass appears over the button's pill as it starts growing: a new glass draws flat for its first frames,
+        // the host keeps the button's own glass under it until then (see getGlassAlpha); an action mode button (or a bare
+        // icon) has no glass of its own at all
+        final boolean keepsUnder = pillGlass && bar.hasButtonGlass() && bar.keepsButtonGlassUnderMenu();
+        float glassAlpha = pillGlass && bar.hasButtonGlass() && !keepsUnder ? 1f : Utilities.clamp01(m / 0.25f);
+        final float wasGlassAlpha = this.glassAlpha;
+        final boolean waitsForGlass = keepsUnder && glass != null && !glass.hasDisplayList();
+        if (waitsForGlass) {
+            // not recorded yet (it would draw flat): barely there, so that the engine records it, the button's glass shows
+            glassAlpha = glassAlpha > 0 ? 1.5f / 255f : 0f; // an alpha of 1
+            this.glassAlpha = 0f;
+        } else {
+            this.glassAlpha = glassAlpha;
+        }
+        if (this.glassAlpha != wasGlassAlpha) {
+            // the host draws the button's glass under the menu's until it is shown (see getGlassAlpha)
+            bar.getMenuHostView().invalidate();
+        }
         if (glass != null) {
             // from the color of the button's glass (a tinted header) to the menu's
-            glassColorsFactor = startFromPill ? Utilities.clamp01(m) : 1f;
+            glassColorsFactor = pillGlass ? Utilities.clamp01(m) : 1f;
             // and from the button's glass to the frosted glass of the open menu
             bar.setMenuGlassFrostedProgress(glassColorsFactor);
             glass.updateColors();
@@ -854,7 +1071,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         canvas.restore();
 
-        if (animating) {
+        // the glass is recorded by this frame: with no animation (system animations off) nothing else draws the next one
+        if (animating || waitsForGlass && opened) {
             invalidate();
         }
     }
@@ -944,7 +1162,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        if (opened || animating) {
+        if (opened || animating || nativeMenu != null) {
             finish();
         }
     }
