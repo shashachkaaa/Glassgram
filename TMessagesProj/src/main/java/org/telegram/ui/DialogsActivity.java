@@ -14716,6 +14716,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    public void onSearchSelectionChanged() {
+        checkUi_searchFiltersVisibility();
+    }
+
     private void checkUi_searchFiltersVisibility() {
         if (searchTabsAndFiltersLayout != null) {
             final float factor0 = searchTabsView != null ? 1 : 0;
@@ -14726,7 +14730,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             searchTabsAndFiltersLayout.setScaleX(s);
             searchTabsAndFiltersLayout.setScaleY(s);
             searchTabsAndFiltersLayout.setAlpha(factor);
-            searchTabsAndFiltersLayout.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+            // The bottom search layout lifts these tabs into the action bar's hit area.
+            // Keep the measured header height so the selected row stays in place.
+            boolean selecting = glassgramSearchLift() > 0 && searchViewPager != null && searchViewPager.actionModeShowing();
+            searchTabsAndFiltersLayout.setVisibility(factor <= 0 ? View.GONE : selecting ? View.INVISIBLE : View.VISIBLE);
         }
         if (searchTabsView != null) {
             final float alpha = 1f - animatorSearchFilterTabsVisible.getFloatValue();

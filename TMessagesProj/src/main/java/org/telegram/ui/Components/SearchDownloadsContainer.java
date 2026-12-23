@@ -163,7 +163,13 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                         PhotoViewer.getInstance().openPhoto(documents, 0, 0, 0, 0, new PhotoViewer.EmptyPhotoViewerProvider());
                         return;
                     }
-                    AndroidUtilities.openDocument(message, parentActivity, parentFragment);
+                    AndroidUtilities.openDocument(message, parentActivity, parentFragment, () -> {
+                        if (document == null || !isAttachedToWindow()) return;
+                        message.putInDownloadsStore = true;
+                        FileLoader.getInstance(message.currentAccount).loadFile(document, message, FileLoader.PRIORITY_LOW, 0);
+                        DownloadController.getInstance(message.currentAccount).updateFilesLoadingPriority();
+                        update(true);
+                    });
                 } else if (!cell.isLoading()) {
                     messageObject.putInDownloadsStore = true;
                     FileLoader.getInstance(messageObject.currentAccount).loadFile(document, messageObject, FileLoader.PRIORITY_LOW, 0);

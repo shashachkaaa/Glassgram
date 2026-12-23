@@ -890,6 +890,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             backDrawable.setColorFilter(null);
         }
         isActionModeShowed = show;
+        parent.onSearchSelectionChanged();
         if (show) {
             AndroidUtilities.hideKeyboard(parent.getParentActivity().getCurrentFocus());
             parent.getActionBar().showActionMode();
