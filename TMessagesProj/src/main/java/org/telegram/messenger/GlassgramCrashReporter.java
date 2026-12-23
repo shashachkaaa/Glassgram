@@ -33,6 +33,7 @@ public final class GlassgramCrashReporter {
 
     private static final String FILE_NAME = "glassgram_last_crash.txt";
     private static boolean installed;
+    private static final long startedAt = android.os.SystemClock.elapsedRealtime();
     private static boolean shown;
 
     // The screens made since the start, weakly: a crash's report says how many of each are still
@@ -148,6 +149,10 @@ public final class GlassgramCrashReporter {
         final StringBuilder report = new StringBuilder("\nMemory: ")
                 .append((runtime.totalMemory() - runtime.freeMemory()) / mb).append(" of ").append(runtime.maxMemory() / mb)
                 .append(" MB, native ").append(Debug.getNativeHeapAllocatedSize() / mb).append(" MB");
+        report.append("\nSeconds since reporter initialization: ")
+                .append((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000)
+                .append(", heap headroom KiB: ")
+                .append((runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()) / 1024);
         final TreeMap<String, Integer> open = new TreeMap<>();
         final LaunchActivity activity = LaunchActivity.instance;
         if (activity != null) {

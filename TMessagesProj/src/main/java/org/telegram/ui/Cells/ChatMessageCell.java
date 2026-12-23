@@ -3255,8 +3255,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         selectorDrawable[0].setState(StateSet.NOTHING);
                     }
                     otherPressed = false;
-                    playSoundEffect(SoundEffectConstants.CLICK);
-                    delegate.didPressOther(this, otherX, otherY);
+                    // A recycled cell can lose its delegate between DOWN and UP.
+                    final ChatMessageCellDelegate target = delegate;
+                    if (target != null) {
+                        playSoundEffect(SoundEffectConstants.CLICK);
+                        target.didPressOther(this, otherX, otherY);
+                    }
                     invalidate();
                     result = true;
                 }
