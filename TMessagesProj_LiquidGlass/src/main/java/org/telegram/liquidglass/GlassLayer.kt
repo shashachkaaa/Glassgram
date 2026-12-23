@@ -66,6 +66,8 @@ class GlassLayer {
     ) {
         // a software canvas (a picture of the screen) can't take the glass's shaders
         if (width <= 0f || height <= 0f || !canvas.isHardwareAccelerated) return
+        @Suppress("DEPRECATION")
+        if (canvas.quickReject(0f, 0f, width, height, Canvas.EdgeType.AA)) return
         val r = min(cornerRadius, min(width, height) / 2f)
         radii.fill(r)
         if (glass.updateEffect(
@@ -81,9 +83,12 @@ class GlassLayer {
         }
 
         val recording = node.beginRecording()
-        recording.translate(padding.toFloat(), padding.toFloat())
-        backdrop.draw(recording)
-        node.endRecording()
+        try {
+            recording.translate(padding.toFloat(), padding.toFloat())
+            backdrop.draw(recording)
+        } finally {
+            node.endRecording()
+        }
 
         canvas.save()
         canvas.clipPath(clip)

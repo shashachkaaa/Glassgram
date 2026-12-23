@@ -470,6 +470,16 @@ public class ApplicationLoader extends Application {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                && !org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
+            org.telegram.liquidglass.LiquidButtonView.trimIdleButtons();
+        }
+    }
+
+    @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         // The widget engine's isolated process skips the client's start in onCreate, and so does every callback after it.

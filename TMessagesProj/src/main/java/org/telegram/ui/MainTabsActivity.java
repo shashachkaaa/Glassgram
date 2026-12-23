@@ -1571,9 +1571,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         checkUi_liquidTabsOptions();
         tabsView.setExternalRenderer(() -> {
-            if (liquidTabs != null) {
-                liquidTabs.invalidateTabs();
-            }
+            if (liquidTabs != null) liquidTabs.invalidateTabs();
+        }, tab -> {
+            if (liquidTabs != null) liquidTabs.invalidateNativeTab(tab);
         });
         GlassgramPreDraw.whileAttached(tabsView, () -> {
             checkUi_liquidTabsBounds();

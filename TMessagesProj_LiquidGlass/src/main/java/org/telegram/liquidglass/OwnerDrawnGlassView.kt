@@ -87,6 +87,9 @@ abstract class OwnerDrawnGlassView(context: Context, overflowDp: Int) : Abstract
             !hasContent() || sourceState == null) {
             return false
         }
+        val margin = overflow.toFloat()
+        @Suppress("DEPRECATION")
+        if (canvas.quickReject(-margin, -margin, width + margin, height + margin, Canvas.EdgeType.AA)) return true
         if (width != hostWidth || height != hostHeight || isLayoutRequested) {
             hostWidth = width
             hostHeight = height
