@@ -2600,7 +2600,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
         });
 
-        searchVisibleAnimator.setDuration(150).start();
+        if (usesChatSearchGlass()) {
+            searchVisibleAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        }
+        searchVisibleAnimator.setDuration(usesChatSearchGlass() ? 320 : 150).start();
 
         if (backButtonImageView != null) {
             Drawable drawable = backButtonImageView.getDrawable();
@@ -3608,6 +3611,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             skipDrawChildBackAlpha = alpha;
             invalidate();
         }
+    }
+
+    boolean usesChatSearchGlass() {
+        return glassMode && chatAvatarContainer != null;
     }
 
     private float searchFactor;

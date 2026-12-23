@@ -1081,14 +1081,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (tabsView != null) {
             final float position = viewPager.getPositionAnimated();
-            setGestureSelectedOverride(position, isDragByGesture);
             if (isDragByGesture) {
-                selectTab(Math.round(position), true);
+                setGestureSelectedOverride(position, true);
+                final int index = Math.round(position);
+                if (tabAt(index) != glassgramSelectedTab) selectTab(index, true);
             }
         }
 
         checkUi_fadeView();
-        blur3_invalidateBlur();
+        // dispatchDraw refreshes the tab backdrop after the pages have drawn.
         contentView.invalidate();
     }
 
@@ -1733,9 +1734,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (liquidTabs == null || contentView == null) {
             return;
         }
-        glassgramWatchListsNow();
-        contentView.postDelayed(this::glassgramWatchListsNow, 400);
+        contentView.removeCallbacks(watchVisibleLists);
+        contentView.postOnAnimation(watchVisibleLists);
+        contentView.removeCallbacks(recheckVisibleLists);
+        contentView.postDelayed(recheckVisibleLists, 400);
     }
+
+    private final Runnable watchVisibleLists = this::glassgramWatchListsNow;
+    private final Runnable recheckVisibleLists = this::glassgramWatchListsNow;
 
     private void glassgramWatchListsNow() {
         final BaseFragment shown = getCurrentVisibleFragment();

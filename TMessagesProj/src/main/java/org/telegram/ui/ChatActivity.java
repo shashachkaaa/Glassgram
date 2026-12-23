@@ -41099,6 +41099,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onSearchExpand() {
+            animatorSearchFieldVisibility.setValue(true, true);
             searchItem.showSearchClearGlass(glassBackgroundDrawableFactory);
             searching = true;
             updatePagedownButtonVisibility(true);
@@ -41112,9 +41113,13 @@ public class ChatActivity extends BaseFragment implements
                     AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
                 }
                 AndroidUtilities.runOnUIThread(() -> {
-                    searchWas = false;
-                    searchItem.getSearchField().requestFocus();
-                    AndroidUtilities.showKeyboard(searchItem.getSearchField());
+                    if (searching && searchItem != null && searchItem.getSearchField() != null
+                            && searchItem.getSearchField().isAttachedToWindow() && actionBar != null
+                            && actionBar.isSearchFieldVisible()) {
+                        searchWas = false;
+                        searchItem.getSearchField().requestFocus();
+                        AndroidUtilities.showKeyboard(searchItem.getSearchField());
+                    }
                     removeKeyboardPositionBeforeTransition();
                 }, 500);
                 hideSendButtonHints();
