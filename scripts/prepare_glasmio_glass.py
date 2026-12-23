@@ -97,6 +97,12 @@ import androidx.compose.ui.layout.boundsInWindow""")
 private var nextSampleNanos = 0L
 
 private class DrawBackdropNode(""")
+    # A pending sample already refreshes dirty content after acquiring the gate.
+    # Avoid recording another probe on every intervening scroll frame.
+    guard = "        if (luminanceCapturing) return"
+    if text.count(guard) != 2:
+        raise RuntimeError("Review luminance scheduling in the pinned renderer")
+    text = text.replace(guard, "        if (luminanceCapturing || luminanceJob != null) return")
     text = replace_once(text, "Bound readback to 30 Hz", "Bound readback to 10 Hz per control")
     text = replace_once(text, "33_333_333L - elapsed", "100_000_000L - elapsed")
     text = replace_once(text, "            var capturedRevision = luminanceProbeRevision", """            var capturedRevision = luminanceProbeRevision
@@ -120,16 +126,22 @@ private class DrawBackdropNode(""")
                 // A hardware bitmap read waits for RenderThread/GPU completion. Keep that
                 // wait off the UI dispatcher; recording the GraphicsLayer stays on UI.
                 withContext(Dispatchers.Default) { image.readPixels(pixels) }""", """                val pixels = luminancePixels ?: IntArray(16 * 16).also { luminancePixels = it }
-                nextSampleNanos = lastLuminanceStartNanos + 16_666_667L
-                val image = probe.toImageBitmap()
+                nextSampleNanos = lastLuminanceStartNanos + 33_333_334L
                 try {
-                    if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
-                    withContext(Dispatchers.Default) { image.readPixels(pixels) }
+                    val image = probe.toImageBitmap()
+                    try {
+                        if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                        withContext(Dispatchers.Default) { image.readPixels(pixels) }
+                    } finally {
+                        image.asAndroidBitmap().recycle()
+                    }
                 } finally {
-                    // This private snapshot is never drawn or handed to another consumer.
-                    image.asAndroidBitmap().recycle()
+                    // Back off across all nodes even if the driver rejected the bitmap.
                     val now = System.nanoTime()
-                    if (now - lastLuminanceStartNanos > 50_000_000L) nextSampleNanos = now + 250_000_000L
+                    val cost = now - lastLuminanceStartNanos
+                    if (cost > 16_666_667L) {
+                        nextSampleNanos = now + (cost.coerceAtMost(400_000_000L) * 5)
+                    }
                 }""")
     text = replace_once(text, """            } finally {
                 if (generation == luminanceGeneration) {""", """            } finally {

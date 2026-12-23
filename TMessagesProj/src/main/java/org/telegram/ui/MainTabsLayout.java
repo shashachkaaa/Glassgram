@@ -59,8 +59,14 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
      * them attached and laid out, but draws nothing and reports when a tab needs repainting.
      */
     private Runnable externalRenderer;
+    private java.util.function.Consumer<View> externalTabRenderer;
 
     public void setExternalRenderer(Runnable onTabsInvalidated) {
+        setExternalRenderer(onTabsInvalidated, null);
+    }
+
+    public void setExternalRenderer(Runnable onTabsInvalidated, java.util.function.Consumer<View> onTabInvalidated) {
+        externalTabRenderer = onTabInvalidated;
         externalRenderer = onTabsInvalidated;
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
@@ -78,7 +84,9 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     @Override
     public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
         super.onDescendantInvalidated(child, target);
-        if (externalRenderer != null) {
+        if (externalTabRenderer != null && child instanceof GlassTabView) {
+            externalTabRenderer.accept(child);
+        } else if (externalRenderer != null) {
             externalRenderer.run();
         }
     }

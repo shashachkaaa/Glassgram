@@ -486,12 +486,30 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         if (tabs != tabsState) {
             nativeBounds.clear()
             tabsState = ArrayList(tabs)
-            tabTicks.keys.retainAll(tabs.toSet())
+            val active = tabs.toSet()
+            tabTicks.keys.retainAll(active)
+            nativeLabels.keys.retainAll(active)
+            for (tab in tabs) {
+                tabTicks.getOrPut(tab) { mutableIntStateOf(0) }
+                if (tab is NativeTab && tab.isNativeMainTab()) nativeLabels[tab] = tab.nativeLabel()
+            }
         }
     }
 
-    /** A redraw of each text tab of its own: an animated emoji in one title repaints that segment alone. */
-    private val tabTicks = androidx.compose.runtime.mutableStateMapOf<View, Int>()
+    // Each draw observes only its own revision, including the refracted copy.
+    private val tabTicks = mutableMapOf<View, androidx.compose.runtime.MutableIntState>()
+    private val nativeLabels = mutableMapOf<View, String>()
+
+    fun invalidateNativeTab(tab: View) {
+        val tick = tabTicks[tab]
+        if (tick == null || tab !is NativeTab || !tab.isNativeMainTab() || tab.nativeLabel() != nativeLabels[tab]) {
+            invalidateTabs()
+            return
+        }
+        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { tick.intValue++ }
+        sourceChanges.notifyChanged()
+        invalidate()
+    }
 
     /**
      * Repaints the tab [target] is in (or is), after it changed. On the segmented control only
@@ -506,7 +524,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 if (tabs.contains(v)) {
                     val tab = v
                     androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-                        tabTicks[tab] = (tabTicks[tab] ?: 0) + 1
+                        tabTicks[tab]?.let { it.intValue++ }
                     }
                     return
                 }
@@ -554,6 +572,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
 
     /** Repaints the tabs after one of the tab views changed. */
     fun invalidateTabs() {
+        for (tab in tabsState) if (tab is NativeTab && tab.isNativeMainTab()) nativeLabels[tab] = tab.nativeLabel()
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { tabsTick++ }
         // The moving lens samples the hidden tab artwork as well as the page.
         sourceChanges.notifyChanged()
@@ -626,7 +645,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
         val inset = with(density) { insetPx.toDp() }
 
         if (useNativeNavigation()) {
-            NativeNavigation(tabs.map { it as NativeTab }, inset)
+            NativeNavigation(remember(tabs) { tabs.map { it as NativeTab } }, inset)
             return
         }
         // Text tabs and the attach bar's buttons alike: Glasmio's segmented control, each segment
@@ -720,7 +739,7 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                             val view = tabs[index]
                             Canvas(Modifier.fillMaxSize()) {
                                 tabsTick
-                                tabTicks[view]
+                            tabTicks[view]?.intValue
                                 val w = view.width
                                 val h = view.height
                                 if (w > 0 && h > 0) drawIntoCanvas {
@@ -791,8 +810,9 @@ class LiquidTabBarView(context: Context) : AbstractComposeView(context) {
                 LocalGlasmioNavigationArtwork provides { key, modifier, iconSize ->
                 val tab = tabs.getOrNull(key as? Int ?: -1)
                 Canvas(modifier.size(iconSize)) {
-                    tabsTick
-                    if (tab != null) drawIntoCanvas {
+                            tabsTick
+                            (tab as? View)?.let { tabTicks[it]?.intValue }
+                            if (tab != null) drawIntoCanvas {
                         tab.drawNativeAccessories(it.nativeCanvas, 0f, 0f, size.width, size.height)
                     }
                 }

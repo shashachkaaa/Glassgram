@@ -85,6 +85,11 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
         visibility = View.GONE
     }
 
+    // GONE hosts are measured manually by drawInto. Do not compose controls that
+    // are attached with their page but never actually drawn.
+    override val shouldCreateCompositionOnAttachedToWindow: Boolean
+        get() = false
+
     fun setSource(source: Source?) {
         if (sourceState === source) return
         sourceState = source
@@ -297,8 +302,18 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
          * them, and threw them away as it closed. A button let go stays in the root, composed, its shaders
          * ready, and the next screen takes it.
          */
-        private const val MAX_POOLED = 16
+        private val maxPooled = if (Runtime.getRuntime().maxMemory() <= 256L * 1024 * 1024) 6 else 12
         private val pools = HashMap<View, ArrayList<LiquidButtonView>>()
+
+        // Only idle buttons are retained here. WindowRootSlot defers removing
+        // children so trimming cannot mutate the decor during a traversal.
+        @JvmStatic
+        fun trimIdleButtons() {
+            for (list in pools.values) {
+                for (button in list) button.detach()
+                list.clear()
+            }
+        }
 
         /** A button already in [owner]'s window, composed and at rest; null when there is none to take. */
         @JvmStatic
@@ -336,7 +351,7 @@ class LiquidButtonView(context: Context) : AbstractComposeView(context) {
                     }
                 })
             }
-            if (list.size >= MAX_POOLED || list.contains(button)) {
+            if (list.size >= maxPooled || list.contains(button)) {
                 if (!list.contains(button)) {
                     button.detach()
                 }
