@@ -503,6 +503,10 @@ fun GlasmioPopoverSurface(
 """, encoding="utf-8")
     path = stage / "java/io/github/neoruaa/glasmio/scaffold/GlasmioPullToRefreshBox.kt"
     text = path.read_text(encoding="utf-8")
+    # Compose lazily writes the system animator scale on first access. Initialize
+    # it in the effect coroutine before snapshotFlow enters a read-only snapshot.
+    scale_flow = "    snapshotFlow { durationScale?.scaleFactor ?: 1f }.collectLatest { scale ->"
+    text = replace_once(text, scale_flow, "    durationScale?.scaleFactor\n" + scale_flow)
     # Sanity: the ring's private pieces the wrapper below reuses.
     for piece in ("private class RefreshMotion {", "private fun ProgressRingGlyph(",
                   "private suspend fun spinRefreshRing(", "private val RefreshReveal = 56.dp"):
