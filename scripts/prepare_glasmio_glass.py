@@ -2,7 +2,7 @@
 """Materialize the pinned Apache-2.0 Glasmio glass renderer and soften its refraction.
 
 glassGram builds Glasmio's glass renderer (the same pinned commit as its Maven release 0.1.6)
-from source for one change: the refraction of every glass surface, Glasmio's controls and
+from source with bounded luminance sampling and softer refraction: the refraction of every glass surface, Glasmio's controls and
 Telegram's glass alike, bends its edges less than iOS's measured specimens.
 """
 import pathlib
@@ -84,6 +84,57 @@ with tempfile.TemporaryDirectory(dir=output.parent) as temp:
     val maxDragScale = 4.dp.toPx() / controlHeight""", f"""    translationX = maxOffset * tanh({DRAG_FOLLOW}f * offset.x / maxOffset)
     translationY = maxOffset * tanh({DRAG_FOLLOW}f * offset.y / maxOffset)
     val maxDragScale = {DRAG_STRETCH_DP}.dp.toPx() / controlHeight""")
+    path.write_text(text, encoding="utf-8")
+
+    # Keep GraphicsLayer access on its owner thread. Serialize tiny GPU readbacks
+    # across sheets and controls, independently of the frame/animation rate.
+    path = stage / "java/io/github/neoruaa/glasmio/glass/render/DrawBackdropModifier.kt"
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(text, "import kotlinx.coroutines.delay", """import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.boundsInWindow""")
+    text = replace_once(text, "private class DrawBackdropNode(", """private val sampleGate = kotlinx.coroutines.sync.Mutex()
+private var nextSampleNanos = 0L
+
+private class DrawBackdropNode(""")
+    text = replace_once(text, "Bound readback to 30 Hz", "Bound readback to 10 Hz per control")
+    text = replace_once(text, "33_333_333L - elapsed", "100_000_000L - elapsed")
+    text = replace_once(text, "            var capturedRevision = luminanceProbeRevision", """            var capturedRevision = luminanceProbeRevision
+            var acquired = false""")
+    text = replace_once(text, "                if (luminanceSourceDirty) {", """                sampleGate.lock()
+                acquired = true
+                val remaining = nextSampleNanos - System.nanoTime()
+                if (remaining > 0L) delay((remaining + 999_999L) / 1_000_000L)
+                if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                val coords = layoutCoordinates
+                if (coords == null || !coords.isAttached || coords.boundsInWindow().isEmpty) {
+                    // Retry on a subsequent draw, never spin while clipped.
+                    capturedRevision = luminanceRevision
+                    luminanceSourceDirty = true
+                    return@launch
+                }
+                if (luminanceSourceDirty) {""")
+    text = replace_once(text, """                val image = probe.toImageBitmap()
+                if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                val pixels = luminancePixels ?: IntArray(16 * 16).also { luminancePixels = it }
+                // A hardware bitmap read waits for RenderThread/GPU completion. Keep that
+                // wait off the UI dispatcher; recording the GraphicsLayer stays on UI.
+                withContext(Dispatchers.Default) { image.readPixels(pixels) }""", """                val pixels = luminancePixels ?: IntArray(16 * 16).also { luminancePixels = it }
+                nextSampleNanos = lastLuminanceStartNanos + 16_666_667L
+                val image = probe.toImageBitmap()
+                try {
+                    if (!isAttached || generation != luminanceGeneration || luminanceState !== state) return@launch
+                    withContext(Dispatchers.Default) { image.readPixels(pixels) }
+                } finally {
+                    // This private snapshot is never drawn or handed to another consumer.
+                    image.asAndroidBitmap().recycle()
+                    val now = System.nanoTime()
+                    if (now - lastLuminanceStartNanos > 50_000_000L) nextSampleNanos = now + 250_000_000L
+                }""")
+    text = replace_once(text, """            } finally {
+                if (generation == luminanceGeneration) {""", """            } finally {
+                if (acquired) sampleGate.unlock()
+                if (generation == luminanceGeneration) {""")
     path.write_text(text, encoding="utf-8")
 
     if output.exists():

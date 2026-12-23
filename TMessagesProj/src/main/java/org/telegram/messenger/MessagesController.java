@@ -192,6 +192,15 @@ public class MessagesController extends BaseController implements NotificationCe
     public ConcurrentHashMap<Long, Integer> onlinePrivacy = new ConcurrentHashMap<>(20, 1.0f, 2);
     private LongSparseIntArray pendingUnreadCounter = new LongSparseIntArray();
     private int lastPrintingStringCount;
+    // Keep only the newest typing snapshot while the UI thread is busy.
+    private final java.util.concurrent.atomic.AtomicReference<Runnable> pendingTypingUpdate =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private final Runnable applyTypingUpdate = () -> {
+        Runnable update = pendingTypingUpdate.getAndSet(null);
+        if (update != null) {
+            update.run();
+        }
+    };
     private SparseArray<ChatlistUpdatesStat> chatlistFoldersUpdates = new SparseArray<>();
     public StoriesController storiesController;
     public SavedMessagesController savedMessagesController;
@@ -4525,6 +4534,7 @@ public class MessagesController extends BaseController implements NotificationCe
         dialogMessage.clear();
         deletedHistory.clear();
         printingUsers.clear();
+        pendingTypingUpdate.set(null);
         printingStrings.clear();
         printingStringsTypes.clear();
         onlinePrivacy.clear();
@@ -9514,10 +9524,12 @@ public class MessagesController extends BaseController implements NotificationCe
 
         lastPrintingStringCount = newStrings.size();
 
-        AndroidUtilities.runOnUIThread(() -> {
+        if (pendingTypingUpdate.getAndSet(() -> {
             printingStrings = newStrings;
             printingStringsTypes = newTypes;
-        });
+        }) == null) {
+            AndroidUtilities.runOnUIThread(applyTypingUpdate);
+        }
     }
 
     public void cancelTyping(int action, long dialogId, long threadMsgId) {

@@ -976,7 +976,8 @@ public class HintView2 extends View {
     private android.view.ViewTreeObserver liquidBgTree;
     private final android.view.ViewTreeObserver.OnPreDrawListener liquidBgWatcher = () -> {
         // The glass is recorded when the hint draws: what moves under it has to redraw it
-        if (liquidBgBackdrop != null && liquidBgBackdrop.isStale()) {
+        if (shown && liquidBgBackdrop != null && !isDirty() && getAlpha() > 0f
+                && getWindowVisibility() == VISIBLE && isShown() && liquidBgBackdrop.isStale()) {
             invalidate();
         }
         return true;
