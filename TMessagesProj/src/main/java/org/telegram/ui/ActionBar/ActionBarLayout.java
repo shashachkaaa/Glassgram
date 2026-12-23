@@ -1156,7 +1156,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramHeaderSkip;
     private int glassgramHeaderWarmupFrames;
     // The overlay's first frame has its artwork but not its glass yet (Glasmio's glass samples the
-    // backdrop from the next frame): drawn once over the live headers, which hide from the next one
+    // backdrop from the next frame). Prime offscreen while the real header remains visible.
     private boolean glassgramHeaderPrimed;
     // The overlay's springs outlast the slide: it stays until it has landed on the live buttons
     private boolean glassgramHeaderLingering;
@@ -1341,13 +1341,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             pieces.add(new org.telegram.liquidglass.GlasmioHeaderTransitionView.Piece(artwork,
                     Math.round(x + rect.left), Math.round(y + rect.top), w, h, tints[i]));
         }
-        final android.graphics.Bitmap plain = android.graphics.Bitmap.createBitmap(
-                bar.getWidth(), bar.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
-        plain.setDensity(android.graphics.Bitmap.DENSITY_NONE);
+        // Pieces own their pixels. Reuse the remaining artwork for the plain title.
+        final android.graphics.Bitmap plain = foreground;
         final Canvas pc = new Canvas(plain);
-        for (int i = 0; i < count; i++) pc.clipOutRect(rects[i]);
-        pc.drawBitmap(foreground, 0f, 0f, null);
-        foreground.recycle();
+        for (int i = 0; i < count; i++) {
+            pc.save();
+            pc.clipRect(rects[i]);
+            pc.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+            pc.restore();
+        }
         return new org.telegram.liquidglass.GlasmioHeaderTransitionView.Endpoint(
                 pieces.toArray(new org.telegram.liquidglass.GlasmioHeaderTransitionView.Piece[0]), plain, Math.round(x), Math.round(y));
     }
@@ -1358,6 +1360,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private boolean glassgramDrawNativeHeader(Canvas canvas) {
         if (glasmioHeader == null || glassgramHeaderOut == null || glassgramHeaderIn == null
                 || !canvas.isHardwareAccelerated()) return false;
+        if (glassgramHeaderLingering && (glassgramHeaderIn.isSearchFieldVisible() || glassgramHeaderIn.isActionModeShowed())) {
+            glassgramResetHeaderAppear();
+            return false;
+        }
         if (!glasmioHeader.prepare(getWidth(), getHeight())) {
             postInvalidateOnAnimation();
             return false;
@@ -1369,7 +1375,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             final android.graphics.RecordingCanvas primed = glasmioHeaderBackdrop.beginRecording();
             try { super.dispatchDraw(primed); } finally { glasmioHeaderBackdrop.endRecording(); }
             canvas.drawRenderNode(glasmioHeaderBackdrop);
-            glasmioHeader.drawInto(canvas, glasmioHeaderBackdrop);
+            final android.graphics.RenderNode warmup = new android.graphics.RenderNode("HeaderWarmup");
+            warmup.setPosition(0, 0, getWidth(), glasmioHeader.getHeight());
+            final android.graphics.RecordingCanvas scratch = warmup.beginRecording();
+            try {
+                glasmioHeader.drawInto(scratch, glasmioHeaderBackdrop);
+            } finally {
+                warmup.endRecording();
+                warmup.discardDisplayList();
+            }
             postInvalidateOnAnimation();
             return true;
         }

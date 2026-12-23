@@ -1273,7 +1273,12 @@ public class ActionBarMenuItem extends FrameLayout {
                 searchContainerAnimator.cancel();
             }
             searchContainerAnimator = new AnimatorSet();
-            searchContainerAnimator.playTogether(ObjectAnimator.ofFloat(searchContainer, View.ALPHA, searchContainer.getAlpha(), 1f));
+            ObjectAnimator reveal = ObjectAnimator.ofFloat(searchContainer, View.ALPHA, searchContainer.getAlpha(), 1f);
+            // Let the chat title clear the expanding pill before showing the input.
+            if (parentMenu.parentActionBar != null && parentMenu.parentActionBar.usesChatSearchGlass()) {
+                reveal.setStartDelay(72);
+            }
+            searchContainerAnimator.playTogether(reveal);
             for (int i = 0; i < menuIcons.size(); i++) {
                 searchContainerAnimator.playTogether(ObjectAnimator.ofFloat(menuIcons.get(i), View.ALPHA, menuIcons.get(i).getAlpha(), 0f));
             }

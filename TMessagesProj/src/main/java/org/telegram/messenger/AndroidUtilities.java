@@ -4326,23 +4326,32 @@ public class AndroidUtilities {
         return dot == -1 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
+    private static boolean readableAttachment(File file) {
+        return file != null && file.isFile() && file.canRead();
+    }
+
     private static File findMessageAttachment(MessageObject message) {
         String path = message.messageOwner.attachPath;
         if (!TextUtils.isEmpty(path)) {
             File file = new File(path);
-            if (file.isFile()) {
+            if (readableAttachment(file)) {
                 return file;
             }
         }
         FileLoader loader = FileLoader.getInstance(message.currentAccount);
         File file = loader.getPathToMessage(message.messageOwner);
-        if (file != null && file.isFile()) {
+        if (readableAttachment(file)) {
             return file;
         }
-        return loader.getPathToMessage(message.messageOwner, true, true);
+        File cached = loader.getPathToMessage(message.messageOwner, true, true);
+        return readableAttachment(cached) ? cached : null;
     }
 
     public static void openDocument(MessageObject message, Activity activity, BaseFragment parentFragment) {
+        openDocument(message, activity, parentFragment, null);
+    }
+
+    public static void openDocument(MessageObject message, Activity activity, BaseFragment parentFragment, Runnable retryDownload) {
         if (message == null || message.getDocument() == null || activity == null) {
             return;
         }
@@ -4368,6 +4377,14 @@ public class AndroidUtilities {
             return;
         }
         Theme.ResourcesProvider resources = parentFragment != null ? parentFragment.getResourceProvider() : null;
+        if (file == null && retryDownload != null && !activity.isFinishing()) {
+            new AlertDialog.Builder(activity, resources)
+                    .setMessage(getString(R.string.GlassgramFileUnavailable))
+                    .setPositiveButton(getString(R.string.Retry), (dialog, which) -> retryDownload.run())
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .show();
+            return;
+        }
         if (!openAttachment(file, name, message.getMimeType(), activity, resources, false, canSaveAttachment(message))) {
             showFileOpenError(activity, resources, R.string.GlassgramFileUnavailable);
         }
@@ -4424,7 +4441,7 @@ public class AndroidUtilities {
         }
 
         try {
-            String authority = ApplicationLoader.getApplicationId() + ".provider";
+            String authority = activity.getPackageName() + ".provider";
             Uri uri = apk ? FileProvider.getUriForFile(activity, authority, file)
                     : FileProvider.getUriForFile(activity, authority, file, displayName);
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -4476,7 +4493,12 @@ public class AndroidUtilities {
             }
         } catch (IllegalArgumentException | SecurityException e) {
             FileLog.e(e);
-            showFileOpenError(activity, resources, R.string.GlassgramFileUnavailable);
+            // A viewer or provider refusal doesn't mean the download was lost.
+            if (canSave && !apk && !restrict && readableAttachment(file)) {
+                showSaveAttachmentDialog(activity, resources, file, displayName, primaryMime, R.string.GlassgramNoFileViewer);
+            } else {
+                showFileOpenError(activity, resources, R.string.GlassgramFileUnavailable);
+            }
         }
         return true;
     }
