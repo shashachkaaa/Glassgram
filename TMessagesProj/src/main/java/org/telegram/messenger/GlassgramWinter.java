@@ -81,6 +81,7 @@ public final class GlassgramWinter {
     // The days the team set: local midnight of the first day and of the day after the last, ms; 0 for none
     private static boolean teamDaysLoaded;
     private static long teamStart, teamEnd;
+    private static boolean annual;
     /** The team's days hold this long after they end, so the app's own don't bring the look back in January. */
     private static final long TEAM_DAYS_HOLD = 90 * 24 * 3600_000L;
 
@@ -103,13 +104,23 @@ public final class GlassgramWinter {
         }
     }
 
-    private static void loadTeamDays() {
-        if (teamDaysLoaded) {
-            return;
-        }
+    private static void loadTeamDays(long now) {
+        if (teamDaysLoaded && (!annual || now < teamEnd)) return;
         teamDaysLoaded = true;
-        final long start = parseDay(prefs().getString("team_start", null));
-        final long end = parseDay(prefs().getString("team_end", null));
+        String first = prefs().getString("team_start", "");
+        String last = prefs().getString("team_end", "");
+        annual = first.matches("[0-9]{2}-[0-9]{2}") && last.matches("[0-9]{2}-[0-9]{2}");
+        if (annual) {
+            // Anchor the period to the next inclusive end date, including January of a split season.
+            int year = calendar(now).get(Calendar.YEAR);
+            Calendar after = calendar(parseDay(year + "-" + last));
+            after.add(Calendar.DAY_OF_MONTH, 1);
+            if (now >= after.getTimeInMillis()) year++;
+            first = (first.compareTo(last) > 0 ? year - 1 : year) + "-" + first;
+            last = year + "-" + last;
+        }
+        final long start = parseDay(first);
+        final long end = parseDay(last);
         if (start > 0 && end >= start) {
             teamStart = start;
             // to the end of the last day
@@ -117,19 +128,17 @@ public final class GlassgramWinter {
             c.add(Calendar.DAY_OF_MONTH, 1);
             teamEnd = c.getTimeInMillis();
         } else {
+            annual = false;
             teamStart = teamEnd = 0;
         }
     }
 
     private static boolean hasTeamDays(long now) {
-        loadTeamDays();
+        loadTeamDays(now);
         return teamStart > 0 && now < teamEnd + TEAM_DAYS_HOLD;
     }
 
-    /**
-     * The days the team set in its section of the app, from GET /config ({"start": "2026-12-10",
-     * "end": "2027-01-14"}, or null for the app's own); on the main thread.
-     */
+    /** GET /config uses recurring MM-DD dates. Keep older absolute dates and null defaults. */
     public static void applyTeamDays(org.json.JSONObject winter) {
         final String start = winter != null ? winter.optString("start", "") : "";
         final String end = winter != null ? winter.optString("end", "") : "";
