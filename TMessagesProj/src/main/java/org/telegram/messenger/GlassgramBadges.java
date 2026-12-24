@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
+import android.util.AtomicFile;
 import android.util.LongSparseArray;
 
 import androidx.core.content.ContextCompat;
@@ -22,7 +23,6 @@ import org.telegram.ui.Components.CombinedDrawable;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -34,32 +34,11 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
-/**
- * Glassgram badges: custom marks next to the names of channels, chats, users and bots that the
- * Glassgram API hands out. The list is a JSON file (see glassgram-api/README.md) that is
- * downloaded every few hours and kept in a cache file between runs.
- */
+/** Public cosmetics shared by all accounts, with a persistent conditional GET cache. */
 public final class GlassgramBadges {
-
-    /**
-     * The badges API: glassgram-api/badges.json of this repository, read through the GitHub API,
-     * which serves a fresh copy, with the raw file (cached by GitHub for up to 5 minutes) as the
-     * fallback. Point API_URL to your own server any time.
-     */
-    public static final String API_URL = "https://api.github.com/repos/shashachkaaa/Glassgram/contents/glassgram-api/badges.json?ref=master";
-    public static final String FALLBACK_URL = "https://raw.githubusercontent.com/shashachkaaa/Glassgram/master/glassgram-api/badges.json";
-
-    /**
-     * Opens closer than this share one load: the GitHub API allows 60 requests an hour without
-     * a token, and going over it made the app fall back to the cached raw file.
-     */
-    private static final long REFRESH_INTERVAL = 60 * 1000L;
-
-    /** How old the raw file can be: after a fresh API answer, raw answers younger than this are older data. */
-    private static final long FALLBACK_MAX_AGE = 6 * 60 * 1000L;
-    private static long lastApiSuccess;
+    public static final String API_URL = GlassgramApi.BASE_URL + "/cosmetics";
+    private static final long REFRESH_INTERVAL = 60_000L;
     private static final String CACHE_FILE = "glassgram_badges.json";
 
     public static final class Badge {
@@ -161,10 +140,18 @@ public final class GlassgramBadges {
     private static volatile HashMap<Long, List<GlassgramProfileGift>> profileGifts = new HashMap<>();
     private static volatile HashMap<Long, GlassgramUsernameBubbles> usernameBubbles = new HashMap<>();
 
-    // API writes can arrive before the public badges file or its CDN cache catches up.
-    // These deadlines and all writes to profileGifts are owned by globalQueue.
-    private static final HashMap<Long, Long> freshGiftSnapshots = new HashMap<>();
-    private static final HashMap<Long, Long> freshUsernameBubbleSnapshots = new HashMap<>();
+    // Owned by globalQueue. Discard reads started before a gift or color change.
+    private static long generation;
+    private static String etag;
+    private static long retryAfter;
+    private static final Runnable revalidate = () -> refresh(true);
+
+    private static void invalidateSnapshot() {
+        generation++;
+        appliedJson = etag = null;
+        Utilities.globalQueue.cancelRunnable(revalidate);
+        Utilities.globalQueue.postRunnable(revalidate, 500);
+    }
 
     public static GlassgramUsernameBubbles getUsernameBubbles(long userId) {
         return usernameBubbles.getOrDefault(userId, GlassgramUsernameBubbles.DEFAULT);
@@ -180,7 +167,7 @@ public final class GlassgramBadges {
             final HashMap<Long, GlassgramUsernameBubbles> snapshot = new HashMap<>(usernameBubbles);
             snapshot.put(userId, updated);
             usernameBubbles = snapshot;
-            freshUsernameBubbleSnapshots.put(userId, SystemClock.elapsedRealtime() + FALLBACK_MAX_AGE);
+            invalidateSnapshot();
             notifyInterfaces();
         });
     }
@@ -253,7 +240,7 @@ public final class GlassgramBadges {
                 changed = !before.equals(getProfileGifts(edit.userId));
             }
             if (changed) notifyInterfaces();
-            if (gifts == null) refresh(true);
+            invalidateSnapshot();
         });
     }
 
@@ -261,17 +248,17 @@ public final class GlassgramBadges {
         org.json.JSONArray gifts = response.optJSONArray("gifts");
         if (userId <= 0) return;
         if (gifts == null) {
-            refresh(true);
+            Utilities.globalQueue.postRunnable(GlassgramBadges::invalidateSnapshot);
             return;
         }
         final List<GlassgramProfileGift> snapshot = GlassgramProfileGift.parse(gifts);
         Utilities.globalQueue.postRunnable(() -> {
             if (storeProfileGiftSnapshot(userId, snapshot)) notifyInterfaces();
+            invalidateSnapshot();
         });
     }
 
     private static boolean storeProfileGiftSnapshot(long userId, List<GlassgramProfileGift> snapshot) {
-        freshGiftSnapshots.put(userId, SystemClock.elapsedRealtime() + FALLBACK_MAX_AGE);
         if (snapshot.equals(getConfirmedProfileGifts(userId))) return false;
         HashMap<Long, List<GlassgramProfileGift>> updated = new HashMap<>(profileGifts);
         putProfileGifts(updated, userId, snapshot);
@@ -320,7 +307,7 @@ public final class GlassgramBadges {
     private static volatile String shopBot;
     public static final String DEFAULT_SHOP_BOT = "glassGramBot";
     private static boolean loadedCache;
-    private static long lastFetch;
+    private static long lastFetch = -REFRESH_INTERVAL;
     private static boolean fetching;
     private static boolean refreshPending;
     private static String appliedJson;
@@ -328,15 +315,11 @@ public final class GlassgramBadges {
     private GlassgramBadges() {
     }
 
-    /** Loads the cached list and refreshes it from the API when it is older than a few hours. */
     public static void init() {
         Utilities.globalQueue.postRunnable(() -> {
             if (!loadedCache) {
                 loadedCache = true;
-                String cached = readFile(cacheFile());
-                if (cached != null) {
-                    apply(cached, true);
-                }
+                readCache();
             }
             refresh(false);
         });
@@ -344,7 +327,8 @@ public final class GlassgramBadges {
 
     public static void refresh(boolean force) {
         Utilities.globalQueue.postRunnable(() -> {
-            long now = System.currentTimeMillis();
+            long now = SystemClock.elapsedRealtime();
+            if (now < retryAfter) return;
             if (fetching) {
                 refreshPending |= force;
                 return;
@@ -354,19 +338,19 @@ public final class GlassgramBadges {
             }
             fetching = true;
             lastFetch = now;
+            final long requestGeneration = generation;
+            final String validator = etag;
             Utilities.externalNetworkQueue.postRunnable(() -> {
-                String json = download(API_URL);
-                if (json != null) {
-                    lastApiSuccess = System.currentTimeMillis();
-                } else if (System.currentTimeMillis() - lastApiSuccess > FALLBACK_MAX_AGE) {
-                    // The raw file may be up to 5 minutes old: never let it replace a fresher API answer
-                    json = download(FALLBACK_URL);
-                }
-                final String result = json;
+                Snapshot result = download(validator, force);
                 Utilities.globalQueue.postRunnable(() -> {
                     fetching = false;
-                    if (result != null && apply(result, true)) {
-                        writeFile(cacheFile(), result);
+                    if (result == Snapshot.BACK_OFF) {
+                        retryAfter = SystemClock.elapsedRealtime() + REFRESH_INTERVAL;
+                    } else if (result != null && requestGeneration == generation
+                            && (!result.json.equals(appliedJson) || !TextUtils.equals(result.tag, etag))
+                            && apply(result.json, false)) {
+                        etag = result.tag;
+                        writeCache(result);
                     }
                     if (refreshPending) {
                         refreshPending = false;
@@ -381,12 +365,17 @@ public final class GlassgramBadges {
         return new File(ApplicationLoader.applicationContext.getFilesDir(), CACHE_FILE);
     }
 
-    private static boolean apply(String json, boolean notify) {
-        if (json.equals(appliedJson) && freshGiftSnapshots.isEmpty() && freshUsernameBubbleSnapshots.isEmpty()) {
-            return false;
+    private static boolean apply(String json, boolean legacy) {
+        if (json.equals(appliedJson)) {
+            return true;
         }
         try {
             JSONObject root = new JSONObject(json);
+            if (root.optJSONObject("badges") == null) return false;
+            if (!legacy && (root.optInt("version", -1) != 1
+                    || root.optJSONObject("peers") == null || root.optJSONObject("usernames") == null
+                    || root.optJSONObject("perks") == null || root.optJSONObject("profile_gifts") == null
+                    || root.optJSONObject("username_bubbles") == null)) return false;
             HashMap<String, Badge> badges = new HashMap<>();
             JSONObject badgesJson = root.optJSONObject("badges");
             if (badgesJson != null) {
@@ -397,7 +386,7 @@ public final class GlassgramBadges {
                         continue;
                     }
                     HashMap<String, String> texts = parseTexts(b.opt("text"));
-                    String donateBot = b.optString("donate_bot", "").trim();
+                    String donateBot = b.isNull("donate_bot") ? "" : b.optString("donate_bot").trim();
                     if (donateBot.startsWith("@")) {
                         donateBot = donateBot.substring(1);
                     }
@@ -458,7 +447,8 @@ public final class GlassgramBadges {
                     if (userId != null && userId > 0 && !gifts.isEmpty()) giftsByUser.put(userId, gifts);
                 }
             }
-            for (int i = 0; i < perksByUser.size(); i++) {
+            // The API already includes migrated duck gifts in display order.
+            for (int i = 0; legacy && i < perksByUser.size(); i++) {
                 if ((perksByUser.valueAt(i) & PERK_TESTER_DUCK) == 0) continue;
                 long userId = perksByUser.keyAt(i);
                 List<GlassgramProfileGift> gifts = giftsByUser.get(userId);
@@ -477,22 +467,6 @@ public final class GlassgramBadges {
                     break;
                 }
             }
-            byPeer = peers;
-            byUsername = usernames;
-            perks = perksByUser;
-            final long now = SystemClock.elapsedRealtime();
-            Iterator<Map.Entry<Long, Long>> snapshots = freshGiftSnapshots.entrySet().iterator();
-            while (snapshots.hasNext()) {
-                Map.Entry<Long, Long> snapshot = snapshots.next();
-                long userId = snapshot.getKey();
-                List<GlassgramProfileGift> current = getConfirmedProfileGifts(userId);
-                if (snapshot.getValue() <= now || current.equals(giftsByUser.getOrDefault(userId, Collections.emptyList()))) {
-                    snapshots.remove();
-                } else {
-                    putProfileGifts(giftsByUser, userId, current);
-                }
-            }
-            profileGifts = giftsByUser;
             final HashMap<Long, GlassgramUsernameBubbles> bubblesByUser = new HashMap<>();
             final JSONObject bubblesJson = root.optJSONObject("username_bubbles");
             if (bubblesJson != null) {
@@ -505,22 +479,14 @@ public final class GlassgramBadges {
                     }
                 }
             }
-            final Iterator<Map.Entry<Long, Long>> pendingBubbles = freshUsernameBubbleSnapshots.entrySet().iterator();
-            while (pendingBubbles.hasNext()) {
-                final Map.Entry<Long, Long> snapshot = pendingBubbles.next();
-                final long userId = snapshot.getKey();
-                final GlassgramUsernameBubbles current = getUsernameBubbles(userId);
-                final GlassgramUsernameBubbles remote = bubblesByUser.getOrDefault(userId, GlassgramUsernameBubbles.DEFAULT);
-                if (snapshot.getValue() <= now || remote.revision >= current.revision) {
-                    pendingBubbles.remove();
-                } else {
-                    bubblesByUser.put(userId, current);
-                }
-            }
+            byPeer = peers;
+            byUsername = usernames;
+            perks = perksByUser;
+            profileGifts = giftsByUser;
             usernameBubbles = bubblesByUser;
             shopBot = bot;
             appliedJson = json;
-            if (notify) notifyInterfaces();
+            notifyInterfaces();
             return true;
         } catch (Exception e) {
             FileLog.e(e);
@@ -546,9 +512,12 @@ public final class GlassgramBadges {
             JSONObject textJson = (JSONObject) text;
             for (Iterator<String> langs = textJson.keys(); langs.hasNext(); ) {
                 String lang = langs.next();
-                texts.put(lang.toLowerCase(Locale.ROOT), textJson.optString(lang));
+                Object value = textJson.opt(lang);
+                if (value instanceof String && !((String) value).trim().isEmpty()) {
+                    texts.put(lang.toLowerCase(Locale.ROOT), (String) value);
+                }
             }
-        } else if (text instanceof String && !TextUtils.isEmpty((String) text)) {
+        } else if (text instanceof String && !((String) text).trim().isEmpty()) {
             texts.put("en", (String) text);
         }
         return texts;
@@ -719,19 +688,32 @@ public final class GlassgramBadges {
         return builder;
     }
 
-    private static String download(String url) {
+    private static final class Snapshot {
+        static final Snapshot BACK_OFF = new Snapshot(null, null);
+        final String json, tag;
+
+        Snapshot(String json, String tag) {
+            this.json = json;
+            this.tag = tag;
+        }
+    }
+
+    private static Snapshot download(String validator, boolean force) {
         HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection = (HttpURLConnection) new URL(API_URL).openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(15000);
             connection.setUseCaches(false);
             connection.setRequestProperty("User-Agent", "Glassgram/" + BuildVars.BUILD_VERSION_STRING);
-            connection.setRequestProperty("Accept", "application/vnd.github.raw");
-            connection.setRequestProperty("Cache-Control", "no-cache");
-            if (connection.getResponseCode() != 200) {
-                return null;
-            }
+            connection.setRequestProperty("Accept", "application/json");
+            if (validator != null) connection.setRequestProperty("If-None-Match", validator);
+            if (force) connection.setRequestProperty("Cache-Control", "no-cache");
+            int status = connection.getResponseCode();
+            if (status == 304) return null; // No parsing, disk write or UI invalidation.
+            if (status == 429 || status == 503) return Snapshot.BACK_OFF;
+            if (status != 200) return null;
             try (InputStream in = connection.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
@@ -742,7 +724,7 @@ public final class GlassgramBadges {
                         return null;
                     }
                 }
-                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+                return new Snapshot(out.toString("UTF-8"), connection.getHeaderField("ETag"));
             }
         } catch (Exception e) {
             FileLog.e(e);
@@ -754,27 +736,36 @@ public final class GlassgramBadges {
         }
     }
 
-    private static String readFile(File file) {
-        if (!file.exists()) {
-            return null;
-        }
-        try (FileInputStream in = new FileInputStream(file)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
+    private static void readCache() {
+        try {
+            String data = new String(new AtomicFile(cacheFile()).readFully(), StandardCharsets.UTF_8);
+            if (!data.startsWith("ETag:")) {
+                apply(data, true); // Previous versions stored the raw JSON.
+                return;
             }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            int split = data.indexOf('\n');
+            if (split >= 5 && apply(data.substring(split + 1), false)) {
+                etag = split == 5 ? null : data.substring(5, split);
+            }
+        } catch (java.io.FileNotFoundException ignored) {
+            // First launch.
         } catch (Exception e) {
-            return null;
+            FileLog.e(e);
         }
     }
 
-    private static void writeFile(File file, String text) {
-        try (FileOutputStream out = new FileOutputStream(file)) {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
+    private static void writeCache(Snapshot snapshot) {
+        // Keep the validator and its exact response together across process death.
+        AtomicFile file = new AtomicFile(cacheFile());
+        FileOutputStream out = null;
+        try {
+            out = file.startWrite();
+            String header = "ETag:" + (snapshot.tag == null ? "" : snapshot.tag) + "\n";
+            out.write(header.getBytes(StandardCharsets.UTF_8));
+            out.write(snapshot.json.getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
         } catch (Exception e) {
+            if (out != null) file.failWrite(out);
             FileLog.e(e);
         }
     }
