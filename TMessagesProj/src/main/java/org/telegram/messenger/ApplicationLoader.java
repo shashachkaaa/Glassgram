@@ -435,6 +435,15 @@ public class ApplicationLoader extends Application {
         return name != null && name.endsWith(":tunnel");
     }
 
+    private static final Runnable refreshPushService = ApplicationLoader::startPushService;
+
+    static void schedulePushServiceRefresh() {
+        Handler handler = applicationHandler;
+        if (handler == null) return; // onCreate schedules the initial check
+        handler.removeCallbacks(refreshPushService);
+        handler.post(refreshPushService);
+    }
+
     public static void startPushService() {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         // Glassgram gets no Firebase pushes (Telegram sends them only to its own app), so the
@@ -450,8 +459,9 @@ public class ApplicationLoader extends Application {
             }
             editor.apply();
         }
-        boolean enabled = preferences.getBoolean("pushService", true);
+        boolean enabled = preferences.getBoolean("pushService", true) && UserConfig.hasNotificationAccount();
         if (enabled) {
+            if (NotificationsService.isRunning()) return;
             try {
                 final Intent intent = new Intent(applicationContext, NotificationsService.class);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
