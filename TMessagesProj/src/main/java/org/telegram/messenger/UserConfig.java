@@ -104,6 +104,17 @@ public class UserConfig extends BaseController {
         return localInstance;
     }
 
+    // A boot receiver may run before postInitApplication loads the accounts.
+    static boolean hasNotificationAccount() {
+        for (int i = 0; i < MAX_ACCOUNT_COUNT; i++) {
+            UserConfig config = getInstance(i);
+            if (config.isClientActivated() || (!config.isConfigLoaded() && config.getPreferences().contains("user"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static int getActivatedAccountsCount() {
         int count = 0;
         for (int a = 0; a < MAX_ACCOUNT_COUNT; a++) {
@@ -269,6 +280,9 @@ public class UserConfig extends BaseController {
             TLRPC.User oldUser = currentUser;
             currentUser = user;
             clientUserId = user.id;
+            if (oldUser == null) {
+                ApplicationLoader.schedulePushServiceRefresh();
+            }
             checkPremiumSelf(oldUser, user);
         }
     }
@@ -510,6 +524,7 @@ public class UserConfig extends BaseController {
         }
         if (!hasActivated) {
             SharedConfig.clearConfig();
+            ApplicationLoader.schedulePushServiceRefresh();
         }
         saveConfig(true);
     }

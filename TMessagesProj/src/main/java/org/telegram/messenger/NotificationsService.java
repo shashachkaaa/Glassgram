@@ -20,8 +20,6 @@ import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
 
-import androidx.core.app.NotificationCompat;
-
 /**
  * Keeps the connection to Telegram open in the background, so messages arrive and are
  * notified without push. Glassgram cannot get Firebase pushes: Telegram's servers send them
@@ -34,49 +32,74 @@ public class NotificationsService extends Service {
     public static final String CHANNEL_ID = "glassgram_background_connection";
     private static final int NOTIFICATION_ID = 0x6c617373;
 
+    private static volatile boolean running;
+    private boolean promoted;
+
+    static boolean isRunning() {
+        return running;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
-        // In the foreground first: started with startForegroundService(), the service has 10 seconds
-        // (5 before Android 12) to get there or the app is closed, and the app's first start here
-        // (accounts, native libraries, the language) can take longer than that on a slow phone
-        startInForeground();
-        ApplicationLoader.postInitApplication();
+        // Keep account loading, Telegram localization and logging off the
+        // deadline path. A sticky restart can create us in a cold process.
+        promoted = promoteImmediately();
+        running = promoted;
+        if (!promoted) {
+            stopSelf();
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startInForeground();
+        if (!promoted) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        ApplicationLoader.postInitApplication();
+        if (!UserConfig.hasNotificationAccount()
+                || !MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", true)) {
+            running = false;
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                startForeground(buildNotification());
+            } catch (RuntimeException error) {
+                // The initial notification is already active.
+                FileLog.e(error);
+            }
+        }
         return START_STICKY;
     }
 
-    /** A text of the app's language, or of the phone's while the app's isn't loaded or fails. */
-    private String text(int resId) {
+    private boolean promoteImmediately() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
         try {
-            return LocaleController.getString(resId);
-        } catch (Throwable e) {
-            return getString(resId);
-        }
-    }
-
-    private void startInForeground() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-        try {
-            startForeground(buildNotification());
-        } catch (Throwable e) {
-            FileLog.e(e);
-            // Whatever failed, a plain notification: each startForegroundService() needs its
-            // startForeground(), or the system closes the app
-            try {
-                startForeground(new NotificationCompat.Builder(this, CHANNEL_ID)
+            ensureChannel();
+            startForeground(new Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.drawable.notification)
-                    .setPriority(NotificationCompat.PRIORITY_MIN)
+                    .setContentTitle(getString(R.string.GlassgramBackgroundTitle))
+                    .setCategory(Notification.CATEGORY_SERVICE)
+                    .setOnlyAlertOnce(true)
+                    .setShowWhen(false)
                     .setOngoing(true)
                     .build());
-            } catch (Throwable e2) {
-                FileLog.e(e2);
+            return true;
+        } catch (RuntimeException first) {
+            try {
+                ensureChannel();
+                startForeground(new Notification.Builder(this, CHANNEL_ID)
+                        .setSmallIcon(R.drawable.notification)
+                        .setOngoing(true)
+                        .build());
+                return true;
+            } catch (RuntimeException failure) {
+                android.util.Log.e("glassGram", "Initial promotion failed", first);
+                android.util.Log.e("glassGram", "Cannot start notification service", failure);
+                return false;
             }
         }
     }
@@ -92,17 +115,20 @@ public class NotificationsService extends Service {
         }
     }
 
-    private Notification buildNotification() {
+    private void ensureChannel() {
         final NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             final NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
-                text(R.string.GlassgramBackgroundChannel), NotificationManager.IMPORTANCE_MIN);
+                getString(R.string.GlassgramBackgroundChannel), NotificationManager.IMPORTANCE_MIN);
             channel.setShowBadge(false);
             channel.setSound(null, null);
             channel.enableVibration(false);
             channel.enableLights(false);
             manager.createNotificationChannel(channel);
         }
+    }
+
+    private Notification buildNotification() {
         // Tapped, it opens its channel's system settings: Android raises a foreground service's
         // notification to be seen however the app makes its channel, and only the user can turn
         // the channel off. The service keeps running then, and messages keep arriving.
@@ -111,15 +137,14 @@ public class NotificationsService extends Service {
             .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         final PendingIntent contentIntent = PendingIntent.getActivity(this, 0, hide, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
+        return new Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.notification)
-            .setContentTitle(text(R.string.GlassgramBackgroundTitle))
-            .setContentText(text(R.string.GlassgramBackgroundText))
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setContentTitle(LocaleController.getString(R.string.GlassgramBackgroundTitle))
+            .setContentText(LocaleController.getString(R.string.GlassgramBackgroundText))
+            .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setShowWhen(false)
-            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .build();
     }
@@ -129,8 +154,11 @@ public class NotificationsService extends Service {
         return null;
     }
 
+    @Override
     public void onDestroy() {
+        running = false;
         super.onDestroy();
+        if (!promoted || !UserConfig.hasNotificationAccount()) return;
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         if (preferences.getBoolean("pushService", true)) {
             Intent intent = new Intent("org.telegram.start");
