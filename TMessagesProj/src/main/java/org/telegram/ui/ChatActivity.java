@@ -19133,6 +19133,54 @@ public class ChatActivity extends BaseFragment implements
             return result;
         }
 
+        private java.lang.ref.WeakReference<View> pendingChildRedraw;
+
+        // A nested framework traversal can encounter a stale child slot. Only
+        // recover that exact Android failure, never an exception in app drawing.
+        private boolean isStaleChildSlot(NullPointerException failure) {
+            final String message = failure.getMessage();
+            if (message == null || !message.contains("android.view.View.mViewFlags")) return false;
+            final StackTraceElement[] frames = failure.getStackTrace();
+            return frames.length > 0
+                    && "android.view.ViewGroup".equals(frames[0].getClassName())
+                    && "dispatchDraw".equals(frames[0].getMethodName());
+        }
+
+        private boolean drawChatChild(Canvas canvas, View child, long drawingTime) {
+            final int depth = canvas.getSaveCount();
+            final boolean retry = pendingChildRedraw != null && pendingChildRedraw.get() == child;
+            try {
+                boolean result = super.drawChild(canvas, child, drawingTime);
+                if (retry) pendingChildRedraw = null;
+                return result;
+            } catch (NullPointerException failure) {
+                if (retry || !(child instanceof ViewGroup) || !canvas.isHardwareAccelerated()
+                        || !isStaleChildSlot(failure) || canvas.getSaveCount() < depth) {
+                    throw failure;
+                }
+                if (canvas.getSaveCount() > depth) canvas.restoreToCount(depth);
+                final ViewGroup group = (ViewGroup) child;
+                FileLog.e("Chat dispatchDraw: " + group.getClass().getName()
+                        + ", index=" + indexOfChild(group) + ", children=" + group.getChildCount());
+                FileLog.e(failure);
+                if (group.getParent() == this) {
+                    pendingChildRedraw = new java.lang.ref.WeakReference<>(group);
+                    // Rebuild nested display lists after the current traversal.
+                    postOnAnimation(() -> {
+                        if (group.getParent() != this || !isAttachedToWindow()
+                                || pendingChildRedraw == null || pendingChildRedraw.get() != group) return;
+                        for (int k = 0; k < group.getChildCount(); k++) {
+                            View nested = group.getChildAt(k);
+                            if (nested instanceof ViewGroup) nested.invalidate();
+                        }
+                        group.invalidate();
+                        invalidate();
+                    });
+                }
+                return false;
+            }
+        }
+
         private boolean drawChildUnpushed(Canvas canvas, View child, long drawingTime) {
             if ((scrimView != null || messageEnterTransitionContainer.isRunning()) && (child == sideControlsButtonsLayout || child == floatingDateView || child == floatingTopicSeparator || child == fireworksOverlay || child == quickShareSelectorOverlay || child == gifHintTextView || child == emojiHintTextView || child == undoView || child == topUndoView)) {
                 return false;
@@ -19187,12 +19235,12 @@ public class ChatActivity extends BaseFragment implements
                         Theme.chat_roundVideoShadow.draw(canvas);
                         canvas.restore();
                     }
-                    result = super.drawChild(canvas, child, drawingTime);
+                    result = drawChatChild(canvas, child, drawingTime);
                 } else {
                     if (child.getTag() == null) {
                         float oldTranslation = child.getTranslationY();
                         child.setTranslationY(-AndroidUtilities.dp(1000));
-                        result = super.drawChild(canvas, child, drawingTime);
+                        result = drawChatChild(canvas, child, drawingTime);
                         child.setTranslationY(oldTranslation);
                     } else {
                         result = false;
@@ -19201,9 +19249,9 @@ public class ChatActivity extends BaseFragment implements
                 canvas.restore();
             } else {
                 if (child == chatInputViewsContainer && instantCameraView != null && instantCameraView.getVisibility() == VISIBLE) {
-                    super.drawChild(canvas, instantCameraView, drawingTime);
+                    drawChatChild(canvas, instantCameraView, drawingTime);
                 }
-                result = super.drawChild(canvas, child, drawingTime);
+                result = drawChatChild(canvas, child, drawingTime);
                 if (isVideo && child == chatListView && messageObject.type != MessageObject.TYPE_ROUND_VIDEO && videoPlayerContainer != null && videoPlayerContainer.getTag() != null) {
                     canvas.save();
                     float transitionOffset = 0;
@@ -19211,7 +19259,7 @@ public class ChatActivity extends BaseFragment implements
                         transitionOffset = (chatListView.getMeasuredHeight() - pullingDownOffset) * pullingDownAnimateProgress;
                     }
                     canvas.translate(0, -pullingDownOffset - transitionOffset + pullingBottomOffset);
-                    super.drawChild(canvas, videoPlayerContainer, drawingTime);
+                    drawChatChild(canvas, videoPlayerContainer, drawingTime);
                     if (drawLaterRoundProgressCell != null) {
                         canvas.save();
                         canvas.translate(drawLaterRoundProgressCell.getX(), drawLaterRoundProgressCell.getTop() + chatListView.getY());
