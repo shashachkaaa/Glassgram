@@ -32,7 +32,7 @@ public class DownscaleScrollableNoiseSuppressor {
     public final boolean isLiquidGlassEnabled;
     public final boolean allowNoiseSuppress;
     private final boolean simpleMode;
-    private final boolean boostSaturation;
+    private final boolean chatBackdrop;
     private final int k;
     private boolean scrollBlurRequested;
 
@@ -50,16 +50,16 @@ public class DownscaleScrollableNoiseSuppressor {
     }
 
     public DownscaleScrollableNoiseSuppressor(boolean simple, boolean allowNoiseSuppress) {
-        this(simple, allowNoiseSuppress, true);
+        this(simple, allowNoiseSuppress, false);
     }
 
     /** Chat backgrounds already receive their material treatment when the glass is drawn. */
     public static DownscaleScrollableNoiseSuppressor forChat() {
-        return new DownscaleScrollableNoiseSuppressor(true, false, false);
+        return new DownscaleScrollableNoiseSuppressor(true, false, true);
     }
 
-    private DownscaleScrollableNoiseSuppressor(boolean simple, boolean allowNoiseSuppress, boolean boostSaturation) {
-        this.boostSaturation = boostSaturation;
+    private DownscaleScrollableNoiseSuppressor(boolean simple, boolean allowNoiseSuppress, boolean chatBackdrop) {
+        this.chatBackdrop = chatBackdrop;
         isLiquidGlassEnabled = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
         simpleMode = simple;
         k = isLiquidGlassEnabled || allowNoiseSuppress ? 1 : 8; // 1
@@ -340,7 +340,7 @@ public class DownscaleScrollableNoiseSuppressor {
 
 
 
-    // Chat uses the same blur radii without the saturation boost in either mode.
+    // The chat backdrop skips the saturation boost in both modes.
     private final RenderNode[] resultRenderNodes;
 
     long lastHash;
@@ -458,11 +458,14 @@ public class DownscaleScrollableNoiseSuppressor {
         long lastHash;
 
         private SourcePart() {
-            final int extraEffects = boostSaturation && !simpleMode ? 1 : 0;
+            final int extraEffects = !chatBackdrop && !simpleMode ? 1 : 0;
             if (isLiquidGlassEnabled) {
                 renderNodesForGlass = new DownscaledRenderNode("glass", extraEffects, true);
-                renderNodesForGlass.setScale(4, 4);
-                applyBackdropBlur(renderNodesForGlass, dpf2(6f));
+                // Use a smaller intermediate image for the wider chat blur.
+                // Keep the text, controls and optical layer at their original resolution.
+                final int scale = chatBackdrop ? 8 : 4;
+                renderNodesForGlass.setScale(scale, scale);
+                applyBackdropBlur(renderNodesForGlass, dpf2(chatBackdrop ? 18f : 6f));
 
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
                 renderNodesForBlur.setScale(8, 8);
@@ -476,7 +479,7 @@ public class DownscaleScrollableNoiseSuppressor {
         }
 
         private void applyBackdropBlur(DownscaledRenderNode node, float radius) {
-            if (!boostSaturation) {
+            if (chatBackdrop) {
                 node.setPrimaryEffectBlur(radius);
             } else if (simpleMode) {
                 node.setPrimaryEffectBlur(radius, RenderNodeEffects.getSaturationX3RenderEffect());
