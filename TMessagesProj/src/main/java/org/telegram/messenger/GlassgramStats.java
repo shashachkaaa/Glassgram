@@ -40,7 +40,7 @@ public final class GlassgramStats {
     }
 
     /** The install's random id, made on first use. */
-    public static String installId() {
+    public static synchronized String installId() {
         final SharedPreferences prefs = prefs();
         String id = prefs.getString("install", null);
         if (id == null) {
@@ -52,6 +52,14 @@ public final class GlassgramStats {
 
     /** When the app is opened: the day's report, if it's due. */
     public static void onOpen() {
+        try {
+            scheduleReport();
+        } catch (RuntimeException error) {
+            android.util.Log.w("glassGram", "Cannot schedule statistics", error);
+        }
+    }
+
+    private static void scheduleReport() {
         if (!GlassgramConfig.sendStats) {
             return;
         }
@@ -65,7 +73,14 @@ public final class GlassgramStats {
         }
         prefs.edit().putLong("tried", now).apply();
         queue.postRunnable(() -> {
-            final JSONObject report = report();
+            if (!GlassgramConfig.sendStats) return;
+            final JSONObject report;
+            try {
+                report = report();
+            } catch (RuntimeException error) {
+                android.util.Log.w("glassGram", "Cannot prepare statistics", error);
+                return;
+            }
             final GlassgramApi.Response response = GlassgramApi.execute("POST", "/stats/report", report, null);
             if (response.ok()) {
                 final long next = Math.max(60 * 60, response.json.optLong("next", DAY / 1000)) * 1000L;
@@ -117,8 +132,8 @@ public final class GlassgramStats {
                 "language", LocaleController.getInstance().getCurrentLocale() != null
                         ? LocaleController.getInstance().getCurrentLocale().getLanguage() : "");
         try {
-            report.put("camera", camera());
-        } catch (JSONException ignore) {
+            if (!GlassgramCrashReporter.isRecovering()) report.put("camera", camera());
+        } catch (JSONException | RuntimeException ignore) {
         }
         return report;
     }

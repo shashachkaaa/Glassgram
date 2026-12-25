@@ -194,6 +194,7 @@ public class ApplicationLoader extends Application {
             return;
         }
         applicationInited = true;
+        GlassgramCrashReporter.stage("accounts");
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
         try {
@@ -287,7 +288,9 @@ public class ApplicationLoader extends Application {
             DownloadController.getInstance(a);
         }
         BillingController.getInstance().startConnection();
+        GlassgramCrashReporter.stage("plugins");
         org.telegram.messenger.plugins.PluginsController.init();
+        GlassgramCrashReporter.stage("services");
         GlassgramBadges.init();
         // the team's proxy, when the phone has no VPN
         GlassgramProxy.start();
@@ -324,9 +327,12 @@ public class ApplicationLoader extends Application {
         }
 
         GlassgramCrashReporter.install(this);
-        GlassgramAndroidWarning.install(this);
+        GlassgramCrashReporter.beginStartup(this);
+        if (!GlassgramCrashReporter.isRecovering()) GlassgramAndroidWarning.install(this);
+        GlassgramCrashReporter.stage("appearance");
         // The "Glass material" settings, read by every glass the Views draw (BackdropGlass)
-        org.telegram.liquidglass.GlasmioAppearanceStore.init(this);
+        org.telegram.liquidglass.GlasmioAppearanceStore.init(this, GlassgramCrashReporter.isRecovering());
+        GlassgramCrashReporter.stage("bootstrap");
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
@@ -361,9 +367,13 @@ public class ApplicationLoader extends Application {
             applicationContext = getApplicationContext();
         }
         GlassgramConfig.load();
+        if (GlassgramCrashReporter.isRecovering()) {
+            GlassgramCrashReporter.prepareReport(this);
+        }
         GlassgramSpyStorage.preload();
         // the font chosen in glassGram's settings, before anything draws text
-        GlassgramFonts.apply();
+        if (!GlassgramCrashReporter.isRecovering()) GlassgramFonts.apply();
+        GlassgramCrashReporter.stage("native libraries");
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
 
