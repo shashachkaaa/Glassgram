@@ -403,7 +403,7 @@ public class ApplicationLoader extends Application {
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
 
-        AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
+        schedulePushServiceRefresh();
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
         ProxyRotationController.init();
@@ -435,7 +435,13 @@ public class ApplicationLoader extends Application {
         return name != null && name.endsWith(":tunnel");
     }
 
-    private static final Runnable refreshPushService = ApplicationLoader::startPushService;
+    private static final Runnable refreshPushService = ApplicationLoader::refreshPushServiceNow;
+    // Main-thread only. A successful request can precede Service.onCreate by several frames.
+    private static long pushStartPendingUntil;
+
+    static void onPushServiceCreated() {
+        pushStartPendingUntil = 0;
+    }
 
     static void schedulePushServiceRefresh() {
         Handler handler = applicationHandler;
@@ -445,6 +451,11 @@ public class ApplicationLoader extends Application {
     }
 
     public static void startPushService() {
+        // Let onResume finish and coalesce the application, account and activity requests.
+        schedulePushServiceRefresh();
+    }
+
+    private static void refreshPushServiceNow() {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         // Glassgram gets no Firebase pushes (Telegram sends them only to its own app), so the
         // keep-alive service and the background connection are what deliver notifications:
@@ -461,20 +472,30 @@ public class ApplicationLoader extends Application {
         }
         boolean enabled = preferences.getBoolean("pushService", true) && UserConfig.hasNotificationAccount();
         if (enabled) {
-            if (NotificationsService.isRunning()) return;
+            final long now = SystemClock.elapsedRealtime();
+            if (NotificationsService.isRunning() || now < pushStartPendingUntil) return;
             try {
                 final Intent intent = new Intent(applicationContext, NotificationsService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    applicationContext.startForegroundService(intent);
+                final ForegroundDetector detector = ForegroundDetector.getInstance();
+                final boolean visible = detector != null && detector.isForeground();
+                // A visible activity can start a normal service. NotificationsService still
+                // promotes immediately, without a foreground-start deadline during UI startup.
+                // Keep foreground starts for eligible background events such as boot.
+                final android.content.ComponentName started;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !visible) {
+                    started = applicationContext.startForegroundService(intent);
                 } else {
-                    applicationContext.startService(intent);
+                    started = applicationContext.startService(intent);
                 }
+                // Permit a later retry if the system accepted but never delivered the start.
+                if (started != null) pushStartPendingUntil = now + 15_000L;
             } catch (Throwable e) {
                 // Android 12+ refuses to start it from the background unless the app is exempt
                 // from battery optimizations; it starts the next time the app is opened
                 FileLog.e(e);
             }
         } else {
+            pushStartPendingUntil = 0;
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
         }
     }
