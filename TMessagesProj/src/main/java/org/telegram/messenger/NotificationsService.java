@@ -42,6 +42,7 @@ public class NotificationsService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        ApplicationLoader.onPushServiceCreated();
         // Keep account loading, Telegram localization and logging off the
         // deadline path. A sticky restart can create us in a cold process.
         promoted = promoteImmediately();
