@@ -429,32 +429,31 @@ public class QuoteSpan implements LeadingMarginSpan {
     public static boolean onTouch(MotionEvent ev, int scrollY, ArrayList<Block> blocks, Runnable updateQuotes) {
         if (blocks == null) return false;
         boolean hasPressed = false;
+        boolean changed = false;
+        final int action = ev.getAction();
         for (Block block : blocks) {
             final QuoteCollapseButton button = block.span.collapseButton;
-            final boolean hit = block.hasButton() && block.collapseButtonBounds.contains(ev.getX(), ev.getY() - scrollY);
-            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                if (button != null) {
-                    button.setPressed(hit);
-                }
-            } else if (ev.getAction() == MotionEvent.ACTION_UP) {
-                if (button != null && button.isPressed() && hit) {
-                    hasPressed = true;
+            if (button == null) continue;
+            // Layout can replace a block before draw() has populated its hit bounds.
+            final RectF bounds = block.collapseButtonBounds;
+            final boolean hit = bounds != null && block.hasButton()
+                    && bounds.contains(ev.getX(), ev.getY() - scrollY);
+            if (action == MotionEvent.ACTION_DOWN) {
+                button.setPressed(hit);
+            } else if (action == MotionEvent.ACTION_UP) {
+                if (button.isPressed() && hit) {
+                    changed = true;
                     block.span.isCollapsing = !block.span.isCollapsing;
-                    if (updateQuotes != null) {
-                        updateQuotes.run();
-                    }
                 }
-                if (button != null) {
-                    button.setPressed(false);
-                }
-            } else if (ev.getAction() == MotionEvent.ACTION_CANCEL) {
-                if (button != null) {
-                    button.setPressed(false);
-                }
+                button.setPressed(false);
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                button.setPressed(false);
             }
-            hasPressed = (button != null && button.isPressed()) || hasPressed;
+            hasPressed |= button.isPressed();
         }
-        return hasPressed;
+        // Updating quotes can clear and repopulate this same list.
+        if (changed && updateQuotes != null) updateQuotes.run();
+        return changed || hasPressed;
     }
 
 
