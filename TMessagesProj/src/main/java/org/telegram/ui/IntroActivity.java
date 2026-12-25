@@ -253,17 +253,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 if (eglThread == null && surface != null) {
                     eglThread = new EGLThread(surface);
                     eglThread.setSurfaceTextureSize(width, height);
-                    eglThread.postRunnable(()->{
-                        float time = (System.currentTimeMillis() - currentDate) / 1000.0f;
-                        Intro.setPage(currentViewPagerPage);
-                        Intro.setDate(time);
-                        Intro.onDrawFrame(0);
-                        if (eglThread != null && eglThread.isAlive() && eglThread.eglDisplay != null && eglThread.eglSurface != null) {
-                            try {
-                                eglThread.egl10.eglSwapBuffers(eglThread.eglDisplay, eglThread.eglSurface);
-                            } catch (Exception ignored) {} // If display or surface already destroyed
-                        }
-                    });
                     eglThread.postRunnable(eglThread.drawRunnable);
                 }
             }
@@ -651,6 +640,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         private EGLContext eglContext;
         private EGLSurface eglSurface;
         private boolean initied;
+        private volatile boolean stopping;
         private final int[] textures = new int[24];
 
         private float maxRefreshRate;
@@ -668,8 +658,21 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         };
 
         public EGLThread(SurfaceTexture surface) {
-            super("EGLThread");
+            // DispatchQueue normally starts from super(), before our fields exist.
+            super("EGLThread", false);
             surfaceTexture = surface;
+            start();
+            // The queue must be ready before EGL setup, otherwise the UI waits
+            // for all textures while posting the first resize.
+            postRunnable(() -> {
+                if (stopping || surfaceTexture.isReleased()) return;
+                try {
+                    initied = initGL();
+                } catch (RuntimeException error) {
+                    FileLog.e(error);
+                    finish();
+                }
+            });
         }
 
         private boolean initGL() {
@@ -767,7 +770,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 return false;
             }
 
-            GLES20.glGenTextures(23, textures, 0);
+            GLES20.glGenTextures(textures.length, textures, 0);
             loadTexture(R.drawable.intro_fast_arrow_shadow, 0);
             loadTexture(R.drawable.intro_fast_arrow, 1);
             loadTexture(R.drawable.intro_fast_body, 2);
@@ -840,7 +843,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         private Runnable drawRunnable = new Runnable() {
             @Override
             public void run() {
-                if (!initied) {
+                if (stopping || !initied) {
                     return;
                 }
 
@@ -932,7 +935,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         }
 
         public void shutdown() {
+            stopping = true;
             postRunnable(() -> {
+                initied = false;
                 finish();
                 Looper looper = Looper.myLooper();
                 if (looper != null) {
@@ -942,13 +947,11 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         }
 
         public void setSurfaceTextureSize(int width, int height) {
-            Intro.onSurfaceChanged(width, height, Math.min(width / 150.0f, height / 150.0f), 0);
-        }
-
-        @Override
-        public void run() {
-            initied = initGL();
-            super.run();
+            postRunnable(() -> {
+                if (initied && !stopping) {
+                    Intro.onSurfaceChanged(width, height, Math.min(width / 150.0f, height / 150.0f), 0);
+                }
+            });
         }
     }
 
@@ -972,8 +975,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         bottomPages.invalidate();
         glTexturesColor = Theme.getColor(Theme.key_windowBackgroundWhite);
         if (fromTheme) {
+            final EGLThread eglThread = this.eglThread;
             if (eglThread != null) {
                 eglThread.postRunnable(()->{
+                    if (!eglThread.initied || eglThread.stopping) return;
                     eglThread.loadTexture(R.drawable.intro_powerful_mask, 17, Theme.getColor(Theme.key_windowBackgroundWhite), true);
                     eglThread.updatePowerfulTextures();
 
@@ -1070,6 +1075,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             }
             glTexturesColor = color;
             eglThread.postRunnable(() -> {
+                if (!eglThread.initied || eglThread.stopping) return;
                 eglThread.loadTexture(R.drawable.intro_powerful_mask, 17, color, true);
                 eglThread.updatePowerfulTextures();
 

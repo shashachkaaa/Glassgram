@@ -525,6 +525,10 @@ public class GlassgramConfig {
         loaded = true;
         // options the team turned off for this phone (GlassgramRemoteConfig)
         GlassgramRemoteConfig.applyKept();
+        if (GlassgramCrashReporter.isRecovering()) {
+            glassHeader = glassPanels = iosChatsHeader = iosTransitions = snowEnabled = false;
+            pluginsEngine = false;
+        }
     }
 
     /** Reads the stored choices again, as after restoring them from a file. */

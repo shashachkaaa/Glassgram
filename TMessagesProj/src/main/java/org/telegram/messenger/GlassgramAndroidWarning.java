@@ -8,7 +8,7 @@ import android.os.Bundle;
 import android.view.View;
 
 import org.telegram.messenger.browser.Browser;
-import org.telegram.ui.ActionBar.AlertDialog;
+import android.app.AlertDialog;
 import org.telegram.ui.LaunchActivity;
 
 /** One-time informational notice inspired by FreeDroidWarn. */

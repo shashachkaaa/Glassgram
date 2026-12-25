@@ -30,10 +30,12 @@ object GlasmioAppearanceStore {
     fun appearance(context: Context): GlassAppearance {
         if (!loaded) {
             val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val values = p.all
+            val diffusion = (values["diffusion"] as? Number)?.toFloat()?.takeIf { it.isFinite() } ?: .5f
             current.value = GlassAppearance(
-                glassDiffusion = p.getFloat("diffusion", .5f).coerceIn(0f, 1f),
-                adaptiveColorScheme = p.getBoolean("adaptive", false),
-                reduceTransparency = p.getBoolean("reduce", false)
+                glassDiffusion = diffusion.coerceIn(0f, 1f),
+                adaptiveColorScheme = values["adaptive"] as? Boolean ?: false,
+                reduceTransparency = values["reduce"] as? Boolean ?: false
             )
             plain = current.value
             loaded = true
@@ -43,8 +45,16 @@ object GlasmioAppearanceStore {
 
     /** Loads the settings before the first glass is drawn by a View, which has no context to load them. */
     @JvmStatic
-    fun init(context: Context) {
-        appearance(context)
+    @JvmOverloads
+    fun init(context: Context, recovery: Boolean = false) {
+        if (recovery) {
+            // Session-only: never rewrite the saved appearance after a failed launch.
+            plain = GlassAppearance(reduceTransparency = true)
+            current.value = plain
+            loaded = true
+        } else {
+            appearance(context)
+        }
     }
 
     /** The settings as last loaded or changed. */

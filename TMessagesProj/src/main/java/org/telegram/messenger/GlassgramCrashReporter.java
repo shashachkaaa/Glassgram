@@ -8,7 +8,7 @@ import android.os.Build;
 import android.os.Debug;
 import android.widget.Toast;
 
-import org.telegram.ui.ActionBar.AlertDialog;
+import android.app.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.LaunchActivity;
@@ -44,6 +44,71 @@ public final class GlassgramCrashReporter {
     // and the activities, which a screen kept after closing may be kept with
     private static final ArrayList<WeakReference<Activity>> activities = new ArrayList<>();
 
+    private static volatile boolean recovering;
+    private static volatile String startupPhase = "application";
+    private static final String START_MARKER = "glassGram/start/" + BuildConfig.GLASSGRAM_VERSION + "/";
+
+    public static boolean isRecovering() {
+        return recovering;
+    }
+
+    public static void stage(String phase) {
+        if (startupPhase != null) startupPhase = phase;
+    }
+
+    private static android.app.ApplicationExitInfo lastExit(Context context, android.app.ActivityManager manager) {
+        android.app.ApplicationExitInfo last = null;
+        final List<android.app.ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 8);
+        if (exits != null) {
+            for (android.app.ApplicationExitInfo exit : exits) {
+                if (context.getPackageName().equals(exit.getProcessName())
+                        && (last == null || exit.getTimestamp() > last.getTimestamp())) last = exit;
+            }
+        }
+        return last;
+    }
+
+    // Only a confirmed crash during this version's startup qualifies. A task swipe,
+    // a low-memory kill or a normal restart must never change the user's experience.
+    static boolean crashedDuringStartup(android.app.ApplicationExitInfo exit) {
+        if (exit == null) return false;
+        int reason = exit.getReason();
+        if (reason != android.app.ApplicationExitInfo.REASON_CRASH
+                && reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+                && reason != android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE) return false;
+        byte[] summary = exit.getProcessStateSummary();
+        if (summary == null) return false;
+        String marker = new String(summary, StandardCharsets.UTF_8);
+        if (!marker.startsWith(START_MARKER)) return false;
+        try {
+            long start = Long.parseLong(marker.substring(START_MARKER.length()));
+            return start > 0 && exit.getTimestamp() >= start && exit.getTimestamp() - start <= 30_000L;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    static void beginStartup(Context context) {
+        try {
+            android.app.ActivityManager manager = context.getSystemService(android.app.ActivityManager.class);
+            if (manager == null) return;
+            recovering = crashedDuringStartup(lastExit(context, manager));
+            manager.setProcessStateSummary((START_MARKER + System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+            // Processes started by a service may never resume a launcher activity.
+            new android.os.Handler(context.getMainLooper()).postDelayed(() -> startupComplete(context), 30_000L);
+        } catch (RuntimeException ignored) {
+            // OEMs can restrict access to exit history or throttle summary updates.
+        }
+    }
+
+    public static void startupComplete(Context context) {
+        if (startupPhase == null) return;
+        startupPhase = null;
+        try {
+            context.getSystemService(android.app.ActivityManager.class).setProcessStateSummary(null);
+        } catch (RuntimeException ignored) {}
+    }
+
     private GlassgramCrashReporter() {
     }
 
@@ -65,7 +130,10 @@ public final class GlassgramCrashReporter {
                 String report = "glassGram " + BuildVars.BUILD_VERSION_STRING
                         + "\nAndroid " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), " + Build.MANUFACTURER + " " + Build.MODEL
                         + "\nThread: " + thread.getName()
-                        + "\n\n" + trace;
+                        + "\n\n" + trace
+                        + "\nBuild: " + BuildVars.GLASSGRAM_VERSION
+                        + (startupPhase == null ? "" : "\nStartup: " + startupPhase)
+                        + "\nRecovery: " + recovering;
                 FileOutputStream out = new FileOutputStream(file(appContext), false);
                 out.write(report.getBytes(StandardCharsets.UTF_8));
                 out.close();
@@ -220,37 +288,49 @@ public final class GlassgramCrashReporter {
         counts.put(name, count == null ? 1 : count + 1);
     }
 
-    /** Shows the saved crash once, with a button that copies it, and forgets it. */
-    public static void showIfNeeded(Activity activity) {
-        if (shown || activity == null) {
-            return;
-        }
-        // read every time, so an exit already reported as a crash of Java isn't reported again
-        final String systemReport = systemExitReport(activity);
-        File f = file(activity);
-        String report;
-        if (f.exists()) {
+    private static java.util.concurrent.CompletableFuture<String> previousReport;
+
+    // Run before the first frame on a recovery launch. Disk and tombstone reads
+    // must not delay the UI. Keep the report available for manual copying too.
+    static void prepareReport(Context context) {
+        if (shown || previousReport != null) return;
+        final Context app = context.getApplicationContext();
+        previousReport = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            String report = null;
             try {
-                byte[] data = new byte[(int) Math.min(f.length(), 64 * 1024)];
-                FileInputStream in = new FileInputStream(f);
-                int read = in.read(data);
-                in.close();
-                report = new String(data, 0, Math.max(read, 0), StandardCharsets.UTF_8);
-            } catch (Throwable e) {
-                report = null;
+                File saved = file(app);
+                final String system = systemExitReport(app);
+                if (saved.isFile()) {
+                    try (FileInputStream in = new FileInputStream(saved)) {
+                        byte[] data = new byte[64 * 1024];
+                        int read = in.read(data);
+                        if (read > 0) report = new String(data, 0, read, StandardCharsets.UTF_8);
+                    }
+                }
+                if (report == null) report = system;
+                if (report != null && !report.isEmpty()) GlassgramStats.sendCrash(report);
+            } catch (Exception e) {
+                android.util.Log.w("glassGram", "Cannot prepare previous crash", e);
             }
-            f.delete();
-        } else {
-            // a crash in native code or the app hanging never reaches the handler above
-            report = systemReport;
-        }
-        shown = true;
-        if (report == null || report.isEmpty()) {
-            return;
-        }
-        // to glassGram's server too, anonymously, unless the statistics are off
-        GlassgramStats.sendCrash(report);
-        final String text = report;
+            return report;
+        });
+    }
+
+    /** Shows the saved crash once, with a button that copies it. */
+    public static void showIfNeeded(Activity activity) {
+        if (shown || activity == null) return;
+        prepareReport(activity);
+        previousReport.thenAccept(text -> activity.runOnUiThread(() -> {
+            if (shown || activity.isFinishing() || activity.isDestroyed() || activity.isChangingConfigurations()
+                    || (activity instanceof LaunchActivity && !LaunchActivity.isResumed)) return;
+            shown = true;
+            previousReport = null;
+            if (text == null || text.isEmpty()) return;
+            showReport(activity, text);
+        }));
+    }
+
+    private static void showReport(Activity activity, String text) {
         try {
             AlertDialog.Builder builder = new AlertDialog.Builder(activity);
             builder.setTitle(LocaleController.getString(R.string.GlassgramCrashTitle));
@@ -263,7 +343,8 @@ public final class GlassgramCrashReporter {
                 }
             });
             builder.setNegativeButton(LocaleController.getString(R.string.Close), null);
-            builder.showGlasmio();
+            builder.show();
+            file(activity).delete();
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -285,19 +366,9 @@ public final class GlassgramCrashReporter {
             if (manager == null) {
                 return null;
             }
-            final List<android.app.ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 8);
-            if (exits == null || exits.isEmpty()) {
-                return null;
-            }
-            final android.content.SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+            final android.app.ApplicationExitInfo last = lastExit(context, manager);
+            final android.content.SharedPreferences preferences = context.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
             final long seen = preferences.getLong(EXIT_SEEN_KEY, 0);
-            android.app.ApplicationExitInfo last = null;
-            for (android.app.ApplicationExitInfo exit : exits) {
-                // the app's own process, not a service of it
-                if (context.getPackageName().equals(exit.getProcessName()) && (last == null || exit.getTimestamp() > last.getTimestamp())) {
-                    last = exit;
-                }
-            }
             if (last == null || last.getTimestamp() <= seen) {
                 return null;
             }

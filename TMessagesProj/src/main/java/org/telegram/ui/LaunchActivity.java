@@ -417,6 +417,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
         instance = this;
         ApplicationLoader.postInitApplication();
+        org.telegram.messenger.GlassgramCrashReporter.stage("launcher");
         AndroidUtilities.checkDisplaySize(this, getResources().getConfiguration());
         currentAccount = UserConfig.selectedAccount;
         if (BuildVars.DEBUG_VERSION || BuildVars.DEBUG_PRIVATE_VERSION) {
@@ -455,6 +456,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         flagSecureReason.attach();
 
         super.onCreate(savedInstanceState);
+        // Schedule the existing usage report if enabled before building the first fragment.
+        org.telegram.messenger.GlassgramStats.onOpen();
         if (Build.VERSION.SDK_INT >= 24) {
             AndroidUtilities.isInMultiwindow = isInMultiWindowMode();
         }
@@ -1112,7 +1115,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private BaseFragment getClientNotActivatedFragment() {
-        if (LoginActivity.loadCurrentState(false, currentAccount).getInt("currentViewNum", 0) != 0) {
+        if (org.telegram.messenger.GlassgramCrashReporter.isRecovering()
+                || LoginActivity.loadCurrentState(false, currentAccount).getInt("currentViewNum", 0) != 0) {
             return new LoginActivity();
         }
         return new IntroActivity();
@@ -7300,13 +7304,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         // before the screens resume: a locked chat open there locks again after long away
         org.telegram.messenger.GlassgramChatLock.onAppResumed();
         org.telegram.messenger.plugins.PluginsController.onAppEvent("resume");
+        org.telegram.messenger.GlassgramCrashReporter.stage("first frames");
         org.telegram.messenger.GlassgramBadges.refresh(false);
         AndroidUtilities.runOnUIThread(() -> {
             if (isResumed && !isFinishing()) {
+                org.telegram.messenger.GlassgramCrashReporter.startupComplete(this);
                 org.telegram.messenger.GlassgramCrashReporter.showIfNeeded(this);
                 // Like the badges, every open looks for a new release with an APK
                 org.telegram.messenger.GlassgramUpdates.checkOnOpen(this);
-                // and sends the day's statistics, if due
+                // Recheck on later resumes for long-running processes.
                 org.telegram.messenger.GlassgramStats.onOpen();
                 // the team's rules for this phone, and new versions of installed plugins
                 org.telegram.messenger.GlassgramRemoteConfig.refresh();
