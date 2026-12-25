@@ -58,8 +58,11 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
     }
 
     public ProfileChannelCell(BaseFragment fragment, Theme.ResourcesProvider resourcesProvider) {
-        super(fragment.getContext());
-        final Context context = fragment.getContext();
+        this(fragment.getContext(), fragment, resourcesProvider);
+    }
+
+    public ProfileChannelCell(Context context, BaseFragment fragment, Theme.ResourcesProvider resourcesProvider) {
+        super(context);
         this.resourcesProvider = resourcesProvider;
 
         LinearLayout headerLayout = new LinearLayout(context);
@@ -101,6 +104,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
             @Override
             public void openStory(DialogCell dialogCell, Runnable onDone) {
+                if (fragment.isFinished || fragment.getContext() == null) return;
                 if (fragment.getMessagesController().getStoriesController().hasStories(dialogCell.getDialogId())) {
                     fragment.getOrCreateStoryViewer().doOnAnimationReady(onDone);
                     fragment.getOrCreateStoryViewer().open(fragment.getContext(), dialogCell.getDialogId(), StoriesListPlaceProvider.of(ProfileChannelCell.this));
@@ -115,6 +119,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
             @Override
             public void openHiddenStories() {
+                if (fragment.isFinished || fragment.getContext() == null) return;
                 StoriesController storiesController = fragment.getMessagesController().getStoriesController();
                 if (storiesController.getHiddenList().isEmpty()) {
                     return;
