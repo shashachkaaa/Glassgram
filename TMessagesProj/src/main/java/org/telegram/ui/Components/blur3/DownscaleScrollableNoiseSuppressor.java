@@ -32,6 +32,7 @@ public class DownscaleScrollableNoiseSuppressor {
     public final boolean isLiquidGlassEnabled;
     public final boolean allowNoiseSuppress;
     private final boolean simpleMode;
+    private final boolean boostSaturation;
     private final int k;
     private boolean scrollBlurRequested;
 
@@ -49,6 +50,16 @@ public class DownscaleScrollableNoiseSuppressor {
     }
 
     public DownscaleScrollableNoiseSuppressor(boolean simple, boolean allowNoiseSuppress) {
+        this(simple, allowNoiseSuppress, true);
+    }
+
+    /** Chat backgrounds already receive their material treatment when the glass is drawn. */
+    public static DownscaleScrollableNoiseSuppressor forChat() {
+        return new DownscaleScrollableNoiseSuppressor(true, false, false);
+    }
+
+    private DownscaleScrollableNoiseSuppressor(boolean simple, boolean allowNoiseSuppress, boolean boostSaturation) {
+        this.boostSaturation = boostSaturation;
         isLiquidGlassEnabled = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
         simpleMode = simple;
         k = isLiquidGlassEnabled || allowNoiseSuppress ? 1 : 8; // 1
@@ -329,10 +340,7 @@ public class DownscaleScrollableNoiseSuppressor {
 
 
 
-    /**
-     * Glass Mode: [0] - weak blur, saturation up.      [1] - strong blur, saturation up
-     * Blur Mode:  [0] - strong blur, no color matrix.  [1] - strong blur, saturation up
-     * */
+    // Chat uses the same blur radii without the saturation boost in either mode.
     private final RenderNode[] resultRenderNodes;
 
     long lastHash;
@@ -450,34 +458,33 @@ public class DownscaleScrollableNoiseSuppressor {
         long lastHash;
 
         private SourcePart() {
+            final int extraEffects = boostSaturation && !simpleMode ? 1 : 0;
             if (isLiquidGlassEnabled) {
-                if (simpleMode) {
-                    renderNodesForGlass = new DownscaledRenderNode("glass", 0, true);
-                    renderNodesForGlass.setScale(4, 4);
-                    renderNodesForGlass.setPrimaryEffectBlur(dpf2(6f), RenderNodeEffects.getSaturationX3RenderEffect());
-                } else {
-                    renderNodesForGlass = new DownscaledRenderNode("glass", 1, true);
-                    renderNodesForGlass.setScale(4, 4);
-                    renderNodesForGlass.setPrimaryEffectBlur(dpf2(6f));
-                    renderNodesForGlass.setSecondaryEffect(0, RenderNodeEffects.getSaturationX3RenderEffect());
-                }
+                renderNodesForGlass = new DownscaledRenderNode("glass", extraEffects, true);
+                renderNodesForGlass.setScale(4, 4);
+                applyBackdropBlur(renderNodesForGlass, dpf2(6f));
+
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
                 renderNodesForBlur.setScale(8, 8);
                 renderNodesForBlur.setPrimaryEffectBlur(dpf2(40 - 1.66f));
-            } else if (simpleMode) {
-                renderNodesForBlur = new DownscaledRenderNode("blur", 0);
-                renderNodesForBlur.setScale(allowNoiseSuppress ? 16 : 8, allowNoiseSuppress ? 16 : 8);
-                renderNodesForBlur.setPrimaryEffectBlur(dpf2(40), RenderNodeEffects.getSaturationX3RenderEffect());
-                renderNodesForGlass = null;
             } else {
-                renderNodesForBlur = new DownscaledRenderNode("blur", 1);
-                renderNodesForBlur.setScale(8, 8);
-                renderNodesForBlur.setPrimaryEffectBlur(dpf2(40));
-                renderNodesForBlur.setSecondaryEffect(0, RenderNodeEffects.getSaturationX3RenderEffect());
+                renderNodesForBlur = new DownscaledRenderNode("blur", extraEffects);
+                renderNodesForBlur.setScale(allowNoiseSuppress ? 16 : 8, allowNoiseSuppress ? 16 : 8);
+                applyBackdropBlur(renderNodesForBlur, dpf2(40));
                 renderNodesForGlass = null;
             }
         }
 
+        private void applyBackdropBlur(DownscaledRenderNode node, float radius) {
+            if (!boostSaturation) {
+                node.setPrimaryEffectBlur(radius);
+            } else if (simpleMode) {
+                node.setPrimaryEffectBlur(radius, RenderNodeEffects.getSaturationX3RenderEffect());
+            } else {
+                node.setPrimaryEffectBlur(radius);
+                node.setSecondaryEffect(0, RenderNodeEffects.getSaturationX3RenderEffect());
+            }
+        }
 
         /** Whether it moved. */
         private boolean setPosition(RectF position) {
