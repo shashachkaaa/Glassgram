@@ -233,8 +233,7 @@ public class ApplicationLoader extends Application {
         try {
             final IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_SCREEN_OFF);
-            final BroadcastReceiver mReceiver = new ScreenReceiver();
-            applicationContext.registerReceiver(mReceiver, filter);
+            ScreenReceiver.register(applicationContext, filter);
         } catch (Exception e) {
             e.printStackTrace();
         }
