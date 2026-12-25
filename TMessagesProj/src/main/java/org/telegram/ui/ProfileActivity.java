@@ -3730,6 +3730,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 int height = MeasureSpec.getSize(heightMeasureSpec);
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
 
+                // An outgoing profile may still be measured after its fragment detached.
+                // Keep the framework measurement, but do not inflate or bind temporary rows.
+                if (ProfileActivity.this.isFinished || ProfileActivity.this.getContext() == null) return;
+
                 boolean changed = false;
                 if (lastMeasuredContentWidth != getMeasuredWidth() || lastMeasuredContentHeight != getMeasuredHeight()) {
                     changed = lastMeasuredContentWidth != 0 && lastMeasuredContentWidth != getMeasuredWidth();
@@ -3747,7 +3751,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         } else if (type == ListAdapter.VIEW_TYPE_TEXT_DETAIL) {
                             listContentHeight += listAdapter.measureSingleLineDetail(i);
                         } else {
-                            RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, type);
+                            RecyclerView.ViewHolder holder = listAdapter.createViewHolder(listView, type);
                             listAdapter.onBindViewHolder(holder, i);
                             holder.itemView.measure(ws, hs);
                             listContentHeight += holder.itemView.getMeasuredHeight();
@@ -15317,7 +15321,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     view = new ProfilePremiumCell(mContext, viewType == VIEW_TYPE_PREMIUM_TEXT_CELL ? 0 : 1, resourcesProvider);
                     break;
                 case VIEW_TYPE_CHANNEL:
-                    view = new ProfileChannelCell(ProfileActivity.this, resourcesProvider) {
+                    view = new ProfileChannelCell(parent != null ? parent.getContext() : mContext, ProfileActivity.this, resourcesProvider) {
                         @Override
                         public int processColor(int color) {
                             return dontApplyPeerColor(color, false);
@@ -17593,7 +17597,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     int hs = View.MeasureSpec.makeMeasureSpec(listView.getMeasuredHeight(), View.MeasureSpec.UNSPECIFIED);
                     int contentHeight = 0;
                     for (int i = 0; i < listAdapter.getItemCount(); i++) {
-                        RecyclerView.ViewHolder holder = listAdapter.createViewHolder(null, listAdapter.getItemViewType(i));
+                        RecyclerView.ViewHolder holder = listAdapter.createViewHolder(listView, listAdapter.getItemViewType(i));
                         listAdapter.onBindViewHolder(holder, i);
                         holder.itemView.measure(ws, hs);
                         contentHeight += holder.itemView.getMeasuredHeight();
