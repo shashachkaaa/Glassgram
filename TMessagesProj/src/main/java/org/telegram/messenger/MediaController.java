@@ -3322,11 +3322,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     private void hideRoundFrame() {
-        if (roundFrameView != null) {
-            AndroidUtilities.removeFromParent(roundFrameView);
-            roundFrameView.setImageDrawable(null);
-            roundFrameView = null;
-        }
+        final ImageView frame = roundFrameView;
+        if (frame == null) return;
+        roundFrameView = null;
+        // TextureView can report the first chat frame during display-list traversal.
+        // Clear the placeholder now, but keep the child list stable until traversal ends.
+        frame.setImageDrawable(null);
+        ApplicationLoader.applicationHandler.post(() -> AndroidUtilities.removeFromParent(frame));
     }
 
     public void setCurrentVideoVisible(boolean visible) {
