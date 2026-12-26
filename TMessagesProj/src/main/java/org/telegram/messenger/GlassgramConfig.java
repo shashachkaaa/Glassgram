@@ -119,8 +119,9 @@ public class GlassgramConfig {
     // Keep the existing IDs stable: the capsule stores its tabs as digits in display order.
     public static final int TAB_CHATS = 0, TAB_CONTACTS = 1, TAB_SETTINGS = 2, TAB_CALLS = 3, TAB_PROFILE = 4, TAB_NEWS = 5;
     public static final int TAB_KINDS = 6;
+    public static final int VISIBLE_TAB_KINDS = TAB_KINDS - 1; // TAB_SETTINGS is a legacy ID only.
     private static final String MAIN_TABS_PREF = "mainTabsWithNews";
-    private static final int[] DEFAULT_MAIN_TABS = {TAB_CONTACTS, TAB_CALLS, TAB_CHATS, TAB_SETTINGS};
+    private static final int[] DEFAULT_MAIN_TABS = {TAB_CONTACTS, TAB_CALLS, TAB_CHATS, TAB_PROFILE};
     private static String mainTabs = "";
 
     /** The tabs of the bottom capsule in their display order. */
@@ -134,6 +135,8 @@ public class GlassgramConfig {
     }
 
     public static boolean hasMainTab(int tab) {
+        // Older callers refer to the combined account page by its former Settings ID.
+        if (tab == TAB_SETTINGS) tab = TAB_PROFILE;
         for (int visibleTab : mainTabs()) {
             if (visibleTab == tab) {
                 return true;
@@ -163,11 +166,18 @@ public class GlassgramConfig {
         if (value == null || value.isEmpty()) {
             return null;
         }
-        final int[] tabs = new int[value.length()];
+        // Preserve the Profile position if both buttons were saved. Otherwise upgrade
+        // Settings in place. The other serialized IDs must stay stable across updates.
+        final boolean hasProfile = value.indexOf(Character.forDigit(TAB_PROFILE, 10)) >= 0;
+        final int[] tabs = new int[VISIBLE_TAB_KINDS];
         int count = 0;
-        boolean chats = false;
+        boolean chats = false, profile = false;
         for (int i = 0; i < value.length(); i++) {
-            final int tab = value.charAt(i) - '0';
+            int tab = value.charAt(i) - '0';
+            if (tab == TAB_SETTINGS) {
+                if (hasProfile) continue;
+                tab = TAB_PROFILE;
+            }
             boolean seen = false;
             for (int j = 0; j < count; j++) {
                 seen |= tabs[j] == tab;
@@ -176,9 +186,14 @@ public class GlassgramConfig {
                 continue;
             }
             chats |= tab == TAB_CHATS;
+            profile |= tab == TAB_PROFILE;
             tabs[count++] = tab;
         }
-        return chats ? java.util.Arrays.copyOf(tabs, count) : null;
+        if (!chats) return null;
+        if (!profile) {
+            tabs[count++] = TAB_PROFILE;
+        }
+        return java.util.Arrays.copyOf(tabs, count);
     }
 
     // Chats

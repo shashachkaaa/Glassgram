@@ -411,7 +411,7 @@
     <string name="GlassgramAlwaysSendHD">Всегда отправлять в HD</string>
     <string name="GlassgramTabs">Вкладки внизу</string>
     <string name="GlassgramTabsHeader">Вкладки</string>
-    <string name="GlassgramTabsInfo">Отметь вкладки, которые нужны, и удерживай вкладку, чтобы перетащить её на своё место. Чаты остаются всегда. Панель изменится, как только вернёшься назад.</string>
+    <string name="GlassgramTabsInfo">Выбери вкладки и удерживай их для перемещения. Чаты и Профиль всегда остаются на панели. Настройки открываются в Профиле.</string>
     <string name="GlassgramCompactTabBar">Компактная панель вкладок</string>
     <string name="GlassgramTabBarSearch">Поиск в панели вкладок</string>
     <string name="GlassgramCompactTabBarInfo">Компактная панель: при прокрутке списка вниз в любой вкладке панель сжимается в круг с текущей вкладкой; долистай список до самого верха или нажми на круг, чтобы вкладки вернулись. Поиск в панели вкладок: кнопка поиска в круге в конце панели вместо строки под заголовком.</string>
@@ -421,7 +421,7 @@
     <string name="NewsTitle">Новости</string>
     <string name="NewsForYou">Для вас</string>
     <string name="GlassgramTabsChatsStay">Чаты всегда остаются на панели</string>
-    <string name="GlassgramTabsSettingsStay">На панели должны остаться Настройки или Профиль: через них открываются настройки</string>
+    <string name="GlassgramTabsSettingsStay">Профиль остаётся на панели, чтобы у тебя был доступ к настройкам.</string>
     <string name="GlassgramTabsMin">На панели должно остаться минимум две вкладки</string>
     <string name="GlassgramInlineResults">Inline-результаты</string>
     <string name="GlassgramInlineEnable">Показывать результаты</string>

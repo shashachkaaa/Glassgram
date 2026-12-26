@@ -110,17 +110,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int INDEX_CHATS = 0;
     private static final int INDEX_NEWS = 1;
     private static final int INDEX_CONTACTS = 2;
-    private static final int INDEX_SETTINGS = 3;
+    private static final int INDEX_PROFILE = 3;
     private static final int INDEX_CALLS = 4;
-    private static final int INDEX_PROFILE = 5;
 
     private final int[] capsuleTabs = configuredTabs();
-    // Keep a single account switcher when Profile and Settings are both visible.
-    private final int accountTabIndex = positionOf(INDEX_PROFILE) >= 0 ? INDEX_PROFILE : INDEX_SETTINGS;
 
     private static int[] configuredTabs() {
         final int[] tabs = GlassgramConfig.mainTabs();
-        final int[] indices = {INDEX_CHATS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE, INDEX_NEWS};
+        final int[] indices = {INDEX_CHATS, INDEX_CONTACTS, INDEX_PROFILE, INDEX_CALLS, INDEX_PROFILE, INDEX_NEWS};
         for (int i = 0; i < tabs.length; i++) {
             tabs[i] = indices[tabs[i]];
         }
@@ -514,26 +511,23 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4), dp(DialogsActivity.MAIN_TABS_MARGIN + 4));
         tabsView.setMaxWidth(dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
 
-        tabs = new GlassTabView[INDEX_PROFILE + 1];
+        tabs = new GlassTabView[INDEX_CALLS + 1];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
         tabs[INDEX_NEWS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
         tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
-        tabs[INDEX_SETTINGS] = accountTabIndex == INDEX_SETTINGS
-                ? GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.Settings)
-                : GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
         tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
         tabs[INDEX_PROFILE] = GlassTabView.createAvatar(context, resourceProvider, currentAccount, R.string.MainTabsProfile);
         tabs[INDEX_CHATS].setOnLongClickListener(this::openFoldersSelector);
         tabs[INDEX_NEWS].setOnLongClickListener(this::openNewsSettings);
         tabs[INDEX_CONTACTS].setOnLongClickListener(this::openContactsSelector);
         tabs[INDEX_CALLS].setOnLongClickListener(this::openCallsSelector);
-        tabs[accountTabIndex].setOnLongClickListener(this::openAccountSelector);
+        tabs[INDEX_PROFILE].setOnLongClickListener(this::openAccountSelector);
 
         tabsView.addTabToIgnoreClick(tabs[INDEX_CHATS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_NEWS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
-        tabsView.addTabToIgnoreClick(tabs[accountTabIndex]);
+        tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
 
         for (int i = 0; i < capsuleTabs.length; i++) {
             final int position = i;
@@ -1068,10 +1062,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
-            final int profile = positionOf(INDEX_PROFILE);
-            if (profile >= 0 && currentPosition != profile) {
-                dropFragmentAtPosition(profile);
-            }
             if (pendingFolderId != null && currentPosition == positionOf(INDEX_CHATS) && dialogsActivity != null) {
                 dialogsActivity.scrollToFolder(pendingFolderId);
                 pendingFolderId = null;
@@ -1150,13 +1140,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putBoolean("needFinishFragment", false);
             args.putBoolean("hasMainTabs", true);
             return new ContactsActivity(args);
-        } else if (tab == INDEX_CALLS || tab == INDEX_SETTINGS) {
-            if (tab == INDEX_CALLS) {
-                Bundle args = new Bundle();
-                args.putBoolean("needFinishFragment", false);
-                args.putBoolean("hasMainTabs", true);
-                return new CallLogActivity(args);
-            }
+        } else if (tab == INDEX_CALLS) {
+            Bundle args = new Bundle();
+            args.putBoolean("needFinishFragment", false);
+            args.putBoolean("hasMainTabs", true);
+            return new CallLogActivity(args);
+        } else if (tab == INDEX_PROFILE) {
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
             return new SettingsActivity(args);
@@ -1166,13 +1155,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             dialogsActivity = new DialogsActivity(args);
             dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
             return dialogsActivity;
-        } else if (tab == INDEX_PROFILE) {
-            Bundle args = new Bundle();
-            args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
-            args.putBoolean("my_profile", true);
-            // args.putBoolean("expandPhoto", true);
-            args.putBoolean("hasMainTabs", true);
-            return new ProfileActivity(args);
         }
         return null;
     }
@@ -1370,8 +1352,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
         } else if (id == NotificationCenter.mainUserInfoChanged) {
-            if (tabs != null && tabs[accountTabIndex] != null) {
-                tabs[accountTabIndex].updateUserAvatar(currentAccount);
+            if (tabs != null && tabs[INDEX_PROFILE] != null) {
+                tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
             }
         } else if (id == NotificationCenter.contactsPermissionBadgeCheck) {
             checkContactsTabBadge();
@@ -1435,17 +1417,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
 
-        final float animatedPosition = viewPager.getPositionAnimated();
-        final int profile = positionOf(INDEX_PROFILE);
-        final float isProfile = profile < 0 ? 0 : 1f - MathUtils.clamp(Math.abs(profile - animatedPosition), 0, 1);
-        final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
-        float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue();
+        float alpha = animatorTabsVisible.getFloatValue();
         if (tabletLayout) {
             alpha = 0.0f;
         }
 
         fadeView.setAlpha(alpha);
-        fadeView.setTranslationY(isProfile * dp(48));
         fadeView.setVisibility(alpha > 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -1903,7 +1880,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             AndroidUtilities.runOnUIThread(() -> {
                 if (getContext() == null || tabs == null) return;
 
-                final View v = tabs[accountTabIndex];
+                final View v = tabs[INDEX_PROFILE];
                 if (v.getParent() == null) {
                     return;
                 }
