@@ -1098,7 +1098,11 @@ public class ImageLoader {
                 boolean limitFps = false;
                 boolean precache = false;
                 boolean fistFrame = false;
-                boolean notCreateStream = false;
+                // Decode completed avatar files locally instead of reopening a network stream.
+                boolean notCreateStream = isAnimatedAvatar(cacheImage.filter)
+                        && cacheImage.finalFilePath != null && cacheImage.finalFilePath.getName().endsWith(".mp4")
+                        && cacheImage.imageLocation != null && cacheImage.imageLocation.currentSize > 0
+                        && cacheImage.finalFilePath.length() == cacheImage.imageLocation.currentSize;
                 boolean pframe = false;
                 if (cacheImage.filter != null) {
                     String[] args = cacheImage.filter.split("_");
@@ -3258,7 +3262,8 @@ public class ImageLoader {
                             } else {
                                 cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_IMAGE), url);
                             }
-                            if (isAnimatedAvatar(filter) || (AUTOPLAY_FILTER.equals(filter) || AUTOPLAY_FILTER_NONLOOP.equals(filter)) && imageLocation.location != null && !cacheFile.exists()) {
+                            if ((isAnimatedAvatar(filter) || AUTOPLAY_FILTER.equals(filter) || AUTOPLAY_FILTER_NONLOOP.equals(filter))
+                                    && imageLocation.location != null && !cacheFile.exists()) {
                                 cacheFile = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), imageLocation.location.volume_id + "_" + imageLocation.location.local_id + ".temp");
                             }
                         }

@@ -455,7 +455,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                         }
                     }
                 }
-                if (vectorImageMarkup == null && animationEnabled && MessagesController.getInstance(currentAccount).isPremiumUser(user) && user.photo.has_video && LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS)) {
+                long videoLimit = vectorImageMarkup == null && animationEnabled && user.photo.has_video
+                        && MessagesController.getInstance(currentAccount).isPremiumUser(user)
+                        ? DownloadController.getInstance(currentAccount).getAvatarVideoLimit(user.id) : 0;
+                if (videoLimit > 0) {
                     final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                     if (userFull == null) {
                         MessagesController.getInstance(currentAccount).loadFullUser(user, currentGuid, false);
@@ -476,7 +479,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                                             vectorImageMarkup = videoSize1;
                                         }
                                     }
-                                    videoLocation = ImageLocation.getForPhoto(videoSize, photo);
+                                    if (videoSize != null && videoSize.size > 0 && videoSize.size <= videoLimit) {
+                                        videoLocation = ImageLocation.getForPhoto(videoSize, photo);
+                                    }
                                 }
                             }
                         }
@@ -496,6 +501,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         } else {
             ImageLocation location;
             String filter;
+            if (big && (object instanceof TLRPC.User || object instanceof TLRPC.Chat)) {
+                long dialogId = object instanceof TLRPC.User ? ((TLRPC.User) object).id : -((TLRPC.Chat) object).id;
+                big = DownloadController.getInstance(currentAccount).canDownloadLargeAvatar(dialogId);
+            }
             if (!big) {
                 location = ImageLocation.getForUserOrChat(currentAccount, object, ImageLocation.TYPE_SMALL);
                 filter = "50_50";

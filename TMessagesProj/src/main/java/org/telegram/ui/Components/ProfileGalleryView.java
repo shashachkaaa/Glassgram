@@ -28,6 +28,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
@@ -122,6 +123,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
     private static class Item {
         boolean isActiveVideo;
+        boolean previewOnly;
         private View textureViewStubView;
         private AvatarImageView imageView;
     }
@@ -187,7 +189,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                                     imageReceiver.startAnimation();
                                 }
                                 ImageLocation location = videoLocations.get(p);
-                                if (location != null) {
+                                if (location != null && (p != 0 || automaticVideo(location) != null)) {
                                     FileLoader.getInstance(currentAccount).setForceStreamLoadingFile(location.location, "mp4");
                                 }
                             } else {
@@ -315,7 +317,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                                     imageReceiver.startAnimation();
                                 }
                                 ImageLocation location = videoLocations.get(p);
-                                if (location != null) {
+                                if (location != null && (p != 0 || automaticVideo(location) != null)) {
                                     FileLoader.getInstance(currentAccount).setForceStreamLoadingFile(location.location, "mp4");
                                 }
                             } else {
@@ -749,7 +751,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                 }
                 if (loc.dc_id == thumbLocation.dc_id && loc.location.local_id == thumbLocation.location.local_id && loc.location.volume_id == thumbLocation.location.volume_id ||
                         loc.dc_id == imageLocation.dc_id && loc.location.local_id == imageLocation.location.local_id && loc.location.volume_id == imageLocation.location.volume_id) {
-                    return videoLocations.get(a);
+                    return automaticVideo(videoLocations.get(a));
                 }
             }
         }
@@ -898,14 +900,14 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
         return super.onInterceptTouchEvent(e);
     }
 
-    private void loadNeighboringThumbs() {
-        final int locationsCount = thumbsLocations.size();
-        if (locationsCount > 1) {
-            for (int i = 0; i < (locationsCount > 2 ? 2 : 1); i++) {
-                final int pos = i == 0 ? 1 : locationsCount - 1;
-                FileLoader.getInstance(currentAccount).loadFile(thumbsLocations.get(pos), null, null, FileLoader.PRIORITY_LOW, 1);
-            }
-        }
+    public boolean canLoadLargeAvatar() {
+        return DownloadController.getInstance(currentAccount).canDownloadLargeAvatar(dialogId);
+    }
+
+    public ImageLocation automaticVideo(ImageLocation video) {
+        if (video == null || video.currentSize <= 0) return null;
+        return video.currentSize <= DownloadController.getInstance(currentAccount).getAvatarVideoLimit(dialogId)
+                ? video : null;
     }
 
     @SuppressWarnings("unchecked")
@@ -1076,7 +1078,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                         }
                     }
                 }
-                loadNeighboringThumbs();
+
                 getAdapter().notifyDataSetChanged();
                 if (isProfileFragment) {
                     if (!scrolledByUser || forceResetPosition) {
@@ -1217,6 +1219,43 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
             item.imageView.getImageReceiver().setAllowDecodeSingleFrame(true);
             int imageLocationPosition = hasActiveVideo ? realPosition - 1 : realPosition;
+            // ViewPager instantiates several pages ahead, including circular duplicates.
+            // Keep those pages on embedded previews until the user actually selects one.
+            item.previewOnly = position != getCurrentItem() && imageLocationPosition >= 0
+                    && imageLocationPosition < thumbsLocations.size();
+            if (item.previewOnly) {
+                ImageLocation thumb = thumbsLocations.get(imageLocationPosition);
+                item.imageView.isVideo = false;
+                if (item.imageView.radialProgressHideAnimator != null) {
+                    item.imageView.radialProgressHideAnimator.cancel();
+                    item.imageView.radialProgressHideAnimator = null;
+                }
+                item.imageView.radialProgress = null;
+                if (thumb != null && thumb.photoSize instanceof TLRPC.TL_photoStrippedSize) {
+                    item.imageView.getImageReceiver().setImage(thumb, "b", null, null, "avatar_" + dialogId, 1);
+                } else {
+                    item.imageView.getImageReceiver().clearImage();
+                }
+                item.imageView.setRoundRadius(roundTopRadius, roundTopRadius, roundBottomRadius, roundBottomRadius);
+                item.imageView.setTag(realPosition);
+            } else {
+                bindPage(item, realPosition);
+            }
+            return item;
+        }
+
+        @Override
+        public void setPrimaryItem(ViewGroup container, int position, Object object) {
+            super.setPrimaryItem(container, position, object);
+            Item item = (Item) object;
+            if (!item.isActiveVideo && item.previewOnly) {
+                item.previewOnly = false;
+                bindPage(item, getRealPosition(position));
+            }
+        }
+
+        private void bindPage(Item item, int realPosition) {
+            int imageLocationPosition = hasActiveVideo ? realPosition - 1 : realPosition;
             boolean needProgress = false;
             if (imageLocationPosition == 0) {
                 Drawable drawable = parentAvatarImageView == null ? null : parentAvatarImageView.getImageReceiver().getDrawable();
@@ -1226,7 +1265,7 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                     animatedFileDrawable.addSecondParentView(item.imageView);
                     animatedFileDrawable.setInvalidateParentViewWithSecond(true);
                 } else if (imageLocationPosition >= 0 && imageLocationPosition < videoLocations.size()) {
-                    ImageLocation videoLocation = videoLocations.get(imageLocationPosition);
+                    ImageLocation videoLocation = automaticVideo(videoLocations.get(imageLocationPosition));
                     item.imageView.isVideo = videoLocation != null;
                     needProgress = vectorAvatars.get(imageLocationPosition) == null;
                     String filter;
@@ -1236,15 +1275,18 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
                         filter = null;
                     }
                     ImageLocation location = thumbsLocations.get(imageLocationPosition);
+                    boolean large = canLoadLargeAvatar();
+                    ImageLocation still = large ? imagesLocations.get(imageLocationPosition) : location;
+                    int stillSize = large ? imagesLocationsSizes.get(imageLocationPosition) : 0;
                     Bitmap thumb = (parentAvatarImageView == null || !createThumbFromParent) ? null : parentAvatarImageView.getImageReceiver().getBitmap();
                     String parent = "avatar_" + dialogId;
                     if (thumb != null && vectorAvatars.get(imageLocationPosition) == null) {
-                        item.imageView.setImageMedia(videoLocations.get(imageLocationPosition), filter, imagesLocations.get(imageLocationPosition), null, thumb, imagesLocationsSizes.get(imageLocationPosition), 1, parent);
+                        item.imageView.setImageMedia(videoLocation, filter, still, null, thumb, stillSize, 1, parent);
                     } else if (uploadingImageLocation != null) {
-                        item.imageView.setImageMedia(vectorAvatars.get(imageLocationPosition), videoLocations.get(imageLocationPosition), filter, imagesLocations.get(imageLocationPosition), null, uploadingImageLocation, null, null, imagesLocationsSizes.get(imageLocationPosition), 1, parent);
+                        item.imageView.setImageMedia(vectorAvatars.get(imageLocationPosition), videoLocation, filter, still, null, uploadingImageLocation, null, null, stillSize, 1, parent);
                     } else {
                         String thumbFilter = location != null && location.photoSize instanceof TLRPC.TL_photoStrippedSize ? "b" : null;
-                        item.imageView.setImageMedia(vectorAvatars.get(imageLocationPosition), videoLocation, null, imagesLocations.get(imageLocationPosition), null, thumbsLocations.get(imageLocationPosition), thumbFilter, null, imagesLocationsSizes.get(imageLocationPosition), 1, parent);
+                        item.imageView.setImageMedia(vectorAvatars.get(imageLocationPosition), videoLocation, null, still, large ? null : thumbFilter, large ? location : null, thumbFilter, null, stillSize, 1, parent);
                     }
                 }
             } else if (imageLocationPosition >= 0 && imageLocationPosition < videoLocations.size()) {
@@ -1291,7 +1333,6 @@ public class ProfileGalleryView extends CircularViewPager implements Notificatio
 
             item.imageView.setRoundRadius(roundTopRadius, roundTopRadius, roundBottomRadius, roundBottomRadius);
             item.imageView.setTag(realPosition);
-            return item;
         }
 
         @Override
