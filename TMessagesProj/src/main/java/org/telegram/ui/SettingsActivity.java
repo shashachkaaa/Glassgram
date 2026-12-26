@@ -373,8 +373,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         topView.addView(headerGifts.getFrontLayer(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 143));
         topView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             headerGifts.setBounds(dp(12), v.getWidth() - dp(12), dp(75), false, dp(75));
-            headerGifts.setExpandCoords(dp(75));
-            headerGifts.setExpandProgress(1f);
+            // The profile renderer hides gifts in its full-screen photo state.
+            headerGifts.setExpandCoords(headerGifts.getHeight() + AndroidUtilities.statusBarHeight);
+            headerGifts.setCollapseProgress(1f, false);
         });
         avatarTouchView.setOnClickListener(v -> {
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
@@ -487,7 +488,20 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (imageUpdater != null) imageUpdater.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+        if (imageUpdater != null) imageUpdater.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+    }
+
+    @Override
     public void onFragmentDestroy() {
+        if (imageUpdater != null) imageUpdater.clear();
         super.onFragmentDestroy();
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -598,6 +612,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     public void onResume() {
         super.onResume();
         if (headerGifts != null) headerGifts.setPaused(false);
+        if (imageUpdater != null) imageUpdater.onResume();
         setInfo();
         if (listView.adapter != null) {
             listView.adapter.update(false);
@@ -607,6 +622,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     @Override
     public void onPause() {
         if (headerGifts != null) headerGifts.setPaused(true);
+        if (imageUpdater != null) imageUpdater.onPause();
         super.onPause();
     }
 
