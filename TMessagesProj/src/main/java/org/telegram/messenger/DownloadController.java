@@ -627,6 +627,41 @@ public class DownloadController extends BaseController implements NotificationCe
         return canDownloadMediaInternal(messageObject) == 1;
     }
 
+    // Inline avatars have no MessageObject. Apply the active network and peer rules
+    // before requesting a full profile, then check the actual video size when known.
+    public long getAvatarVideoLimit(long dialogId) {
+        return SharedConfig.isAutoplayVideo() ? avatarLimit(dialogId, AUTODOWNLOAD_TYPE_VIDEO) : 0;
+    }
+
+    public boolean canDownloadLargeAvatar(long dialogId) {
+        return avatarLimit(dialogId, AUTODOWNLOAD_TYPE_PHOTO) > 0;
+    }
+
+    private long avatarLimit(long dialogId, int type) {
+        Preset preset;
+        int network = ApplicationLoader.getAutodownloadNetworkType();
+        if (network == StatsController.TYPE_WIFI) {
+            if (!wifiPreset.enabled) return 0;
+            preset = getCurrentWiFiPreset();
+        } else if (network == StatsController.TYPE_ROAMING) {
+            if (!roamingPreset.enabled) return 0;
+            preset = getCurrentRoamingPreset();
+        } else {
+            if (!mobilePreset.enabled) return 0;
+            preset = getCurrentMobilePreset();
+        }
+        int index;
+        if (dialogId < 0) {
+            TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+            if (chat == null) return 0;
+            index = ChatObject.isChannel(chat) && !chat.megagroup ? 3 : 2;
+        } else {
+            index = getContactsController().contactsDict.containsKey(dialogId) ? 0 : 1;
+        }
+        if ((preset.mask[index] & type) == 0) return 0;
+        return type == AUTODOWNLOAD_TYPE_PHOTO ? Long.MAX_VALUE : preset.sizes[typeToIndex(type)];
+    }
+
     public boolean canDownloadMedia(int type, long size) {
         Preset preset;
         int networkType = ApplicationLoader.getAutodownloadNetworkType();

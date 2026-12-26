@@ -10064,6 +10064,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         } else {
             ImageLocation location = avatarsViewPager.getImageLocation(0);
+            if (location != null && location.imageType == FileLoader.IMAGE_TYPE_ANIMATION && avatarsViewPager.automaticVideo(location) == null) {
+                location = avatarsViewPager.getRealImageLocation(0);
+            }
+            if (!avatarsViewPager.canLoadLargeAvatar() && (location == null || location.imageType != FileLoader.IMAGE_TYPE_ANIMATION)) {
+                location = avatarsViewPager.getThumbLocation(0);
+            }
             String filter;
             if (location != null && location.imageType == FileLoader.IMAGE_TYPE_ANIMATION) {
                 filter = "avatar";
@@ -13321,7 +13327,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             final ImageLocation imageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_BIG);
             final ImageLocation thumbLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_SMALL);
-            final ImageLocation videoThumbLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_VIDEO_BIG);
+            final ImageLocation videoThumbLocation = avatarsViewPager.automaticVideo(ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_VIDEO_BIG));
             VectorAvatarThumbDrawable vectorAvatarThumbDrawable = null;
             TLRPC.VideoSize vectorAvatar = null;
             if (userInfo != null) {
@@ -13337,6 +13343,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (avatarBig == null) {
                 if (vectorAvatar != null) {
                     avatarImage.setImageDrawable(vectorAvatarThumbDrawable);
+                } else if (!avatarsViewPager.canLoadLargeAvatar()) {
+                    avatarImage.setImage(videoThumbLocation != null && !user.photo.personal ? videoThumbLocation : videoLocation,
+                            "avatar", thumbLocation, "50_50", avatarDrawable, user);
                 } else if (videoThumbLocation != null && !user.photo.personal) {
                     avatarImage.getImageReceiver().setVideoThumbIsSame(true);
                     avatarImage.setImage(videoThumbLocation, "avatar", imageLocation, "50_50", thumbLocation, "50_50", avatarDrawable, user);
@@ -13349,7 +13358,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 updateListAnimated(false);
                 needLayout(true);
             }
-            if (imageLocation != null && (prevLoadedImageLocation == null || imageLocation.photoId != prevLoadedImageLocation.photoId)) {
+            if (imageLocation != null && avatarsViewPager.canLoadLargeAvatar() && (prevLoadedImageLocation == null || imageLocation.photoId != prevLoadedImageLocation.photoId)) {
                 prevLoadedImageLocation = imageLocation;
                 getFileLoader().loadFile(imageLocation, user, null, FileLoader.PRIORITY_LOW, 1);
             }
@@ -13788,7 +13797,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (avatarBig == null && !isTopic) {
                 avatarImage.setImage(videoLocation, filter, thumbLocation, "50_50", avatarDrawable, chat);
             }
-            if (imageLocation != null && (prevLoadedImageLocation == null || imageLocation.photoId != prevLoadedImageLocation.photoId)) {
+            if (imageLocation != null && avatarsViewPager.canLoadLargeAvatar() && (prevLoadedImageLocation == null || imageLocation.photoId != prevLoadedImageLocation.photoId)) {
                 prevLoadedImageLocation = imageLocation;
                 getFileLoader().loadFile(imageLocation, chat, null, FileLoader.PRIORITY_LOW, 1);
             }
