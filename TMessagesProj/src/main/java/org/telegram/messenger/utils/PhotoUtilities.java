@@ -45,13 +45,19 @@ public class PhotoUtilities {
     }
 
     public static void setImageAsAvatar(MediaController.PhotoEntry entry, BaseFragment baseFragment, Runnable onDone) {
+        createAvatarUpdater(baseFragment, onDone).processEntry(entry);
+    }
+
+    public static ImageUpdater createAvatarUpdater(BaseFragment baseFragment, Runnable onDone) {
         INavigationLayout layout = baseFragment.getParentLayout();
         int currentAccount = baseFragment.getCurrentAccount();
 
         ImageUpdater imageUpdater = new ImageUpdater(true, ImageUpdater.FOR_TYPE_USER, true);
         imageUpdater.parentFragment = baseFragment;
-        imageUpdater.processEntry(entry);
+        imageUpdater.setOpenWithFrontfaceCamera(true);
         imageUpdater.setDelegate((photo, video, videoStartTimestamp, videoPath, bigSize, smallSize, isVideo, emojiMarkup) -> AndroidUtilities.runOnUIThread(() -> {
+            // The picker reports the local preview before the upload has completed.
+            if (photo == null && video == null && emojiMarkup == null) return;
             TLRPC.TL_photos_uploadProfilePhoto req = new TLRPC.TL_photos_uploadProfilePhoto();
             if (photo != null) {
                 req.file = photo;
@@ -97,6 +103,7 @@ public class PhotoUtilities {
                             if (onDone != null) {
                                 onDone.run();
                             }
+                            if (layout == null || layout.getLastFragment() == null) return;
                             CharSequence title = AndroidUtilities.replaceTags(LocaleController.getString(R.string.ApplyAvatarHintTitle));
                             CharSequence subtitle = AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.ApplyAvatarHint), () -> {
                                 Bundle args = new Bundle();
@@ -110,6 +117,7 @@ public class PhotoUtilities {
             }));
             imageUpdater.onPause();
         }));
+        return imageUpdater;
     }
 
     public static void replacePhotoImagesInCache(int currentAccount, TLRPC.Photo photo, TLRPC.Photo photoToReplace) {
