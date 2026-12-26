@@ -1398,7 +1398,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, enabled ? 17 : 16);
                 valueView.setSingleLine(enabled);
                 valueView.setEllipsize(enabled ? TextUtils.TruncateAt.END : null);
-                valueView.setMaxWidth(enabled ? dp(122) : Integer.MAX_VALUE);
+                if (!enabled) valueView.setMaxWidth(Integer.MAX_VALUE);
                 final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) valueView.getLayoutParams();
                 lp.leftMargin = LocaleController.isRTL ? dp(enabled ? 4 : 20) : 0;
                 lp.rightMargin = LocaleController.isRTL ? 0 : dp(enabled ? 4 : 20);
@@ -1455,6 +1455,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (navigation) {
+                int limit = Math.max(dp(80), (int) (MeasureSpec.getSize(widthMeasureSpec) * 0.46f));
+                if (valueView.getMaxWidth() != limit) valueView.setMaxWidth(limit);
+            }
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? 60 : navigation ? 48 : 50), MeasureSpec.EXACTLY)

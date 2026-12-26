@@ -78,7 +78,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
 
     @Override
     protected CharSequence getTitle() {
-        return getString(R.string.EditAccountInfo2);
+        return "";
     }
 
     private android.widget.FrameLayout photoHeader;
@@ -88,15 +88,15 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
     private void createPhotoHeader(Context context) {
         photoHeader = new android.widget.FrameLayout(context);
         photoView = new org.telegram.ui.Components.BackupImageView(context);
-        photoView.setRoundRadius(dp(46));
+        photoView.setRoundRadius(dp(60));
         photoView.getImageReceiver().setCurrentAccount(currentAccount);
-        photoHeader.addView(photoView, LayoutHelper.createFrame(92, 92, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 6, 0, 0));
+        photoHeader.addView(photoView, LayoutHelper.createFrame(120, 120, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 6, 0, 0));
         TextView change = new TextView(context);
         change.setGravity(Gravity.CENTER);
-        change.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        change.setText(getString(R.string.SetProfilePhoto));
+        change.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        change.setText(getString(R.string.GlassgramChangePhoto));
         ThemeBind.textColor(change, Theme.key_windowBackgroundWhiteBlueText, resourceProvider);
-        photoHeader.addView(change, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP, 0, 98, 0, 0));
+        photoHeader.addView(change, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP, 0, 126, 0, 0));
         photoHeader.setOnClickListener(v -> {
             TLRPC.User user = getUserConfig().getCurrentUser();
             if (user == null) return;
@@ -424,12 +424,12 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         numberRow = -1;
         updateAccounts();
 
-        items.add(UItem.asCustomShadow(photoHeader, 148));
+        items.add(UItem.asCustomShadow(photoHeader, 178));
         firstNameRow = items.size();
         items.add(UItem.asCustom(firstNameEdit));
         lastNameRow = items.size();
         items.add(UItem.asCustom(lastNameEdit));
-        items.add(UItem.asShadow(-1, null));
+        items.add(UItem.asShadow(getString(R.string.GlassgramProfileNameHint)));
         bioRow = items.size();
         items.add(UItem.asCustom(bioEdit));
         items.add(UItem.asShadow(bioInfo));
@@ -438,7 +438,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         birthdayRow = items.size();
         items.add(SettingsActivity.SettingCell.Factory.navigation(INFO_BIRTHDAY, IconBackgroundColors.BLUE.top,
                 IconBackgroundColors.BLUE.bottom, R.drawable.filled_birthday, getString(R.string.ContactBirthday),
-                birthday == null ? getString(R.string.EditProfileBirthdayAdd) : birthdayString(birthday)));
+                birthday == null ? getString(R.string.GlassgramSetBirthday) : birthdayString(birthday)));
         if (!getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_BIRTHDAY)) {
             ArrayList<TLRPC.PrivacyRule> rules = getContactsController().getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_BIRTHDAY);
             if (rules != null && birthdayInfo == null) {
@@ -475,7 +475,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
                 IconBackgroundColors.PURPLE.bottom, R.drawable.filled_chatlist_mention, getString(R.string.Username),
                 TextUtils.isEmpty(username) ? getString(R.string.EditProfileChannelAdd) : "@" + username));
         items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_COLORS, IconBackgroundColors.CYAN.top,
-                IconBackgroundColors.CYAN.bottom, R.drawable.settings_chat, getString(R.string.PremiumPreviewProfileColor)));
+                IconBackgroundColors.CYAN.bottom, R.drawable.settings_chat, getString(R.string.GlassgramPersonalColors)));
         channelRow = items.size();
         if (channel == null) {
             items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_CHANNEL, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.msg_filled_menu_channels, getString(R.string.EditProfileChannelTitle), getString(R.string.EditProfileChannelAdd)));

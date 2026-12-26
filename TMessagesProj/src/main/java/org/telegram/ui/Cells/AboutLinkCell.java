@@ -139,6 +139,15 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(false);
     }
 
+    private boolean labelAbove;
+
+    public void setLabelAbove() {
+        labelAbove = true;
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        valueTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START, 18, 8, 18, 0));
+    }
+
     private void ensureExpansionViews() {
         if (showMoreTextView != null) {
             return;
@@ -344,7 +353,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         if (links != null && links.draw(canvas)) {
             invalidate();
         }
-        canvas.translate(0, textY = dp(8));
+        canvas.translate(0, textY = dp(labelAbove && valueTextView.getVisibility() == VISIBLE ? 30 : 8));
 
         // the paint is shared, its color is the theme's: the text takes this cell's colors for its draw only
         final int themeTextColor = Theme.profile_aboutTextPaint.getColor();

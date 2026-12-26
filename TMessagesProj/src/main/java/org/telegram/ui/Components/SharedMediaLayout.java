@@ -6908,7 +6908,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 idToView = null;
             }
             final ArrayList<Pair<Integer, CharSequence>> tabs = new ArrayList<>();
-
+        boolean archiveAfterGifts = false;
+    
             if (isSearchingStories()) {
                 tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileStories)));
                 scrollSlidingTextTabStrip.animationDuration = 420;
@@ -6922,14 +6923,18 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 } else {
                     tabs.add(new Pair(TAB_STORIES, getString(R.string.ProfileStories)));
                     if (isStoriesView()) {
-                        tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.ProfileArchivedStories)));
+                        archiveAfterGifts = dialog_id == profileActivity.getUserConfig().getClientUserId();
+                        if (!archiveAfterGifts) tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.ProfileArchivedStories)));
                     }
                 }
             }
             if (hasGifts) {
                 tabs.add(new Pair(TAB_GIFTS, TextUtils.concat(getString(R.string.ProfileGifts), giftsContainer.getLastEmojis(null))));
                 giftsLastHash = giftsContainer.getLastEmojisHash();
-            }
+                }
+            if (archiveAfterGifts) {
+                tabs.add(new Pair(TAB_ARCHIVED_STORIES, getString(R.string.Archive)));
+        }
             if (hasEditBotPreviews) {
                 tabs.add(new Pair(TAB_BOT_PREVIEWS, getString(R.string.ProfileBotPreviewTab)));
             }
