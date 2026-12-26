@@ -473,6 +473,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuItem animatingItem;
     private ActionBarMenuItem callItem;
     private ActionBarMenuItem videoCallItem;
+    private ActionBarMenuItem addStoryItem;
     private ActionBarMenuItem editItem;
     private ActionBarMenuItem otherItem;
     private ActionBarMenuItem searchItem;
@@ -632,6 +633,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int glassgram_perks = 954;
     private final static int glassgram_profile_gifts = 955;
     private final static int glassgram_username_bubbles = 956;
+    private static final int add_profile_story = 957;
 
     private Rect rect = new Rect();
 
@@ -685,6 +687,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int infoEndRowEmpty;
     private int phoneRow;
     private int noteRow;
+    private int selfDcRow = -1, registrationRow = -1;
+    private int accountDc;
+    private String registrationMonth;
     private int idRow = -1;
     private int glassgramRow = -1;
     // what glassGram's server says of this user, for the team (GlassgramApi.userInfo)
@@ -2885,6 +2890,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return true;
     }
 
+    private void openProfileStoryRecorder() {
+        if (getParentActivity() == null) return;
+        getMessagesController().getMainSettings().edit().putBoolean("story_keep", true).apply();
+        final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
+        progressDialog.showDelayed(200);
+        MessagesController.getInstance(currentAccount).getStoriesController().canSendStoryFor(getDialogId(), aBoolean -> {
+            progressDialog.dismiss();
+            if (aBoolean && getParentActivity() != null) {
+                StoryRecorder.getInstance(getParentActivity(), getCurrentAccount())
+                    .selectedPeerId(getDialogId())
+                    .open(null);
+            }
+        }, true, resourcesProvider);
+    }
+
     private void setActionsMode() {
         if (actionsView == null) return;
 
@@ -3290,6 +3310,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         presentFragment(fragment);
                     }
+                } else if (id == add_profile_story) {
+                    openProfileStoryRecorder();
                 } else if (id == edit_profile) {
                     presentFragment(new UserInfoActivity());
                 } else if (id == invite_to_group) {
@@ -4473,113 +4495,107 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 showProfileMusicMenu();
             });
 
-            actionsView = new ProfileActionsView(context, dp(88));
-            setActionsMode();
-            updateNotifications(false);
+            if (!myProfile) {
+                actionsView = new ProfileActionsView(context, dp(88));
+                setActionsMode();
+                updateNotifications(false);
 
-            actionsView.setOnActionClickListener((key, x, y) -> {
-                switch (key) {
-                    case ProfileActionsView.KEY_SEARCH:
-                        openProfileChatSearch();
-                        break;
-                    case ProfileActionsView.KEY_MORE:
-                        final RectF anchor = new RectF();
-                        if (actionsView.getMoreButtonBounds(anchor)) {
-                            otherItem.toggleSubMenuFrom(actionsView, anchor);
-                        }
-                        break;
-                    case ProfileActionsView.KEY_GIFT:
-                        onGiftPermiumClicked();
-                        break;
-                    case ProfileActionsView.KEY_SHARE:
-                        onShareClicked();
-                        break;
-                    case ProfileActionsView.KEY_NOTIFICATION:
-                        onNotificationsClicked(true, x, y, actionsView);
-                        break;
-                    case ProfileActionsView.KEY_MESSAGE:
-                        if (isTopic) {
-                            openTopic();
-                        } else if (userId != 0) {
-                            openChat();
-                        } else if (chatId != 0) {
-                            TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
-                            if (ChatObject.isForum(chatLocal)) {
-                                openForum();
-                            } else {
-                                openGroup();
+                actionsView.setOnActionClickListener((key, x, y) -> {
+                    switch (key) {
+                        case ProfileActionsView.KEY_SEARCH:
+                            openProfileChatSearch();
+                            break;
+                        case ProfileActionsView.KEY_MORE:
+                            final RectF anchor = new RectF();
+                            if (actionsView.getMoreButtonBounds(anchor)) {
+                                otherItem.toggleSubMenuFrom(actionsView, anchor);
                             }
-                        }
-                        break;
-                    case ProfileActionsView.KEY_DISCUSS:
-                        openDiscussion();
-                        break;
-                    case ProfileActionsView.KEY_LEAVE:
-                        leaveChatPressed(false);
-                        break;
-                    case ProfileActionsView.KEY_JOIN:
-                        onJoinClicked(true);
-                        break;
-                    case ProfileActionsView.KEY_REPORT:
-                        ReportBottomSheet.openChat(this, getDialogId());
-                        break;
-                    case ProfileActionsView.KEY_CALL:
-                    case ProfileActionsView.KEY_VOICE_CHAT:
-                    case ProfileActionsView.KEY_STREAM:
-                        onCallClicked(false);
-                        break;
-                    case ProfileActionsView.KEY_VIDEO:
-                        onCallClicked(true);
-                        break;
-                    case ProfileActionsView.KEY_STORY:
-                        getMessagesController().getMainSettings().edit().putBoolean("story_keep", true).apply();
-                        final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER, resourcesProvider);
-                        progressDialog.showDelayed(200);
-                        MessagesController.getInstance(currentAccount).getStoriesController().canSendStoryFor(getDialogId(), aBoolean -> {
-                            progressDialog.dismiss();
-                            if (aBoolean) {
-                                StoryRecorder.getInstance(getParentActivity(), getCurrentAccount())
-                                    .selectedPeerId(getDialogId())
-                                    .open(null);
+                            break;
+                        case ProfileActionsView.KEY_GIFT:
+                            onGiftPermiumClicked();
+                            break;
+                        case ProfileActionsView.KEY_SHARE:
+                            onShareClicked();
+                            break;
+                        case ProfileActionsView.KEY_NOTIFICATION:
+                            onNotificationsClicked(true, x, y, actionsView);
+                            break;
+                        case ProfileActionsView.KEY_MESSAGE:
+                            if (isTopic) {
+                                openTopic();
+                            } else if (userId != 0) {
+                                openChat();
+                            } else if (chatId != 0) {
+                                TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
+                                if (ChatObject.isForum(chatLocal)) {
+                                    openForum();
+                                } else {
+                                    openGroup();
+                                }
                             }
-                        }, true, resourcesProvider);
-                        break;
-                    case ProfileActionsView.KEY_STOP:
-                        onBlockContactClicked(true);
-                        break;
-                    case ProfileActionsView.KEY_SET_PHOTO:
-                        onWriteButtonClick();
-                        break;
-                    case ProfileActionsView.KEY_EDIT_INFO:
-                        presentFragment(new UserInfoActivity());
-                        break;
-                    case ProfileActionsView.KEY_EDIT_USERNAME:
-                        TLRPC.User user = getUserConfig().getCurrentUser();
-                        if (user == null) return;
-                        ItemOptions itemOptions = ItemOptions.makeOptions(this, actionsView);
-                        itemOptions.setLongPressSelectionEnabled(false);
-                        itemOptions.setGravity(Gravity.LEFT);
-                        itemOptions.add(R.drawable.msg_qrcode, getString(R.string.QrCode), () -> {
-                            Bundle args = new Bundle();
-                            args.putLong("chat_id", chatId);
-                            args.putLong("user_id", userId);
-                            presentFragment(new QrShareActivity(args));
-                        });
-                        itemOptions.add(R.drawable.msg_copy, getString(R.string.ProfileCopyUsername), () -> {
-                            AndroidUtilities.addToClipboard("@" + UserObject.getPublicUsername(user));
-                        });
-                        itemOptions.add(R.drawable.msg_edit, getString(R.string.ProfileUsernameEdit), () -> {
-                            presentFragment(new ChangeUsernameActivity());
-                        });
-                        itemOptions.forceBottom(true);
-                        itemOptions.translate(x - dp(8), actionsView.getMeasuredHeight() - dp(16));
-                        itemOptions.show();
-                        break;
-                    case ProfileActionsView.KEY_SETTINGS:
-                        presentFragment(new SettingsActivity());
-                        break;
-                }
-            });
+                            break;
+                        case ProfileActionsView.KEY_DISCUSS:
+                            openDiscussion();
+                            break;
+                        case ProfileActionsView.KEY_LEAVE:
+                            leaveChatPressed(false);
+                            break;
+                        case ProfileActionsView.KEY_JOIN:
+                            onJoinClicked(true);
+                            break;
+                        case ProfileActionsView.KEY_REPORT:
+                            ReportBottomSheet.openChat(this, getDialogId());
+                            break;
+                        case ProfileActionsView.KEY_CALL:
+                        case ProfileActionsView.KEY_VOICE_CHAT:
+                        case ProfileActionsView.KEY_STREAM:
+                            onCallClicked(false);
+                            break;
+                        case ProfileActionsView.KEY_VIDEO:
+                            onCallClicked(true);
+                            break;
+                        case ProfileActionsView.KEY_STORY:
+                            openProfileStoryRecorder();
+                            break;
+                        case ProfileActionsView.KEY_STOP:
+                            onBlockContactClicked(true);
+                            break;
+                        case ProfileActionsView.KEY_SET_PHOTO:
+                            onWriteButtonClick();
+                            break;
+                        case ProfileActionsView.KEY_EDIT_INFO:
+                            presentFragment(new UserInfoActivity());
+                            break;
+                        case ProfileActionsView.KEY_EDIT_USERNAME:
+                            TLRPC.User user = getUserConfig().getCurrentUser();
+                            if (user == null) return;
+                            ItemOptions itemOptions = ItemOptions.makeOptions(this, actionsView);
+                            itemOptions.setLongPressSelectionEnabled(false);
+                            itemOptions.setGravity(Gravity.LEFT);
+                            itemOptions.add(R.drawable.msg_qrcode, getString(R.string.QrCode), () -> {
+                                Bundle args = new Bundle();
+                                args.putLong("chat_id", chatId);
+                                args.putLong("user_id", userId);
+                                presentFragment(new QrShareActivity(args));
+                            });
+                            itemOptions.add(R.drawable.msg_copy, getString(R.string.ProfileCopyUsername), () -> {
+                                AndroidUtilities.addToClipboard("@" + UserObject.getPublicUsername(user));
+                            });
+                            itemOptions.add(R.drawable.msg_edit, getString(R.string.ProfileUsernameEdit), () -> {
+                                presentFragment(new ChangeUsernameActivity());
+                            });
+                            itemOptions.forceBottom(true);
+                            itemOptions.translate(x - dp(8), actionsView.getMeasuredHeight() - dp(16));
+                            itemOptions.show();
+                            break;
+                        case ProfileActionsView.KEY_SETTINGS:
+                            presentFragment(new SettingsActivity());
+                            break;
+                    }
+                });
+            } else {
+                actionsView = null;
+            }
         }
 
         final SimpleActionBarMenu menu = simpleActionBar.createMenu();
@@ -4637,7 +4653,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             callItem.setContentDescription(LocaleController.getString(R.string.Call));
         }
         if (myProfile) {
-            editItem = menu.addItem(edit_profile, R.drawable.group_edit_profile);
+            addStoryItem = menu.addItem(add_profile_story, R.drawable.outline_profile_story);
+            addStoryItem.setContentDescription(getString(R.string.AddStory));
+            editItem = menu.addItem(edit_profile, getString(R.string.GlassgramHeaderEdit));
             editItem.setContentDescription(LocaleController.getString(R.string.Edit));
         } else {
             editItem = menu.addItem(edit_channel, R.drawable.group_edit_profile);
@@ -5071,6 +5089,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 openAddMember();
             } else if (position == glassgramRow) {
                 GlassgramApiUi.showUserInfo(this, userId, glassgramUser);
+            } else if (position == selfDcRow || (myProfile && position == idRow)) {
+                AndroidUtilities.addToClipboard(position == selfDcRow ? String.valueOf(accountDc) : String.valueOf(userId));
+                BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
             } else if (position == idRow) {
                 AndroidUtilities.addToClipboard(org.telegram.messenger.GlassgramConfig.showId != 0 ? glassgramIdText() : glassgramDcText(glassgramDcId()));
                 BulletinFactory.of(this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
@@ -6923,7 +6944,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         if (userId != 0 && imageUpdater != null && !myProfile)
             return 0;
-        return dp(88) + profilePillHeight();
+        return profileButtonsHeight() + profilePillHeight();
+    }
+
+    private int profileButtonsHeight() {
+        return dp(myProfile ? 16 : 88);
     }
 
     private int profilePillHeight() {
@@ -8840,6 +8865,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         setHeaderItemShown(callItem, profile && !photo && callItemVisible, animated);
         setHeaderItemShown(videoCallItem, profile && !photo && videoCallItemVisible, animated);
         // the edit stays: nothing else over the photo opens it (a bot, a channel, a group)
+        setHeaderItemShown(addStoryItem, myProfile && profile && !photo && getMessagesController().storiesEnabled(), animated);
         setHeaderItemShown(editItem, profile && editItemVisible, animated);
         // the media's ⋮ takes the place of the profile's ⋮ (both the last in the pill): the same button, nothing to animate
         final boolean optionsSwap = sharedMediaLayout != null && sharedMediaLayout.hasSimpleOptions() && !sharedMediaLayout.isReordering();
@@ -12435,6 +12461,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return org.telegram.messenger.GlassgramConfig.showId != 0 || glassgramDcId() > 0;
     }
 
+    private String formatRegistrationMonth() {
+        String raw = userInfo == null || userInfo.settings == null ? null : userInfo.settings.registration_month;
+        if (TextUtils.isEmpty(raw)) return null;
+        String[] parts = raw.trim().split("[./-]", -1);
+        if (parts.length != 2) return null;
+        int y = parts[0].length() == 4 ? 0 : 1;
+        if (!parts[y].matches("[0-9]{4}") || !parts[1-y].matches("[0-9]{1,2}")) return null;
+        int year = Integer.parseInt(parts[y]), month = Integer.parseInt(parts[1-y]);
+        if (year < 2013 || month < 1 || month > 12) return null;
+        java.util.Calendar date = new java.util.GregorianCalendar(year, month - 1, 1);
+        return new java.text.SimpleDateFormat("LLLL yyyy", LocaleController.getInstance().getCurrentLocale()).format(date.getTime());
+    }
+
     private void updateRowsIds() {
         updateNotifications(false);
 
@@ -12510,6 +12549,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         infoEndRowEmpty = -1;
         phoneRow = -1;
         noteRow = -1;
+        selfDcRow = registrationRow = -1;
         idRow = -1;
         glassgramRow = -1;
         userInfoRow = -1;
@@ -12703,17 +12743,27 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
                 infoStartRow = rowCount;
-                if (!isBot && (hasPhone || !hasInfo)) {
-                    phoneRow = rowCount++;
-                }
-                if (userInfo != null && !TextUtils.isEmpty(userInfo.about)) {
-                    userInfoRow = rowCount++;
-                }
-                if (user != null && username != null) {
-                    usernameRow = rowCount++;
-                }
-                if (user != null && glassgramHasIdRow()) {
+                if (myProfile) {
                     idRow = rowCount++;
+                    accountDc = getConnectionsManager().getCurrentDatacenterId();
+                    if (accountDc > 0) selfDcRow = rowCount++;
+                    registrationMonth = formatRegistrationMonth();
+                    if (registrationMonth != null) registrationRow = rowCount++;
+                    if (!TextUtils.isEmpty(username)) usernameRow = rowCount++;
+                    if (userInfo != null && !TextUtils.isEmpty(userInfo.about)) userInfoRow = rowCount++;
+                } else {
+                    if (!isBot && (hasPhone || !hasInfo)) {
+                        phoneRow = rowCount++;
+                    }
+                    if (userInfo != null && !TextUtils.isEmpty(userInfo.about)) {
+                        userInfoRow = rowCount++;
+                    }
+                    if (user != null && username != null) {
+                        usernameRow = rowCount++;
+                    }
+                    if (user != null && glassgramHasIdRow()) {
+                        idRow = rowCount++;
+                    }
                 }
                 if (glassgramHasUserRow(user)) {
                     glassgramRow = rowCount++;
@@ -13257,7 +13307,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         final int newTop = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
         final boolean openingPhoto = openAnimationInProgress && playProfileAnimation == 2 && avatarContainer != null;
         final float bottom = openingPhoto ? listView.getMeasuredWidth() + getActionsExtraHeight() : extraHeight + newTop;
-        final float rowsBottom = bottom - dp(88);
+        final float rowsBottom = bottom - profileButtonsHeight();
         float y = rowsBottom - profilePillHeight();
         musicView.setAlpha(openAnimationInProgress ? avatarAnimationProgress : 1f);
         final boolean inRow = arePillsInRow();
@@ -15095,7 +15145,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 VIEW_TYPE_TEXT_DETAIL_MULTILINE_2 = 30,
                 VIEW_TYPE_EMPTY2 = 31,
                 VIEW_TYPE_TEXT2 = 32,
-                VIEW_TYPE_LINKED_COMMUNITY = 33
+                VIEW_TYPE_LINKED_COMMUNITY = 33,
+                VIEW_TYPE_ACCOUNT_DETAIL = 34
                         ;
 
         private Context mContext;
@@ -15108,6 +15159,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
             View view;
             switch (viewType) {
+                case VIEW_TYPE_ACCOUNT_DETAIL: {
+                    TextView field = new TextView(mContext) {
+                        @Override protected void onDraw(Canvas canvas) {
+                            super.onDraw(canvas);
+                            if (Boolean.TRUE.equals(getTag())) {
+                                canvas.drawLine(dp(16), getHeight() - 1, getWidth() - dp(16), getHeight() - 1, Theme.dividerPaint);
+                            }
+                        }
+                    };
+                    field.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                    field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17);
+                    field.setMinHeight(dp(50));
+                    field.setPadding(dp(18), dp(9), dp(18), dp(9));
+                    view = field;
+                    break;
+                }
                 case VIEW_TYPE_HEADER: {
                     view = new HeaderCell(mContext, 18, resourcesProvider);
                     break;
@@ -15122,6 +15189,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             return dontApplyPeerColor(color, false);
                         }
                     };
+                    if (myProfile && viewType == VIEW_TYPE_TEXT_DETAIL_MULTILINE) {
+                        textDetailCell.setLabelAbove();
+                    }
                     textDetailCell.setContentDescriptionValueFirst(true);
                     view = textDetailCell;
                     break;
@@ -15154,6 +15224,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             return dontApplyPeerColor(color, false);
                         }
                     };
+                    if (myProfile) aboutLinkCell.setLabelAbove();
                     break;
                 }
                 case VIEW_TYPE_TEXT: {
@@ -15441,6 +15512,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     headerCell.setTextColor(dontApplyPeerColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader), false));
                     break;
+                case VIEW_TYPE_ACCOUNT_DETAIL: {
+                    TextView field = (TextView) holder.itemView;
+                    field.setTag(position < infoEndRow);
+                    field.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                    if (position == registrationRow) {
+                        SpannableStringBuilder label = new SpannableStringBuilder(getString(R.string.GlassgramRegistrationDate));
+                        label.setSpan(new android.text.style.RelativeSizeSpan(0.82f), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        label.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        field.setText(label.append('\n').append(registrationMonth));
+                    } else {
+                        field.setText(position == idRow ? "id: " + userId : "dc: " + accountDc);
+                    }
+                    break;
+                }
                 case VIEW_TYPE_TEXT_DETAIL_MULTILINE:
                 case VIEW_TYPE_TEXT_DETAIL_MULTILINE_2:
                 case VIEW_TYPE_TEXT_DETAIL:
@@ -15556,7 +15641,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             } else {
                                 text = "—";
                             }
-                            containsQr = !myProfile;
+                            containsQr = true;
                         } else if (currentChat != null) {
                             TLRPC.Chat chat = getMessagesController().getChat(chatId);
                             username = ChatObject.getPublicUsername(chat);
@@ -15575,7 +15660,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             text = "";
                             value = "";
                         }
-                        detailCell.setTextAndValue(text, alsoUsernamesString(username, usernames, value), infoEndRowEmpty == -1 && (isTopic || bizHoursRow != -1 || bizLocationRow != -1) && birthdayRow < 0);
+                        detailCell.setTextAndValue(text, alsoUsernamesString(username, usernames, value), myProfile ? position < infoEndRow : infoEndRowEmpty == -1 && (isTopic || bizHoursRow != -1 || bizLocationRow != -1) && birthdayRow < 0);
                     } else if (position == locationRow) {
                         if (chatInfo != null && chatInfo.location instanceof TLRPC.TL_channelLocation) {
                             TLRPC.TL_channelLocation location = (TLRPC.TL_channelLocation) chatInfo.location;
@@ -15637,7 +15722,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                     } else if (containsQr) {
                         Drawable drawable = ContextCompat.getDrawable(detailCell.getContext(), R.drawable.header_qr_24);
-                        drawable.setColorFilter(new PorterDuffColorFilter(dontApplyPeerColor(getContentColor(Theme.key_actionBarDefaultIcon), false), PorterDuff.Mode.MULTIPLY));
+                        drawable.setColorFilter(new PorterDuffColorFilter(dontApplyPeerColor(getContentColor(myProfile ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_actionBarDefaultIcon), false), PorterDuff.Mode.MULTIPLY));
                         qrRowIconDrawable = drawable;
                         detailCell.setImage(drawable, LocaleController.getString(R.string.GetQRCode));
                         detailCell.setImageClickListener(ProfileActivity.this::onTextDetailCellImageClicked);
@@ -16291,6 +16376,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            if (registrationRow >= 0 && holder.getAdapterPosition() == registrationRow) return false;
             if (notificationRow != -1) {
                 int position = holder.getAdapterPosition();
                 return position == notificationRow || position == numberRow || position == privacyRow ||
@@ -16329,6 +16415,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (position == infoHeaderRow || position == membersHeaderRow || position == settingsSectionRow2 ||
                     position == numberSectionRow || position == helpHeaderRow || position == debugHeaderRow || position == botPermissionsHeader) {
                 return VIEW_TYPE_HEADER;
+            } else if (myProfile && (position == idRow || position == selfDcRow || position == registrationRow)) {
+                return VIEW_TYPE_ACCOUNT_DETAIL;
             } else if (position == phoneRow || position == locationRow || position == numberRow || position == birthdayRow || position == idRow || position == glassgramRow) {
                 return VIEW_TYPE_TEXT_DETAIL;
             } else if (position == usernameRow || position == setUsernameRow) {
@@ -17727,6 +17815,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, phoneRow, sparseIntArray);
             put(++pointer, noteRow, sparseIntArray);
             put(++pointer, idRow, sparseIntArray);
+            put(++pointer, selfDcRow, sparseIntArray);
+            put(++pointer, registrationRow, sparseIntArray);
             put(++pointer, glassgramRow, sparseIntArray);
             put(++pointer, locationRow, sparseIntArray);
             put(++pointer, userInfoRow, sparseIntArray);
@@ -19065,7 +19155,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 lastExtraColors[3] = setFilterIfChanged(giftRowIconDrawable, dontApplyPeerColor(getContentColor(Theme.key_switch2TrackChecked), false), lastExtraColors[3], PorterDuff.Mode.MULTIPLY);
             }
             if (qrRowIconDrawable != null) {
-                lastExtraColors[4] = setFilterIfChanged(qrRowIconDrawable, dontApplyPeerColor(getContentColor(Theme.key_actionBarDefaultIcon), false), lastExtraColors[4], PorterDuff.Mode.MULTIPLY);
+                lastExtraColors[4] = setFilterIfChanged(qrRowIconDrawable, dontApplyPeerColor(getContentColor(myProfile ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_actionBarDefaultIcon), false), lastExtraColors[4], PorterDuff.Mode.MULTIPLY);
             }
             if (editColorLockedIcon != null) {
                 lastExtraColors[5] = setFilterIfChanged(editColorLockedIcon, getThemedColor(Theme.key_actionBarDefaultSubmenuItemIcon), lastExtraColors[5], PorterDuff.Mode.SRC_IN);

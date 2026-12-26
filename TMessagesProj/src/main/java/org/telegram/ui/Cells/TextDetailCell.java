@@ -166,8 +166,23 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         return super.onTouchEvent(ev);
     }
 
+    private boolean labelAbove;
+
+    public void setLabelAbove() {
+        labelAbove = true;
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        valueTextView.setPadding(0, 0, 0, 0);
+        ((LayoutParams) valueTextView.getLayoutParams()).topMargin = dp(8);
+        updateColors();
+        requestLayout();
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (labelAbove) {
+            measureChildWithMargins(valueTextView, widthMeasureSpec, 0, heightMeasureSpec, 0);
+            ((LayoutParams) textView.getLayoutParams()).topMargin = dp(9) + valueTextView.getMeasuredHeight();
+        }
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
             multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(singleLineHeight(needDivider), MeasureSpec.EXACTLY)
@@ -311,7 +326,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         textView.setLinkTextColor(processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider)));
-        textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        textView.setTextColor(Theme.getColor(labelAbove ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         textView.invalidate();
         valueTextView.setLinkTextColor(processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider)));
         valueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
