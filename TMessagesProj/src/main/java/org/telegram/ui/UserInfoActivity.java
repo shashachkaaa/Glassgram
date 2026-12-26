@@ -81,6 +81,64 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         return getString(R.string.EditAccountInfo2);
     }
 
+    private android.widget.FrameLayout photoHeader;
+    private org.telegram.ui.Components.BackupImageView photoView;
+    private org.telegram.ui.Components.ImageUpdater photoUpdater;
+
+    private void createPhotoHeader(Context context) {
+        photoHeader = new android.widget.FrameLayout(context);
+        photoView = new org.telegram.ui.Components.BackupImageView(context);
+        photoView.setRoundRadius(dp(46));
+        photoView.getImageReceiver().setCurrentAccount(currentAccount);
+        photoHeader.addView(photoView, LayoutHelper.createFrame(92, 92, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 6, 0, 0));
+        TextView change = new TextView(context);
+        change.setGravity(Gravity.CENTER);
+        change.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        change.setText(getString(R.string.SetProfilePhoto));
+        ThemeBind.textColor(change, Theme.key_windowBackgroundWhiteBlueText, resourceProvider);
+        photoHeader.addView(change, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP, 0, 98, 0, 0));
+        photoHeader.setOnClickListener(v -> {
+            TLRPC.User user = getUserConfig().getCurrentUser();
+            if (user == null) return;
+            if (photoUpdater == null) {
+                photoUpdater = org.telegram.messenger.utils.PhotoUtilities.createAvatarUpdater(this, () -> {
+                    refreshPhoto();
+                    getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces,
+                            org.telegram.messenger.MessagesController.UPDATE_MASK_ALL);
+                });
+            }
+            photoUpdater.openMenu(user.photo != null && user.photo.photo_big != null,
+                    () -> getMessagesController().deleteUserPhoto(null), dialog -> {}, 0);
+        });
+        refreshPhoto();
+    }
+
+    private void refreshPhoto() {
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        if (photoView != null && user != null) {
+            photoView.setForUserOrChat(user, new org.telegram.ui.Components.AvatarDrawable(user));
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (photoUpdater != null) photoUpdater.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+        if (photoUpdater != null) photoUpdater.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+    }
+
+    @Override
+    public void onPause() {
+        if (photoUpdater != null) photoUpdater.onPause();
+        super.onPause();
+    }
+
     private static final int done_button = 1;
     private SimpleActionBarDoneButton doneButton;
 
@@ -103,6 +161,8 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         getNotificationCenter().removeObserver(this, NotificationCenter.privacyRulesUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
         getNotificationCenter().removeObserver(this, NotificationCenter.updatedChatbot);
+        if (photoUpdater != null) photoUpdater.clear();
+        photoView = null;
         super.onFragmentDestroy();
         if (!wasSaved) {
             processDone(false);
@@ -252,14 +312,13 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         updateBioInfo();
         bioInfo = AndroidUtilities.replaceSingleTag(getString(R.string.EditProfileBioInfo2), this::openBioSettings);
 
+        createPhotoHeader(context);
         super.createView(context);
         this.listView = super.listView;
         listView.setSections();
         listView.setSectionsDrawBackground(true);
         listView.setClipToPadding(false);
-        if (parentLayout != null && parentLayout.isRightLayout()) {
-            simpleActionBar.setBackButtonImage(R.drawable.ic_ab_close);
-        }
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_close);
 
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -297,6 +356,28 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
     private static final int INFO_BIRTHDAY = 9;
     private static final int BUTTON_ADD_ACCOUNT = 10;
     private static final int BUTTON_LOGOUT = 11;
+    private static final int BUTTON_COLORS = 12;
+
+    static void addAccount(org.telegram.ui.ActionBar.BaseFragment host) {
+        int freeAccounts = 0;
+        Integer availableAccount = null;
+        for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
+            if (!UserConfig.getInstance(a).isClientActivated()) {
+                freeAccounts++;
+                if (availableAccount == null) {
+                    availableAccount = a;
+                }
+            }
+        }
+        if (!UserConfig.hasPremiumOnAccounts()) {
+            freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
+        }
+        if (freeAccounts > 0 && availableAccount != null) {
+            host.presentFragment(new LoginActivity(availableAccount));
+        } else if (!UserConfig.hasPremiumOnAccounts()) {
+            host.showDialog(new LimitReachedBottomSheet(host, host.getContext(), TYPE_ACCOUNTS, host.getCurrentAccount(), null));
+        }
+    }
 
     private final ArrayList<Integer> accountNumbers = new ArrayList<>();
     private void updateAccounts() {
@@ -343,7 +424,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         numberRow = -1;
         updateAccounts();
 
-        items.add(UItem.asHeader(getString(R.string.EditProfileName)));
+        items.add(UItem.asCustomShadow(photoHeader, 148));
         firstNameRow = items.size();
         items.add(UItem.asCustom(firstNameEdit));
         lastNameRow = items.size();
@@ -354,23 +435,10 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         items.add(UItem.asShadow(bioInfo));
 
         final TLRPC.User user = getUserConfig().getCurrentUser();
-        items.add(UItem.asHeader(getString(R.string.EditAccountInfoHeader)));
-        if (user != null) {
-            numberRow = items.size();
-            items.add(SettingsActivity.SettingCell.Factory.of(INFO_PHONE, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_calls, PhoneFormat.getInstance().format("+" + user.phone), getString(R.string.TapToChangePhone)));
-        }
-        usernameRow = items.size();
-        if (UserObject.getPublicUsername(user) != null) {
-            items.add(SettingsActivity.SettingCell.Factory.of(INFO_USERNAME, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.filled_chatlist_mention, "@" + UserObject.getPublicUsername(user), getString(R.string.Username)));
-        } else {
-            items.add(SettingsActivity.SettingCell.Factory.of(INFO_USERNAME, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.filled_chatlist_mention, getString(R.string.AddUsername), null));
-        }
         birthdayRow = items.size();
-        if (birthday != null) {
-            items.add(SettingsActivity.SettingCell.Factory.of(INFO_BIRTHDAY, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.filled_birthday, birthdayString(birthday), getString(R.string.ContactBirthday)));
-        } else {
-            items.add(SettingsActivity.SettingCell.Factory.of(INFO_BIRTHDAY, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.filled_birthday, getString(R.string.AddBirthday), null));
-        }
+        items.add(SettingsActivity.SettingCell.Factory.navigation(INFO_BIRTHDAY, IconBackgroundColors.BLUE.top,
+                IconBackgroundColors.BLUE.bottom, R.drawable.filled_birthday, getString(R.string.ContactBirthday),
+                birthday == null ? getString(R.string.EditProfileBirthdayAdd) : birthdayString(birthday)));
         if (!getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_BIRTHDAY)) {
             ArrayList<TLRPC.PrivacyRule> rules = getContactsController().getPrivacyRules(ContactsController.PRIVACY_RULES_TYPE_BIRTHDAY);
             if (rules != null && birthdayInfo == null) {
@@ -393,17 +461,32 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         }
         items.add(UItem.asShadow(birthdayInfo));
 
+
+        if (user != null) {
+            numberRow = items.size();
+            String number = org.telegram.messenger.GlassgramConfig.hidePhoneNumber || TextUtils.isEmpty(user.phone)
+                    ? null : PhoneFormat.getInstance().format("+" + user.phone);
+            items.add(SettingsActivity.SettingCell.Factory.navigation(INFO_PHONE, IconBackgroundColors.GREEN.top,
+                    IconBackgroundColors.GREEN.bottom, R.drawable.settings_calls, getString(R.string.Phone), number));
+        }
+        usernameRow = items.size();
+        String username = user == null ? null : UserObject.getPublicUsername(user);
+        items.add(SettingsActivity.SettingCell.Factory.navigation(INFO_USERNAME, IconBackgroundColors.PURPLE.top,
+                IconBackgroundColors.PURPLE.bottom, R.drawable.filled_chatlist_mention, getString(R.string.Username),
+                TextUtils.isEmpty(username) ? getString(R.string.EditProfileChannelAdd) : "@" + username));
+        items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_COLORS, IconBackgroundColors.CYAN.top,
+                IconBackgroundColors.CYAN.bottom, R.drawable.settings_chat, getString(R.string.PremiumPreviewProfileColor)));
         channelRow = items.size();
         if (channel == null) {
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_CHANNEL, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.msg_filled_menu_channels, getString(R.string.EditProfileChannelTitle), null, getString(R.string.EditProfileChannelAdd)));
+            items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_CHANNEL, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.msg_filled_menu_channels, getString(R.string.EditProfileChannelTitle), getString(R.string.EditProfileChannelAdd)));
         } else {
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_CHANNEL, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.msg_filled_menu_channels, getString(R.string.EditProfileChannelTitle), channel.title));
+            items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_CHANNEL, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.msg_filled_menu_channels, getString(R.string.EditProfileChannelTitle), channel.title));
         }
         if (hadHours) {
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_HOURS, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.filled_premium_hours, getString(R.string.EditProfileHours)));
+            items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_HOURS, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.filled_premium_hours, getString(R.string.EditProfileHours)));
         }
         if (hadLocation) {
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_LOCATION, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.filled_location, getString(R.string.EditProfileLocation)));
+            items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_LOCATION, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.filled_location, getString(R.string.EditProfileLocation)));
         }
         if (bots != null && !bots.isEmpty()) {
             final StringBuilder value = new StringBuilder();
@@ -414,9 +497,9 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
                     value.append(UserObject.getUserName(botUser));
                 }
             }
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_AI, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.premium_ai_editor, getString(R.string.EditProfileChatAutomation), value));
+            items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_AI, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.premium_ai_editor, getString(R.string.EditProfileChatAutomation), value));
         } else {
-            items.add(SettingsActivity.SettingCell.Factory.of(BUTTON_AI, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.premium_ai_editor, applyNewSpan(getString(R.string.EditProfileChatAutomation))));
+            items.add(SettingsActivity.SettingCell.Factory.navigation(BUTTON_AI, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.premium_ai_editor, applyNewSpan(getString(R.string.EditProfileChatAutomation))));
         }
         items.add(UItem.asShadow(-3, getString(R.string.EditProfileChatAutomationInfo)));
         final boolean hasAddAccount = UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT;
@@ -471,24 +554,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id == BUTTON_ADD_ACCOUNT) {
-            int freeAccounts = 0;
-            Integer availableAccount = null;
-            for (int a = UserConfig.MAX_ACCOUNT_COUNT - 1; a >= 0; a--) {
-                if (!UserConfig.getInstance(a).isClientActivated()) {
-                    freeAccounts++;
-                    if (availableAccount == null) {
-                        availableAccount = a;
-                    }
-                }
-            }
-            if (!UserConfig.hasPremiumOnAccounts()) {
-                freeAccounts -= (UserConfig.MAX_ACCOUNT_COUNT - UserConfig.MAX_ACCOUNT_DEFAULT_COUNT);
-            }
-            if (freeAccounts > 0 && availableAccount != null) {
-                presentFragment(new LoginActivity(availableAccount));
-            } else if (!UserConfig.hasPremiumOnAccounts()) {
-                showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
-            }
+            addAccount(this);
         } else if (item.instanceOf(SettingsActivity.AccountCell.Factory.class)) {
             final int account = item.intValue;
             if (LaunchActivity.instance != null) {
@@ -549,6 +615,8 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
             presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
         } else if (item.id == INFO_USERNAME) {
             presentFragment(new ChangeUsernameActivity());
+        } else if (item.id == BUTTON_COLORS) {
+            presentFragment(new PeerColorActivity(0).startOnProfile());
         } else if (item.id == BUTTON_LOGOUT) {
             presentFragment(new LogoutActivity());
         }
@@ -561,6 +629,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.updateInterfaces) refreshPhoto();
         if (id == NotificationCenter.userInfoDidLoad) {
             setValue();
         } else if (id == NotificationCenter.updateInterfaces) {
@@ -584,6 +653,8 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
     @Override
     public void onResume() {
         super.onResume();
+        refreshPhoto();
+        if (photoUpdater != null) photoUpdater.onResume();
         channels.invalidate();
         channels.subscribe(() -> {
             if (listView != null) {
