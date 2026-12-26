@@ -2326,7 +2326,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
         if (tabsOrder != null) {
             return;
         }
-        tabsOrder = new int[GlassgramConfig.TAB_KINDS];
+        tabsOrder = new int[GlassgramConfig.VISIBLE_TAB_KINDS];
         java.util.Arrays.fill(tabsOn, false);
         int count = 0;
         for (int tab : GlassgramConfig.mainTabs()) {
@@ -2334,7 +2334,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             tabsOn[tab] = true;
         }
         for (int tab = 0; tab < GlassgramConfig.TAB_KINDS; tab++) {
-            if (!tabsOn[tab]) {
+            if (tab != GlassgramConfig.TAB_SETTINGS && !tabsOn[tab]) {
                 tabsOrder[count++] = tab;
             }
         }
@@ -2345,7 +2345,6 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             case GlassgramConfig.TAB_NEWS: return getString(R.string.NewsTitle);
             case GlassgramConfig.TAB_CHATS: return getString(R.string.MainTabsChats);
             case GlassgramConfig.TAB_CONTACTS: return getString(R.string.MainTabsContacts);
-            case GlassgramConfig.TAB_SETTINGS: return getString(R.string.Settings);
             case GlassgramConfig.TAB_CALLS: return getString(R.string.MainTabsCalls);
             default: return getString(R.string.MainTabsProfile);
         }
@@ -2370,9 +2369,7 @@ public class GlassgramSettingsActivity extends GlassgramPreferencesFragment {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.GlassgramTabsMin)).show();
             return;
         }
-        // the settings are reached from their tab or from the profile's
-        if (tabsOn[tab] && (tab == GlassgramConfig.TAB_SETTINGS && !tabsOn[GlassgramConfig.TAB_PROFILE]
-                || tab == GlassgramConfig.TAB_PROFILE && !tabsOn[GlassgramConfig.TAB_SETTINGS])) {
+        if (tab == GlassgramConfig.TAB_PROFILE || tab == GlassgramConfig.TAB_SETTINGS) {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.GlassgramTabsSettingsStay)).show();
             return;
         }
