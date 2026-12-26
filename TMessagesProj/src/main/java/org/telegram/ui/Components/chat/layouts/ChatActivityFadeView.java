@@ -65,6 +65,22 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         fadeDrawableBottom.setFadeHeight(dp(30), true);
     }
 
+    private boolean headerWallpaperFadeEnabled;
+
+    public void setHeaderWallpaperFadeEnabled(boolean enabled) {
+        headerWallpaperFadeEnabled = enabled;
+        invalidate();
+    }
+
+    // Only the wallpaper is sampled here. Reusing the existing gradient keeps
+    // the transition anchored to the bottom of the header as pinned rows move.
+    public void drawHeaderWallpaper(Canvas canvas, float captureTop) {
+        if (headerWallpaperFadeEnabled && contentBlurTop != null && captureTop < fadeZoneTop
+                && GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
+            fadeDrawableTop.draw(canvas);
+        }
+    }
+
     public void setContentBlur(GlassSource source, GlassEngine glassEngine, int fadeHeight) {
         contentBlurTop = BaseFragmentSimpleGlass.createScrollBlurDrawable(
                 source, GlassFadeDirection.TOP, fadeHeight, null, 0);
@@ -197,6 +213,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         if (contentBlurTop != null && canvas.isHardwareAccelerated()
                 && GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
             contentBlurTop.draw(canvas);
+            drawHeaderWallpaper(canvas, 0);
             contentBlurBottom.draw(canvas);
             return;
         }
