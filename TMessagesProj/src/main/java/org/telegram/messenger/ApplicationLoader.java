@@ -390,6 +390,7 @@ public class ApplicationLoader extends Application {
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
                     SimBindController.onAppForeground();
+                    schedulePushServiceRefresh();
                 }
             }
 
@@ -411,8 +412,6 @@ public class ApplicationLoader extends Application {
         }
 
         applicationHandler = new Handler(applicationContext.getMainLooper());
-
-        schedulePushServiceRefresh();
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
         ProxyRotationController.init();
@@ -444,7 +443,7 @@ public class ApplicationLoader extends Application {
         return name != null && name.endsWith(":tunnel");
     }
 
-    private static final Runnable refreshPushService = ApplicationLoader::refreshPushServiceNow;
+    private static final Runnable refreshPushService = () -> refreshPushServiceNow(false);
     // Main-thread only. A successful request can precede Service.onCreate by several frames.
     private static long pushStartPendingUntil;
 
@@ -454,17 +453,22 @@ public class ApplicationLoader extends Application {
 
     static void schedulePushServiceRefresh() {
         Handler handler = applicationHandler;
-        if (handler == null) return; // onCreate schedules the initial check
+        if (handler == null) return; // the first visible activity schedules another check
         handler.removeCallbacks(refreshPushService);
         handler.post(refreshPushService);
     }
 
     public static void startPushService() {
-        // Let onResume finish and coalesce the application, account and activity requests.
+        // Let onResume finish and coalesce account and activity requests.
         schedulePushServiceRefresh();
     }
 
-    private static void refreshPushServiceNow() {
+    // Only explicit boot and keep-alive broadcasts may request a background start.
+    static void restorePushServiceFromReceiver() {
+        refreshPushServiceNow(true);
+    }
+
+    private static void refreshPushServiceNow(boolean restoring) {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         // Glassgram gets no Firebase pushes (Telegram sends them only to its own app), so the
         // keep-alive service and the background connection are what deliver notifications:
@@ -487,6 +491,9 @@ public class ApplicationLoader extends Application {
                 final Intent intent = new Intent(applicationContext, NotificationsService.class);
                 final ForegroundDetector detector = ForegroundDetector.getInstance();
                 final boolean visible = detector != null && detector.isForeground();
+                // During cold startup the process can exist before any activity starts.
+                // Recheck on foreground entry instead of racing Android's promotion timeout.
+                if (!visible && !restoring) return;
                 // A visible activity can start a normal service. NotificationsService still
                 // promotes immediately, without a foreground-start deadline during UI startup.
                 // Keep foreground starts for eligible background events such as boot.
