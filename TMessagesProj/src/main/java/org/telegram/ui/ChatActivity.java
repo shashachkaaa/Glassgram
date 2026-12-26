@@ -7271,6 +7271,7 @@ public class ChatActivity extends BaseFragment implements
         chatActivityFadeView.setFadeHeightTop(dp(48));
         chatActivityFadeView.setFadeHeightBottom(dp(48));
         if (parentChatActivity == null && scrollableViewNoiseSuppressor != null) {
+            chatActivityFadeView.setHeaderWallpaperFadeEnabled(true);
             chatActivityFadeView.setContentBlur(
                     scrollableViewNoiseSuppressor.createScrollBlurSource(navbarContentSourceWallpaper),
                     glassEngine, dp(72));
@@ -18916,6 +18917,11 @@ public class ChatActivity extends BaseFragment implements
                             container.chatActivity.contentView, this);
                     }
                 }
+            }
+            // The glass buttons sample the list separately from the visible chat.
+            // Keep the wallpaper transition continuous across their edges.
+            if (chatActivityFadeView != null && chatActivityFadeView.getVisibility() == VISIBLE) {
+                chatActivityFadeView.drawHeaderWallpaper(blurCanvas, position.top);
             }
         }
 
