@@ -17,7 +17,7 @@ public class AppStartReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (intent != null && "org.telegram.start".equals(intent.getAction())) {
             // The keep-alive service was killed: bring it back
-            AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
+            ApplicationLoader.restorePushServiceFromReceiver();
             return;
         }
         if (intent != null && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
@@ -27,7 +27,7 @@ public class AppStartReceiver extends BroadcastReceiver {
                     SharedConfig.appLocked = true;
                     SharedConfig.saveConfig();
                 }
-                ApplicationLoader.startPushService();
+                ApplicationLoader.restorePushServiceFromReceiver();
             });
         }
     }
