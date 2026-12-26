@@ -120,7 +120,7 @@ public class GlassgramConfig {
     public static final int TAB_CHATS = 0, TAB_CONTACTS = 1, TAB_SETTINGS = 2, TAB_CALLS = 3, TAB_PROFILE = 4, TAB_NEWS = 5;
     public static final int TAB_KINDS = 6;
     private static final String MAIN_TABS_PREF = "mainTabsWithNews";
-    private static final int[] DEFAULT_MAIN_TABS = {TAB_NEWS, TAB_CHATS, TAB_SETTINGS, TAB_PROFILE};
+    private static final int[] DEFAULT_MAIN_TABS = {TAB_CONTACTS, TAB_CALLS, TAB_CHATS, TAB_SETTINGS};
     private static String mainTabs = "";
 
     /** The tabs of the bottom capsule in their display order. */
@@ -421,7 +421,7 @@ public class GlassgramConfig {
         mainTabs = loadMainTabs(p);
         hideFloatingButton = p.getBoolean("hideFloatingButton", false);
         compactTabBar = p.getBoolean("compactTabBar", false);
-        tabBarSearch = p.getBoolean("tabBarSearch", false);
+        tabBarSearch = p.getBoolean("tabBarSearch", true);
         hideTimeOnStickers = p.getBoolean("hideTimeOnStickers", false);
         disableGreetingSticker = p.getBoolean("disableGreetingSticker", false);
         hideKeyboardOnScroll = p.getBoolean("hideKeyboardOnScroll", false);
